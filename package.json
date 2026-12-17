@@ -1,0 +1,9 @@
+{
+  "name": "mikrotik-config",
+  "version": "1.0.0",
+  "description": "ابزار استاتیک و امن ساخت کانفیگ MikroTik RouterOS (HTML/CSS/JS خالص — بدون سرور و بدون اتصال به روتر)",
+  "private": true,
+  "scripts": {
+    "test": "node tests/tests.js"
+  }
+}

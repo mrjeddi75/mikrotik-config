@@ -1,0 +1,914 @@
+/*
+ * ui.js — منطق رابط کاربری (Wizard گام‌به‌گام)
+ * تمام منطق تولید دستور و اعتبارسنجی در ماژول‌های جدا (generator/validation) است؛
+ * این فایل فقط فرم، پیش‌نمایش و خروجی را مدیریت می‌کند.
+ */
+(function () {
+  'use strict';
+
+  var V = window.MikroTikValidation;
+  var G = window.MikroTikGenerator;
+  var T = window.MikroTikTemplates;
+  var S = window.MikroTikStorage;
+
+  /* ------------------------------- وضعیت ------------------------------- */
+
+  var state = {
+    cfg: null,
+    stepIndex: 0,
+    steps: [],
+    mode: 'simple',
+    generated: null,
+  };
+
+  var STEP_TITLES = {
+    start: 'شروع و انتخاب سناریو',
+    wan: 'اینترنت (WAN)',
+    lan: 'شبکه‌ی داخلی',
+    vlan: 'VLAN و پورت‌ها',
+    guest: 'شبکه‌ی مهمان',
+    hotspot: 'هات‌اسپات',
+    preview: 'پیش‌نمایش',
+    output: 'خروجی',
+  };
+
+  var GUIDES = {
+    start: [
+      'سناریو را متناسب با نیاز انتخاب کنید؛ هر سناریو شامل بخش‌های سناریوهای پیش از خودش است.',
+      'قالب‌های آماده فقط فرم را پر می‌کنند و همه‌ی مقادیر آن‌ها قابل ویرایش است.',
+    ],
+    wan: [
+      'WAN یعنی اینترفیس سمت اینترنت؛ LAN یعنی شبکه‌ی داخلی شما.',
+      'اگر مودم/اپراتور IP خودکار می‌دهد، همان حالت DHCP را نگه دارید.',
+      'تغییر نام اینترفیس‌ها فقط برای خوانایی است و خطری ندارد.',
+    ],
+    lan: [
+      'آدرس IP روتر، دروازه‌ی (Gateway) دستگاه‌های داخلی می‌شود.',
+      'رنج DHCP نباید شامل IP روتر باشد؛ مثلاً برای روتر 192.168.88.1 رنج 100 تا 200 مناسب است.',
+      'در حالت مبتدی، مقادیر پیش‌فرض امن و استاندارد‌اند.',
+    ],
+    vlan: [
+      'VLAN وقتی کاربرد دارد که چند شبکه‌ی جدا روی یک زیرساخت مشترک می‌خواهید (کارکنان، مهمان، IoT و…).',
+      'پورت Trunk بین روتر و سوییچ/اکسس‌پوینت؛ پورت دسترسی برای دستگاه نهایی (کامپیوتر/تلفن).',
+      'برای جلوگیری از قطع دسترسی، VLAN Filtering در انتهای کانفیگ فعال می‌شود.',
+    ],
+    guest: [
+      'شبکه‌ی مهمان فقط به اینترنت دسترسی دارد و از LAN جدا می‌شود.',
+      'برای مسدودکردن دسترسی مهمان به خود روتر (WinBox/SSH) می‌توانید بعداً قواعد chain=input اضافه کنید.',
+    ],
+    hotspot: [
+      'هات‌اسپات صفحه‌ی ورود (Captive Portal) می‌سازد؛ کاربران پس از لاگین به اینترنت می‌رسند.',
+      'طبق سیاست امنیتی، این ابزار رمز عبور تولید نمی‌کند؛ پیش از استفاده برای هر کاربر رمز بگذارید.',
+      'Walled Garden فهرست دامنه‌هایی است که بدون ورود قابل دسترسی‌اند.',
+    ],
+    preview: [
+      'خطاهای قرمز مانع ساخت خروجی می‌شوند؛ با «مرحله‌ی قبل» به فرم برگردید و اصلاح کنید.',
+      'هشدارهای زرد مانع ساخت خروجی نمی‌شوند اما آن‌ها را جدی بگیرید.',
+    ],
+    output: [
+      'فایل .rsc با کدگذاری UTF-8 و بلوک کامنت هشدار در ابتدا ساخته می‌شود.',
+      'می‌توانید دستورها را در Terminal روتر Paste کنید یا فایل را import کنید.',
+      'حتماً پیش از اعمال روی روتر واقعی، در محیط آزمایشی یا با دسترسی کنسول آزمایش کنید.',
+    ],
+  };
+
+  var IFACE_CHOICES = ['ether1', 'ether2', 'ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'sfp-sfpplus1', 'wlan1'];
+
+  /* ------------------------------- ابزارها ------------------------------ */
+
+  function $(id) { return document.getElementById(id); }
+  function show(el) { if (el) el.classList.remove('hidden'); }
+  function hide(el) { if (el) el.classList.add('hidden'); }
+  function val(id) { var el = $(id); return el ? String(el.value).trim() : ''; }
+  function setVal(id, v) { var el = $(id); if (el) el.value = v === undefined || v === null ? '' : v; }
+  function checked(id) { var el = $(id); return !!(el && el.checked); }
+  function setChecked(id, v) { var el = $(id); if (el) el.checked = !!v; }
+
+  function debounce(fn, ms) {
+    var t = null;
+    return function () {
+      var args = arguments, self = this;
+      clearTimeout(t);
+      t = setTimeout(function () { fn.apply(self, args); }, ms);
+    };
+  }
+
+  /* --------------------------- گام‌ها و ناوبری --------------------------- */
+
+  function computeSteps() {
+    var sc = state.cfg.scenario;
+    var steps = ['start', 'wan'];
+    if (sc === 'basic' || sc === 'beginner') steps.push('lan');
+    if (sc === 'vlan' || sc === 'vlan-guest') steps.push('vlan');
+    if (sc === 'vlan-guest') steps.push('guest');
+    if (sc === 'hotspot') steps.push('hotspot');
+    steps.push('preview', 'output');
+    return steps;
+  }
+
+  function renderStepper() {
+    var ol = $('stepper');
+    ol.innerHTML = '';
+    state.steps.forEach(function (s, i) {
+      var li = document.createElement('li');
+      li.textContent = STEP_TITLES[s];
+      if (i === state.stepIndex) li.classList.add('active');
+      else if (i < state.stepIndex) li.classList.add('done');
+      ol.appendChild(li);
+    });
+    $('step-indicator').textContent = 'گام ' + (state.stepIndex + 1) + ' از ' + state.steps.length;
+  }
+
+  function showStep() {
+    var step = state.steps[state.stepIndex];
+    Array.prototype.forEach.call(document.querySelectorAll('.step'), function (el) {
+      el.classList.add('hidden');
+    });
+    var cur = $('step-' + step);
+    if (cur) cur.classList.remove('hidden');
+
+    renderStepper();
+    renderGuide(step);
+    $('btn-prev').disabled = state.stepIndex === 0;
+    $('btn-next').disabled = step === 'output';
+    $('btn-next').textContent = step === 'preview' ? 'ساخت خروجی نهایی ›' : 'مرحله‌ی بعد ›';
+
+    if (step === 'preview') renderPreview();
+    if (step === 'output') renderOutput();
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderGuide(step) {
+    var box = $('guide-content');
+    box.innerHTML = '';
+    (GUIDES[step] || []).forEach(function (t) {
+      var d = document.createElement('div');
+      d.className = 'guide-item';
+      d.textContent = t;
+      box.appendChild(d);
+    });
+  }
+
+  function goNext() {
+    collectConfig();
+    var step = state.steps[state.stepIndex];
+    if (step === 'preview') { doGenerate(); return; }
+    if (state.stepIndex < state.steps.length - 1) {
+      state.stepIndex++;
+      showStep();
+    }
+  }
+
+  function goPrev() {
+    if (state.stepIndex > 0) {
+      collectConfig();
+      state.stepIndex--;
+      showStep();
+    }
+  }
+
+  /* --------------------------- خواندن/نوشتن فرم -------------------------- */
+
+  function renderLanPortChecks() {
+    var box = $('lan-ports');
+    if (!box) return;
+    var selected = state.cfg.lan.ports || [];
+    box.innerHTML = '';
+    IFACE_CHOICES.forEach(function (name) {
+      var label = document.createElement('label');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = name;
+      cb.checked = selected.indexOf(name) !== -1;
+      cb.addEventListener('change', onFormChanged);
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(' ' + name));
+      box.appendChild(label);
+    });
+  }
+
+  function renderVlanRows() {
+    var box = $('vlans-container');
+    if (!box) return;
+    box.innerHTML = '';
+    (state.cfg.vlans || []).forEach(function (v, i) {
+      var row = document.createElement('div');
+      row.className = 'dyn-row vlan-row';
+      row.dataset.idx = i;
+      row.innerHTML =
+        '<span class="row-title">VLAN</span>' +
+        '<label>شناسه <input class="v-id short" type="number" min="1" max="4094" value="' + (v.id || '') + '"></label>' +
+        '<label>نام <input class="v-name short" dir="ltr" value="' + escapeAttr(v.name) + '"></label>' +
+        '<label>زیرشبکه <input class="v-subnet mid" dir="ltr" value="' + escapeAttr(v.subnet) + '" placeholder="192.168.10.0/24"></label>' +
+        '<label>IP روتر <input class="v-gateway mid" dir="ltr" value="' + escapeAttr(v.gateway) + '" placeholder="192.168.10.1"></label>' +
+        '<label><input type="checkbox" class="v-dhcp"' + (v.dhcpEnabled ? ' checked' : '') + '> DHCP</label>' +
+        '<label>رنج از <input class="v-start mid" dir="ltr" value="' + escapeAttr(v.dhcpStart) + '"></label>' +
+        '<label>تا <input class="v-end mid" dir="ltr" value="' + escapeAttr(v.dhcpEnd) + '"></label>' +
+        '<button type="button" class="btn-remove" title="حذف">✕</button>';
+      box.appendChild(row);
+    });
+  }
+
+  function renderPortRows() {
+    var box = $('ports-container');
+    if (!box) return;
+    box.innerHTML = '';
+    (state.cfg.ports || []).forEach(function (p, i) {
+      var row = document.createElement('div');
+      row.className = 'dyn-row port-row';
+      row.dataset.idx = i;
+
+      var taggedBox = (state.cfg.vlans || []).map(function (v) {
+        var on = (p.tagged || []).map(Number).indexOf(Number(v.id)) !== -1;
+        return '<label><input type="checkbox" class="p-tag" value="' + v.id + '"' + (on ? ' checked' : '') + '> ' + v.id + '</label>';
+      }).join('');
+
+      var untaggedOpts = '<option value="">—</option>' + (state.cfg.vlans || []).map(function (v) {
+        return '<option value="' + v.id + '"' + (Number(p.untagged) === Number(v.id) ? ' selected' : '') + '>VLAN ' + v.id + ' (' + escapeAttr(v.name) + ')</option>';
+      }).join('');
+
+      row.innerHTML =
+        '<span class="row-title">پورت</span>' +
+        '<input class="p-iface mid" list="iface-options" dir="ltr" value="' + escapeAttr(p.interface) + '" placeholder="ether2">' +
+        '<label><input type="checkbox" class="p-trunk"' + (p.isTrunk ? ' checked' : '') + '> Trunk</label>' +
+        '<label><input type="checkbox" class="p-access"' + (p.isAccess ? ' checked' : '') + '> دسترسی</label>' +
+        '<div class="tagged-box"><span>تگ‌دار:</span>' + taggedBox + '</div>' +
+        '<label>بدون تگ: <select class="p-untagged">' + untaggedOpts + '</select></label>' +
+        '<button type="button" class="btn-remove" title="حذف">✕</button>';
+      box.appendChild(row);
+    });
+  }
+
+  function renderHsUserRows() {
+    var box = $('hs-users-container');
+    if (!box) return;
+    box.innerHTML = '';
+    (state.cfg.hotspot.users || []).forEach(function (u, i) {
+      var row = document.createElement('div');
+      row.className = 'dyn-row hs-user-row';
+      row.dataset.idx = i;
+      row.innerHTML =
+        '<span class="row-title">کاربر</span>' +
+        '<label>نام کاربری <input class="u-name short" dir="ltr" value="' + escapeAttr(u.name) + '"></label>' +
+        '<label>پروفایل <input class="u-profile short" dir="ltr" value="' + escapeAttr(u.profile) + '"></label>' +
+        '<label>محدودیت سرعت <input class="u-rate short" dir="ltr" placeholder="2M/2M" value="' + escapeAttr(u.rateLimit) + '"></label>' +
+        '<label>توضیح <input class="u-comment mid" value="' + escapeAttr(u.comment) + '"></label>' +
+        '<button type="button" class="btn-remove" title="حذف">✕</button>';
+      box.appendChild(row);
+    });
+  }
+
+  function escapeAttr(s) {
+    return String(s === undefined || s === null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  }
+
+  function updateGuestOptions() {
+    var sel = $('guest-vlan');
+    if (!sel) return;
+    var current = sel.value;
+    sel.innerHTML = '';
+    (state.cfg.vlans || []).forEach(function (v) {
+      var opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = 'VLAN ' + v.id + ' — ' + v.name;
+      sel.appendChild(opt);
+    });
+    if (current) sel.value = current;
+    if (state.cfg.guest && state.cfg.guest.vlanId) sel.value = String(state.cfg.guest.vlanId);
+    if (!sel.value && sel.options.length) sel.selectedIndex = 0;
+  }
+
+  function updateMode() {
+    var hidePro = state.mode === 'simple' || state.cfg.scenario === 'beginner';
+    document.body.classList.toggle('mode-simple', state.mode === 'simple');
+    document.body.classList.toggle('mode-pro', state.mode === 'pro');
+    document.body.classList.toggle('hide-pro', hidePro);
+    S.saveSettings({ mode: state.mode, routerosVersion: state.cfg.routerosVersion });
+  }
+
+  function updateWanFields() {
+    var isStatic = document.querySelector('input[name="wan-type"]:checked') &&
+      document.querySelector('input[name="wan-type"]:checked').value === 'static';
+    var box = $('wan-static-fields');
+    if (isStatic) show(box); else hide(box);
+
+    var dhcpOn = checked('lan-dhcp-enabled');
+    var dhcpBox = $('lan-dhcp-fields');
+    if (dhcpBox) { if (dhcpOn) show(dhcpBox); else hide(dhcpBox); }
+  }
+
+  /* ------------------------- خواندن فرم به cfg --------------------------- */
+
+  function collectConfig() {
+    var cfg = state.cfg;
+    cfg.routerosVersion = $('sel-version').value;
+    cfg.identity = val('identity');
+
+    cfg.wan.interface = val('wan-interface');
+    cfg.wan.name = val('wan-name');
+    var wt = document.querySelector('input[name="wan-type"]:checked');
+    cfg.wan.type = wt ? wt.value : 'dhcp';
+    cfg.wan.ip = val('wan-ip');
+    cfg.wan.gateway = val('wan-gateway');
+    cfg.wan.usePeerDns = checked('wan-peer-dns');
+
+    cfg.lan.name = val('lan-name');
+    cfg.lan.ip = val('lan-ip');
+    cfg.lan.dhcpEnabled = checked('lan-dhcp-enabled');
+    cfg.lan.dhcpStart = val('lan-dhcp-start');
+    cfg.lan.dhcpEnd = val('lan-dhcp-end');
+    cfg.lan.lease = val('lan-lease') || '1d';
+    cfg.lan.ports = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#lan-ports input[type=checkbox]:checked'), function (cb) {
+      cfg.lan.ports.push(cb.value);
+    });
+
+    cfg.dns.servers = val('dns-servers');
+    cfg.dns.allowRemote = checked('dns-allow-remote');
+    cfg.nat.masquerade = checked('nat-masquerade');
+
+    cfg.bridge.name = val('bridge-name') || 'bridge1';
+
+    // VLANها از ردیف‌های پویا
+    cfg.vlans = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#vlans-container .vlan-row'), function (row) {
+      cfg.vlans.push({
+        id: Number(row.querySelector('.v-id').value) || 0,
+        name: row.querySelector('.v-name').value.trim(),
+        subnet: row.querySelector('.v-subnet').value.trim(),
+        gateway: row.querySelector('.v-gateway').value.trim(),
+        dhcpEnabled: row.querySelector('.v-dhcp').checked,
+        dhcpStart: row.querySelector('.v-start').value.trim(),
+        dhcpEnd: row.querySelector('.v-end').value.trim(),
+        lease: '1d',
+      });
+    });
+
+    // پورت‌ها
+    cfg.ports = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#ports-container .port-row'), function (row) {
+      var tagged = [];
+      Array.prototype.forEach.call(row.querySelectorAll('.p-tag:checked'), function (cb) {
+        tagged.push(Number(cb.value));
+      });
+      var uv = row.querySelector('.p-untagged').value;
+      cfg.ports.push({
+        interface: row.querySelector('.p-iface').value.trim(),
+        isTrunk: row.querySelector('.p-trunk').checked,
+        isAccess: row.querySelector('.p-access').checked,
+        tagged: tagged,
+        untagged: uv === '' ? null : Number(uv),
+      });
+    });
+
+    // مهمان
+    if (cfg.scenario === 'vlan-guest') {
+      var gv = $('guest-vlan').value;
+      cfg.guest = { enabled: true, vlanId: gv === '' ? null : Number(gv) };
+    }
+
+    // هات‌اسپات
+    if (cfg.scenario === 'hotspot') {
+      cfg.hotspot.interface = val('hs-interface');
+      cfg.hotspot.network = val('hs-network');
+      cfg.hotspot.gateway = val('hs-gateway');
+      cfg.hotspot.poolStart = val('hs-pool-start');
+      cfg.hotspot.poolEnd = val('hs-pool-end');
+      cfg.hotspot.lease = val('hs-lease') || '1h';
+      cfg.hotspot.dnsName = val('hs-dns-name');
+      cfg.hotspot.profileName = val('hs-profile') || 'hsprof1';
+      cfg.hotspot.serverName = val('hs-server') || 'hotspot1';
+      cfg.hotspot.idleTimeout = val('hs-idle') || '5m';
+      cfg.hotspot.addressesPerMac = Number(val('hs-per-mac')) || 2;
+      cfg.hotspot.walledGarden = val('hs-garden').split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+      cfg.hotspot.users = [];
+      Array.prototype.forEach.call(document.querySelectorAll('#hs-users-container .hs-user-row'), function (row) {
+        cfg.hotspot.users.push({
+          name: row.querySelector('.u-name').value.trim(),
+          profile: row.querySelector('.u-profile').value.trim(),
+          rateLimit: row.querySelector('.u-rate').value.trim(),
+          comment: row.querySelector('.u-comment').value.trim(),
+        });
+      });
+    }
+
+    state.generated = null; // هر تغییری خروجی قبلی را باطل می‌کند
+    return cfg;
+  }
+
+  /* ------------------------- نوشتن cfg در فرم ---------------------------- */
+
+  function applyConfig(cfg) {
+    state.cfg = T.clone(cfg);
+    if (!state.cfg.scenario) state.cfg.scenario = 'basic';
+
+    setVal('sel-version', state.cfg.routerosVersion || '7');
+    setVal('identity', state.cfg.identity);
+    setVal('wan-interface', state.cfg.wan.interface);
+    setVal('wan-name', state.cfg.wan.name);
+    if (state.cfg.wan.type === 'static') { $('wan-type-static').checked = true; }
+    else { $('wan-type-dhcp').checked = true; }
+    setVal('wan-ip', state.cfg.wan.ip);
+    setVal('wan-gateway', state.cfg.wan.gateway);
+    setChecked('wan-peer-dns', state.cfg.wan.usePeerDns !== false);
+
+    setVal('lan-name', state.cfg.lan.name);
+    setVal('lan-ip', state.cfg.lan.ip);
+    setChecked('lan-dhcp-enabled', state.cfg.lan.dhcpEnabled !== false);
+    setVal('lan-dhcp-start', state.cfg.lan.dhcpStart);
+    setVal('lan-dhcp-end', state.cfg.lan.dhcpEnd);
+    setVal('lan-lease', state.cfg.lan.lease);
+    renderLanPortChecks();
+
+    setVal('dns-servers', state.cfg.dns && state.cfg.dns.servers);
+    setChecked('dns-allow-remote', !state.cfg.dns || state.cfg.dns.allowRemote !== false);
+    setChecked('nat-masquerade', !state.cfg.nat || state.cfg.nat.masquerade !== false);
+
+    setVal('bridge-name', state.cfg.bridge && state.cfg.bridge.name);
+    renderVlanRows();
+    renderPortRows();
+    updateGuestOptions();
+
+    var h = state.cfg.hotspot || {};
+    setVal('hs-interface', h.interface);
+    setVal('hs-network', h.network);
+    setVal('hs-gateway', h.gateway);
+    setVal('hs-pool-start', h.poolStart);
+    setVal('hs-pool-end', h.poolEnd);
+    setVal('hs-lease', h.lease);
+    setVal('hs-dns-name', h.dnsName);
+    setVal('hs-profile', h.profileName);
+    setVal('hs-server', h.serverName);
+    setVal('hs-idle', h.idleTimeout);
+    setVal('hs-per-mac', h.addressesPerMac);
+    setVal('hs-garden', (h.walledGarden || []).join('\n'));
+    renderHsUserRows();
+
+    renderScenarioCards();
+    state.steps = computeSteps();
+    if (state.stepIndex >= state.steps.length) state.stepIndex = 0;
+    updateWanFields();
+    updateMode();
+    runLiveValidation();
+    showStep();
+    state.generated = null;
+    S.autosave(state.cfg);
+  }
+
+  /* ---------------------------- کارت سناریو ----------------------------- */
+
+  function renderScenarioCards() {
+    Array.prototype.forEach.call(document.querySelectorAll('.scenario-card'), function (card) {
+      card.classList.toggle('selected', card.dataset.scenario === state.cfg.scenario);
+    });
+  }
+
+  function onScenarioChange(id) {
+    collectConfig();
+    var defaults = T.defaultConfig(id);
+    state.cfg.scenario = id;
+    // ساختارهای اختصاصی سناریو: فقط اگر خالی‌اند از پیش‌فرض پر شوند
+    if (id === 'vlan' || id === 'vlan-guest') {
+      if (!state.cfg.vlans || !state.cfg.vlans.length) state.cfg.vlans = defaults.vlans;
+      if (!state.cfg.ports || !state.cfg.ports.length) state.cfg.ports = defaults.ports;
+      if (!state.cfg.bridge) state.cfg.bridge = defaults.bridge;
+    }
+    if (id === 'vlan-guest') {
+      if (!state.cfg.guest || !state.cfg.guest.vlanId) state.cfg.guest = defaults.guest;
+    }
+    if (id === 'hotspot') {
+      if (!state.cfg.hotspot) state.cfg.hotspot = defaults.hotspot;
+    }
+    state.stepIndex = 0;
+    state.steps = computeSteps();
+    updateMode();
+    renderScenarioCards();
+    renderVlanRows();
+    renderPortRows();
+    renderHsUserRows();
+    updateGuestOptions();
+    showStep();
+  }
+
+  function renderTemplates() {
+    var box = $('templates-row');
+    box.innerHTML = '';
+    T.listTemplates().forEach(function (t) {
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'template-card';
+      card.dataset.template = t.id;
+      card.innerHTML =
+        '<span class="sc-icon">' + t.icon + '</span>' +
+        '<span class="tpl-title">' + t.title + '</span>' +
+        '<span class="tpl-desc">' + t.description + '</span>';
+      card.addEventListener('click', function () {
+        var cfg = T.getTemplate(t.id);
+        applyConfig(cfg);
+        status('قالب «' + t.title + '» اعمال شد؛ مقادیر را بازبینی و در صورت نیاز ویرایش کنید.');
+      });
+      box.appendChild(card);
+    });
+  }
+
+  /* ---------------------------- اعتبارسنجی ------------------------------ */
+
+  function renderIssues(container, issues, okMessage) {
+    container.innerHTML = '';
+    if (!issues.length) {
+      var ok = document.createElement('div');
+      ok.className = 'issue-ok';
+      ok.textContent = okMessage || '✓ مشکلی دیده نشد.';
+      container.appendChild(ok);
+      return;
+    }
+    issues.forEach(function (i) {
+      var d = document.createElement('div');
+      d.className = 'issue-item ' + i.level;
+      d.textContent = (i.level === 'error' ? '⛔ خطا: ' : '⚠️ هشدار: ') + i.message;
+      container.appendChild(d);
+    });
+  }
+
+  function runLiveValidation() {
+    var issues = V.validateProject(state.cfg);
+    renderIssues($('live-issues'), issues, '✓ ورودی‌ها معتبر به نظر می‌رسند.');
+
+    // هشدار تداخل پورت WAN/LAN
+    var w = $('wan-conflict-warning');
+    if (w) {
+      var conflict = (state.cfg.lan.ports || []).indexOf(state.cfg.wan.interface) !== -1 ||
+        (state.cfg.lan.ports || []).indexOf(state.cfg.wan.name) !== -1;
+      if (conflict) show(w); else hide(w);
+    }
+  }
+
+  var liveValidationDebounced = debounce(function () {
+    collectConfig();
+    runLiveValidation();
+    S.autosave(state.cfg);
+  }, 350);
+
+  function onFormChanged() {
+    state.generated = null;
+    liveValidationDebounced();
+  }
+
+  /* ------------------------------ پیش‌نمایش ------------------------------ */
+
+  function renderPreview() {
+    collectConfig();
+    var issues = V.validateProject(state.cfg);
+    renderIssues($('preview-issues'), issues, '✓ اعتبارسنجی موفق بود؛ می‌توانید خروجی بسازید.');
+
+    var errors = V.errorsOf(issues);
+    $('btn-generate').disabled = errors.length > 0;
+    $('btn-generate').title = errors.length > 0 ? 'ابتدا خطاها را برطرف کنید' : '';
+
+    // جدول اثرها
+    var tbody = $('preview-effects').querySelector('tbody');
+    tbody.innerHTML = '';
+    G.buildEffects(state.cfg).forEach(function (e) {
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td');
+      td1.textContent = e.choice;
+      var td2 = document.createElement('td');
+      td2.textContent = e.effect;
+      tr.appendChild(td1);
+      tr.appendChild(td2);
+      tbody.appendChild(tr);
+    });
+
+    renderSummary($('preview-summary'), G.summarize(state.cfg));
+  }
+
+  function renderSummary(container, groups) {
+    container.innerHTML = '';
+    groups.forEach(function (g) {
+      var box = document.createElement('div');
+      box.className = 'summary-group';
+      var h = document.createElement('h4');
+      h.textContent = g.group;
+      box.appendChild(h);
+      var dl = document.createElement('dl');
+      g.items.forEach(function (it) {
+        var dt = document.createElement('dt');
+        dt.textContent = it.label;
+        var dd = document.createElement('dd');
+        dd.textContent = it.value;
+        dl.appendChild(dt);
+        dl.appendChild(dd);
+      });
+      box.appendChild(dl);
+      container.appendChild(box);
+    });
+  }
+
+  /* ------------------------------- خروجی -------------------------------- */
+
+  function doGenerate() {
+    collectConfig();
+    var issues = V.validateProject(state.cfg);
+    var errors = V.errorsOf(issues);
+    if (errors.length) {
+      renderIssues($('preview-issues'), issues);
+      $('btn-generate').disabled = true;
+      return;
+    }
+    state.generated = G.generateProject(state.cfg);
+    state.stepIndex = state.steps.indexOf('output');
+    showStep();
+  }
+
+  function renderOutput() {
+    if (!state.generated) {
+      state.generated = G.generateProject(state.cfg);
+    }
+    $('output-commands').textContent = state.generated.rsc;
+
+    var issues = V.validateProject(state.cfg);
+    renderIssues($('output-warnings'), issues.filter(function (i) { return i.level === 'warning'; }),
+      '✓ هشداری وجود ندارد.');
+
+    renderSummary($('output-summary'), G.summarize(state.cfg));
+  }
+
+  function copyCommands() {
+    var text = $('output-commands').textContent;
+    var done = function (ok) {
+      $('copy-status').textContent = ok ? '✓ کپی شد' : 'کپی ممکن نشد؛ متن را دستی انتخاب کنید.';
+      setTimeout(function () { $('copy-status').textContent = ''; }, 2500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(legacyCopy(text)); });
+    } else {
+      done(legacyCopy(text));
+    }
+  }
+
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  function rscFilename() {
+    var d = new Date();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
+    return 'mikrotik-config-' + state.cfg.scenario + '-' + state.cfg.routerosVersion + '-' + stamp + '.rsc';
+  }
+
+  function downloadRsc() {
+    if (!state.generated) state.generated = G.generateProject(state.cfg);
+    S.downloadText(state.generated.rsc, rscFilename(), 'text/plain');
+  }
+
+  /* --------------------------- ذخیره/بازیابی ----------------------------- */
+
+  function status(msg) {
+    var el = $('toolbar-status');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toolbar-status';
+      el.className = 'toolbar-note';
+      document.querySelector('.toolbar').appendChild(el);
+    }
+    el.textContent = msg;
+  }
+
+  function refreshSavedList() {
+    var sel = $('saved-projects');
+    sel.innerHTML = '';
+    var names = S.listProjects();
+    if (!names.length) {
+      var opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '(پروژه‌ای ذخیره نشده)';
+      sel.appendChild(opt);
+      return;
+    }
+    names.forEach(function (n) {
+      var opt = document.createElement('option');
+      opt.value = n;
+      opt.textContent = n;
+      sel.appendChild(opt);
+    });
+  }
+
+  function bindTwoStepButton(btn, action, label2) {
+    var armed = false, timer = null;
+    btn.addEventListener('click', function () {
+      if (!armed) {
+        armed = true;
+        btn.textContent = label2;
+        btn.classList.add('btn-primary');
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          armed = false;
+          btn.textContent = btn.dataset.label;
+          btn.classList.remove('btn-primary');
+        }, 3000);
+        return;
+      }
+      armed = false;
+      clearTimeout(timer);
+      btn.textContent = btn.dataset.label;
+      btn.classList.remove('btn-primary');
+      action();
+    });
+    btn.dataset.label = btn.textContent;
+  }
+
+  function bindToolbar() {
+    $('btn-save').addEventListener('click', function () {
+      collectConfig();
+      var name = $('save-name').value.trim();
+      if (!name) { status('برای ذخیره، نام پروژه را وارد کنید.'); return; }
+      if (S.saveProject(name, state.cfg)) {
+        refreshSavedList();
+        $('saved-projects').value = name;
+        status('✓ پروژه «' + name + '» ذخیره شد.');
+      } else {
+        status('ذخیره ممکن نشد (دسترسی به localStorage مسدود است).');
+      }
+    });
+
+    $('btn-load').addEventListener('click', function () {
+      var name = $('saved-projects').value;
+      if (!name) { status('پروژه‌ای برای بازیابی انتخاب نشده است.'); return; }
+      var p = S.loadProject(name);
+      if (p && p.cfg) {
+        applyConfig(p.cfg);
+        status('✓ پروژه «' + name + '» بازیابی شد.');
+      } else {
+        status('پروژه یافت نشد.');
+      }
+    });
+
+    bindTwoStepButton($('btn-delete'), function () {
+      var name = $('saved-projects').value;
+      if (!name) { status('پروژه‌ای انتخاب نشده است.'); return; }
+      S.deleteProject(name);
+      refreshSavedList();
+      status('پروژه «' + name + '» حذف شد.');
+    }, 'مطمئنید؟ دوباره بزنید');
+
+    $('btn-export').addEventListener('click', function () {
+      collectConfig();
+      S.exportJSON(state.cfg, 'mikrotik-project-' + state.cfg.scenario + '.json');
+      status('فایل JSON دانلود شد.');
+    });
+
+    $('btn-import').addEventListener('click', function () {
+      $('import-file').click();
+    });
+
+    $('import-file').addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      S.importJSON(file).then(function (cfg) {
+        applyConfig(cfg);
+        status('✓ پروژه از فایل JSON بارگذاری شد.');
+      }, function (err) {
+        status('⚠️ ' + err.message);
+      });
+      e.target.value = '';
+    });
+
+    bindTwoStepButton($('btn-reset'), function () {
+      S.clearAutosave();
+      applyConfig(T.defaultConfig('basic'));
+      status('فرم به حالت اولیه بازگشت.');
+    }, 'مطمئنید؟ دوباره بزنید');
+  }
+
+  /* ------------------------------ رخدادها ------------------------------- */
+
+  function bindEvents() {
+    $('btn-next').addEventListener('click', goNext);
+    $('btn-prev').addEventListener('click', goPrev);
+    $('btn-generate').addEventListener('click', doGenerate);
+    $('btn-copy').addEventListener('click', copyCommands);
+    $('btn-download-rsc').addEventListener('click', downloadRsc);
+    $('btn-download-json').addEventListener('click', function () {
+      collectConfig();
+      S.exportJSON(state.cfg, 'mikrotik-project-' + state.cfg.scenario + '.json');
+    });
+
+    $('btn-mode').addEventListener('click', function () {
+      state.mode = state.mode === 'simple' ? 'pro' : 'simple';
+      updateMode();
+    });
+
+    $('sel-version').addEventListener('change', onFormChanged);
+
+    // کارت‌های سناریو
+    Array.prototype.forEach.call(document.querySelectorAll('.scenario-card'), function (card) {
+      card.addEventListener('click', function () {
+        onScenarioChange(card.dataset.scenario);
+      });
+    });
+
+    // تغییرات فرم
+    $('content').addEventListener('input', onFormChanged);
+    $('content').addEventListener('change', function (e) {
+      if (e.target.name === 'wan-type') updateWanFields();
+      if (e.target.id === 'lan-dhcp-enabled') updateWanFields();
+      onFormChanged();
+    });
+
+    // جداول پویا
+    $('btn-add-vlan').addEventListener('click', function () {
+      collectConfig();
+      var nextId = 10;
+      var used = state.cfg.vlans.map(function (v) { return Number(v.id); });
+      while (used.indexOf(nextId) !== -1) nextId += 10;
+      state.cfg.vlans.push({
+        id: nextId, name: 'vlan' + nextId,
+        subnet: '192.168.' + nextId + '.0/24', gateway: '192.168.' + nextId + '.1',
+        dhcpEnabled: true, dhcpStart: '192.168.' + nextId + '.100', dhcpEnd: '192.168.' + nextId + '.200', lease: '1d',
+      });
+      renderVlanRows();
+      renderPortRows();
+      updateGuestOptions();
+      onFormChanged();
+    });
+
+    $('btn-add-port').addEventListener('click', function () {
+      collectConfig();
+      state.cfg.ports.push({ interface: '', isTrunk: false, isAccess: true, tagged: [], untagged: null });
+      renderPortRows();
+      onFormChanged();
+    });
+
+    $('btn-add-user').addEventListener('click', function () {
+      collectConfig();
+      state.cfg.hotspot.users.push({ name: 'user' + (state.cfg.hotspot.users.length + 1), profile: 'up-default', rateLimit: '', comment: '' });
+      renderHsUserRows();
+      onFormChanged();
+    });
+
+    // حذف ردیف‌ها
+    document.addEventListener('click', function (e) {
+      if (!e.target.classList || !e.target.classList.contains('btn-remove')) return;
+      var row = e.target.closest('.dyn-row');
+      if (!row) return;
+      if (row.classList.contains('vlan-row')) {
+        collectConfig();
+        state.cfg.vlans.splice(Number(row.dataset.idx), 1);
+        renderVlanRows();
+        renderPortRows();
+        updateGuestOptions();
+      } else if (row.classList.contains('port-row')) {
+        collectConfig();
+        state.cfg.ports.splice(Number(row.dataset.idx), 1);
+        renderPortRows();
+      } else if (row.classList.contains('hs-user-row')) {
+        collectConfig();
+        state.cfg.hotspot.users.splice(Number(row.dataset.idx), 1);
+        renderHsUserRows();
+      }
+      onFormChanged();
+    });
+
+    // تغییر شناسه/نام VLAN گزینه‌های پورت‌ها را به‌روز می‌کند
+    $('vlans-container').addEventListener('change', function (e) {
+      if (e.target.classList && (e.target.classList.contains('v-id') || e.target.classList.contains('v-name'))) {
+        collectConfig();
+        renderPortRows();
+        updateGuestOptions();
+      }
+    });
+  }
+
+  /* ------------------------------- شروع -------------------------------- */
+
+  function init() {
+    var settings = S.loadSettings() || {};
+    state.mode = settings.mode === 'pro' ? 'pro' : 'simple';
+
+    var autosave = S.loadAutosave();
+    var cfg = autosave && autosave.cfg ? autosave.cfg : T.defaultConfig('basic');
+    if (settings.routerosVersion && (!cfg.routerosVersion)) cfg.routerosVersion = settings.routerosVersion;
+
+    renderTemplates();
+    bindToolbar();
+    bindEvents();
+    applyConfig(cfg);
+    refreshSavedList();
+    if (autosave) status('آخرین وضعیت فرم بازیابی شد (ذخیره‌ی خودکار مرورگر).');
+  }
+
+  window.MikroTikUI = { init: init };
+})();
