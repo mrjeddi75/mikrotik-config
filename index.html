@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ابزار استاتیک و امن ساخت کانفیگ MikroTik RouterOS — بدون اتصال به روتر، بدون رمز عبور، خروجی دستور و فایل rsc">
+  <title>سازنده‌ی کانفیگ MikroTik — ابزار استاتیک و امن</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="mode-simple">
+
+  <header class="app-header">
+    <div class="header-row">
+      <h1>⚙️ سازنده‌ی کانفیگ MikroTik</h1>
+      <div class="header-controls">
+        <div class="control">
+          <label for="sel-version">نسخه‌ی RouterOS</label>
+          <select id="sel-version">
+            <option value="7">RouterOS v7</option>
+            <option value="6">RouterOS v6</option>
+          </select>
+        </div>
+        <div class="control">
+          <span class="control-label">حالت نمایش</span>
+          <button id="btn-mode" class="mode-toggle" type="button" title="جابه‌جایی بین حالت ساده و حرفه‌ای">
+            <span class="mode-simple-label">ساده</span>
+            <span class="mode-switch-dot"></span>
+            <span class="mode-pro-label">حرفه‌ای</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="safety-banner">
+      ⚠️ <strong>یادآوری ایمنی:</strong> این ابزار فقط متن دستور تولید می‌کند؛ هیچ اتصالی به روتر ندارد، هیچ دستوری را اجرا نمی‌کند و هیچ رمز عبوری دریافت نمی‌کند.
+      پیش از اعمال کانفیگ روی روتر واقعی، حتماً آن را در محیط آزمایشی یا با دسترسی فیزیکی/کنسول بررسی کنید؛ اشتباه در تنظیم WAN یا پورت trunk می‌تواند دسترسی راه دور را قطع کند.
+    </div>
+  </header>
+
+  <div class="layout">
+
+    <!-- ناوبری گام‌ها + ابزار ذخیره/بازیابی -->
+    <nav class="sidebar-steps" aria-label="گام‌ها">
+      <ol id="stepper" class="stepper"></ol>
+
+      <div class="toolbar">
+        <h3>📁 ذخیره و بازیابی</h3>
+        <p class="toolbar-note">فقط در همین مرورگر (بدون حساب کاربری)</p>
+        <div class="toolbar-row">
+          <input id="save-name" type="text" placeholder="نام پروژه…" aria-label="نام پروژه">
+          <button id="btn-save" type="button" class="btn btn-small">ذخیره</button>
+        </div>
+        <div class="toolbar-row">
+          <select id="saved-projects" aria-label="پروژه‌های ذخیره‌شده"></select>
+        </div>
+        <div class="toolbar-row">
+          <button id="btn-load" type="button" class="btn btn-small">بازیابی</button>
+          <button id="btn-delete" type="button" class="btn btn-small btn-ghost">حذف</button>
+        </div>
+        <div class="toolbar-row">
+          <button id="btn-export" type="button" class="btn btn-small btn-ghost">خروجی JSON</button>
+          <button id="btn-import" type="button" class="btn btn-small btn-ghost">ورود JSON</button>
+          <input id="import-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <div class="toolbar-row">
+          <button id="btn-reset" type="button" class="btn btn-small btn-ghost">شروع مجدد</button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- محتوای گام‌ها -->
+    <main class="content" id="content">
+
+      <div id="live-issues" class="issues-panel hidden" aria-live="polite"></div>
+
+      <!-- گام ۰: شروع، سناریو و قالب‌ها -->
+      <section class="step" id="step-start">
+        <h2>شروع کنید</h2>
+        <p class="lead">
+          با انتخاب سناریو، این ابزار گام‌به‌گام تنظیمات را از شما می‌گیرد و در پایان
+          <strong>دستورهای خوانا</strong> و یک <strong>فایل <code dir="ltr">.rsc</code></strong> برای دانلود تولید می‌کند.
+          هیچ دستوری به‌صورت خودکار اجرا نمی‌شود.
+        </p>
+
+        <h3>۱) کدام سناریو را می‌خواهید؟</h3>
+        <div class="scenario-cards" id="scenario-cards">
+          <button type="button" class="scenario-card" data-scenario="basic">
+            <span class="sc-icon">🛠️</span>
+            <span class="sc-title">راه‌اندازی پایه</span>
+            <span class="sc-desc">WAN، LAN، IP داخلی، DHCP، NAT و DNS</span>
+          </button>
+          <button type="button" class="scenario-card" data-scenario="vlan">
+            <span class="sc-icon">🔀</span>
+            <span class="sc-title">پایه + VLAN</span>
+            <span class="sc-desc">افزودن VLAN، پورت‌های Trunk/دسترسی و VLAN Filtering</span>
+          </button>
+          <button type="button" class="scenario-card" data-scenario="vlan-guest">
+            <span class="sc-icon">👥</span>
+            <span class="sc-title">پایه + VLAN + مهمان</span>
+            <span class="sc-desc">سناریوی VLAN به‌همراه شبکه‌ی مهمان ایزوله</span>
+          </button>
+          <button type="button" class="scenario-card" data-scenario="beginner">
+            <span class="sc-icon">🌱</span>
+            <span class="sc-title">راه‌اندازی برای مبتدیان</span>
+            <span class="sc-desc">جریان ساده‌شده با توضیحات بیشتر و گزینه‌های کمتر</span>
+          </button>
+          <button type="button" class="scenario-card" data-scenario="hotspot">
+            <span class="sc-icon">📶</span>
+            <span class="sc-title">کاربران هات‌اسپات</span>
+            <span class="sc-desc">تولید تنظیمات HotSpot و کاربران آن</span>
+          </button>
+        </div>
+
+        <h3>۲) یا یک قالب آماده انتخاب کنید <span class="hint-inline">(فقط فرم را پر می‌کند؛ همه‌چیز قابل ویرایش است)</span></h3>
+        <div class="template-cards" id="templates-row"></div>
+
+        <div class="info-box">
+          <strong>راهنمای انتخاب:</strong>
+          اگر با VLAN آشنا نیستید، از «راه‌اندازی پایه» یا «مبتدیان» شروع کنید.
+          VLAN وقتی کاربرد دارد که بخواهید چند شبکه‌ی جدا (مثلاً کارکنان و مهمان) روی یک سوییچ/اکسس‌پوینت داشته باشید.
+        </div>
+      </section>
+
+      <!-- گام ۱: WAN -->
+      <section class="step hidden" id="step-wan">
+        <h2>اینترنت (WAN)</h2>
+        <p class="step-intro" data-beginner-note>
+          <strong>WAN</strong> یعنی «اینترفیس سمت اینترنت» — پورتی که به مودم یا اپراتور وصل است.
+          <strong>LAN</strong> یعنی شبکه‌ی داخلی شما (کامپیوترها، موبایل‌ها و…).
+        </p>
+
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="wan-interface">پورت فیزیکی اینترنت</label>
+            <input id="wan-interface" list="iface-options" dir="ltr" placeholder="ether1" autocomplete="off">
+            <small class="hint">پورتی که کابل مودم/اپراتور به آن وصل است.</small>
+          </div>
+          <div class="form-row">
+            <label for="wan-name">نام جدید اینترفیس</label>
+            <input id="wan-name" dir="ltr" placeholder="wan">
+            <small class="hint">برای نظم بیشتر، اینترفیس نام‌گذاری می‌شود (مثلاً <code dir="ltr">wan</code>).</small>
+          </div>
+          <div class="form-row">
+            <span class="label-like">نوع اتصال اینترنت</span>
+            <div class="radio-row">
+              <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> دریافت خودکار IP (DHCP — رایج‌ترین)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> IP ایستا (Static)</label>
+            </div>
+          </div>
+          <div class="form-row hidden" id="wan-static-fields">
+            <label for="wan-ip">آدرس IP اینترنت (CIDR)</label>
+            <input id="wan-ip" dir="ltr" placeholder="192.168.100.2/24">
+            <label for="wan-gateway">دروازه‌ی اینترنت (Gateway)</label>
+            <input id="wan-gateway" dir="ltr" placeholder="192.168.100.1">
+            <small class="hint">مقادیری که اپراتور به شما داده است.</small>
+          </div>
+          <div class="form-row pro-only">
+            <label class="check-label"><input type="checkbox" id="wan-peer-dns" checked> دریافت DNS از اپراتور (use-peer-dns)</label>
+          </div>
+          <div class="form-row pro-only">
+            <label for="identity">نام روتر (Identity)</label>
+            <input id="identity" dir="ltr" placeholder="MikroTik">
+          </div>
+        </div>
+
+        <div class="warning-box hidden" id="wan-conflict-warning">
+          ⚠️ این پورت با پورت‌های شبکه‌ی داخلی هم‌زمان انتخاب شده است.
+        </div>
+      </section>
+
+      <!-- گام ۲: LAN / IP / DHCP -->
+      <section class="step hidden" id="step-lan">
+        <h2>شبکه‌ی داخلی (LAN)</h2>
+        <p class="step-intro" data-beginner-note>
+          آدرس داخلی روتر، دروازه‌ی (Gateway) دستگاه‌های شما می‌شود و DHCP به‌صورت خودکه به آن‌ها IP می‌دهد.
+          مقدار پیش‌فرض <code dir="ltr">192.168.88.1/24</code> برای اکثر خانه‌ها مناسب است.
+        </p>
+
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="lan-name">نام اینترفیس داخلی (بریج)</label>
+            <input id="lan-name" dir="ltr" placeholder="bridge-lan">
+          </div>
+          <div class="form-row">
+            <span class="label-like">پورت‌های شبکه‌ی داخلی</span>
+            <div class="checkbox-grid" id="lan-ports"></div>
+            <small class="hint">پورت‌هایی که کامپیوتر/سوییچ داخلی به آن‌ها وصل است (پورت WAN را انتخاب نکنید).</small>
+          </div>
+          <div class="form-row">
+            <label for="lan-ip">آدرس IP روتر داخل شبکه (CIDR)</label>
+            <input id="lan-ip" dir="ltr" placeholder="192.168.88.1/24">
+          </div>
+          <div class="form-row">
+            <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> فعال‌سازی سرور DHCP (تخصیص خودکار IP)</label>
+          </div>
+          <div class="form-row" id="lan-dhcp-fields">
+            <label for="lan-dhcp-start">رنج آدرس DHCP — ابتدا</label>
+            <input id="lan-dhcp-start" dir="ltr" placeholder="192.168.88.100">
+            <label for="lan-dhcp-end">پایان رنج</label>
+            <input id="lan-dhcp-end" dir="ltr" placeholder="192.168.88.200">
+            <small class="hint">IP روتر نباید داخل این رنج باشد.</small>
+          </div>
+          <div class="form-row pro-only">
+            <label for="lan-lease">مدت اجاره‌ی DHCP (Lease Time)</label>
+            <input id="lan-lease" dir="ltr" placeholder="1d">
+            <small class="hint">نمونه: <code dir="ltr">1d</code> (یک روز) یا <code dir="ltr">12h</code></small>
+          </div>
+          <div class="form-row pro-only">
+            <label for="dns-servers">سرورهای DNS (جداشده با کاما)</label>
+            <input id="dns-servers" dir="ltr" placeholder="8.8.8.8,1.1.1.1">
+          </div>
+          <div class="form-row pro-only">
+            <label class="check-label"><input type="checkbox" id="dns-allow-remote" checked> روتر به درخواست‌های DNS شبکه‌ی داخلی پاسخ دهد (allow-remote-requests)</label>
+          </div>
+          <div class="form-row pro-only">
+            <label class="check-label"><input type="checkbox" id="nat-masquerade" checked> فعال‌سازی NAT (masquerade) برای دسترسی به اینترنت</label>
+          </div>
+        </div>
+      </section>
+
+      <!-- گام ۳: VLAN و پورت‌ها -->
+      <section class="step hidden" id="step-vlan">
+        <h2>VLAN و پورت‌ها</h2>
+        <p class="step-intro">
+          هر VLAN یک شبکه‌ی مجازی جدا روی همان کابل‌هاست. پورت <strong>Trunk</strong> چند VLAN را با تگ (Tag) حمل می‌کند
+          (مثلاً به سوییچ یا اکسس‌پوینت) و پورت <strong>دسترسی</strong> بدون تگ به یک VLAN متصل است (کامپیوتر/تلفن).
+        </p>
+
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="bridge-name">نام Bridge</label>
+            <input id="bridge-name" dir="ltr" placeholder="bridge1">
+          </div>
+        </div>
+
+        <h3>تعریف VLANها</h3>
+        <div class="table-wrap">
+          <div class="dyn-table" id="vlans-container"></div>
+          <button type="button" id="btn-add-vlan" class="btn btn-small">＋ افزودن VLAN</button>
+        </div>
+
+        <h3>نقش پورت‌ها</h3>
+        <div class="table-wrap">
+          <div class="dyn-table" id="ports-container"></div>
+          <button type="button" id="btn-add-port" class="btn btn-small">＋ افزودن پورت</button>
+        </div>
+
+        <div class="info-box">
+          <strong>نکته‌ی ایمنی:</strong> در خروجی، VLAN Filtering در <em>انتهای</em> پیکربندی فعال می‌شود تا اگر پورتی را اشتباه بستید،
+          هنوز فرصت اصلاح داشته باشید. اشتباه در پیکربندی Trunk می‌تواند ارتباط شما با روتر را قطع کند.
+        </div>
+      </section>
+
+      <!-- گام ۴: شبکه‌ی مهمان -->
+      <section class="step hidden" id="step-guest">
+        <h2>شبکه‌ی مهمان</h2>
+        <p class="step-intro">
+          شبکه‌ی مهمان فقط به اینترنت دسترسی دارد و نمی‌تواند به دستگاه‌های شبکه‌ی داخلی (پرینتر، NAS، کامپیوترها) دسترسی پیدا کند.
+        </p>
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="guest-vlan">کدام VLAN مربوط به مهمان است؟</label>
+            <select id="guest-vlan"></select>
+            <small class="hint">این VLAN باید در گام قبل تعریف شده باشد؛ قواعد جداسازی فایروال برای آن ساخته می‌شود.</small>
+          </div>
+        </div>
+        <div class="info-box">
+          <strong>چه چیزی ساخته می‌شود؟</strong>
+          سه قاعده‌ی فایروال: ممنوعیت دسترسی مهمان به LAN، اجازه‌ی دسترسی به اینترنت، و مسدودسازی سایر مقصدها.
+        </div>
+      </section>
+
+      <!-- گام ۵: هات‌اسپات -->
+      <section class="step hidden" id="step-hotspot">
+        <h2>تنظیمات هات‌اسپات</h2>
+        <p class="step-intro">
+          هات‌اسپات یک صفحه‌ی ورود (Captive Portal) می‌سازد؛ کاربران پس از لاگین به اینترنت دسترسی می‌یابند.
+          این ابزار <strong>هیچ رمز عبوری دریافت یا تولید نمی‌کند</strong> — پیش از استفاده باید برای هر کاربر رمز تعیین کنید.
+        </p>
+
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="hs-interface">اینترفیس هات‌اسپات</label>
+            <input id="hs-interface" list="iface-options" dir="ltr" placeholder="ether5">
+            <small class="hint">پورت یا بریجی که کاربران به آن وصل می‌شوند.</small>
+          </div>
+          <div class="form-row">
+            <label for="hs-network">شبکه‌ی هات‌اسپات (CIDR)</label>
+            <input id="hs-network" dir="ltr" placeholder="10.5.50.0/24">
+          </div>
+          <div class="form-row">
+            <label for="hs-gateway">آدرس روتر در این شبکه</label>
+            <input id="hs-gateway" dir="ltr" placeholder="10.5.50.1">
+          </div>
+          <div class="form-row">
+            <label for="hs-pool-start">استخر آدرس — ابتدا</label>
+            <input id="hs-pool-start" dir="ltr" placeholder="10.5.50.10">
+            <label for="hs-pool-end">پایان</label>
+            <input id="hs-pool-end" dir="ltr" placeholder="10.5.50.254">
+          </div>
+          <div class="form-row">
+            <label for="hs-dns-name">نام صفحه‌ی ورود (DNS Name)</label>
+            <input id="hs-dns-name" dir="ltr" placeholder="login.local">
+          </div>
+          <div class="form-row pro-only">
+            <label for="hs-profile">نام پروفایل</label>
+            <input id="hs-profile" dir="ltr" placeholder="hsprof1">
+            <label for="hs-server">نام سرور هات‌اسپات</label>
+            <input id="hs-server" dir="ltr" placeholder="hotspot1">
+          </div>
+          <div class="form-row pro-only">
+            <label for="hs-idle">مهلت بی‌کاری (idle-timeout)</label>
+            <input id="hs-idle" dir="ltr" placeholder="5m">
+            <label for="hs-per-mac">تعداد IP برای هر دستگاه</label>
+            <input id="hs-per-mac" type="number" min="1" max="8" dir="ltr" value="2">
+          </div>
+          <div class="form-row pro-only">
+            <label for="hs-lease">مدت اجاره‌ی DHCP هات‌اسپات</label>
+            <input id="hs-lease" dir="ltr" placeholder="1h">
+          </div>
+        </div>
+
+        <h3>کاربران هات‌اسپات</h3>
+        <div class="table-wrap">
+          <div class="dyn-table" id="hs-users-container"></div>
+          <button type="button" id="btn-add-user" class="btn btn-small">＋ افزودن کاربر</button>
+        </div>
+        <div class="warning-box">
+          ⚠️ برای هر کاربر، پیش از استفاده رمز مستقل تعیین کنید (در WinBox یا خط فرمان). این ابزار رمز تولید نمی‌کند.
+        </div>
+
+        <div class="form-row pro-only">
+          <label for="hs-garden">Walled Garden — دامنه‌های بدون نیاز به ورود (هر خط یک دامنه)</label>
+          <textarea id="hs-garden" dir="ltr" rows="3" placeholder="example.com"></textarea>
+        </div>
+      </section>
+
+      <!-- گام ۶: پیش‌نمایش -->
+      <section class="step hidden" id="step-preview">
+        <h2>پیش‌نمایش و اعتبارسنجی</h2>
+        <p class="step-intro">
+          پیش از ساخت خروجی، ببینید هر انتخاب شما چه تغییری ایجاد می‌کند. اگر خطایی وجود داشته باشد، ساخت خروجی ممکن نیست.
+        </p>
+
+        <h3>⚠️ نتیجه‌ی اعتبارسنجی</h3>
+        <div id="preview-issues" class="issues-panel"></div>
+
+        <h3>هر انتخاب چه تغییری ایجاد می‌کند؟</h3>
+        <div class="table-wrap">
+          <table class="effects-table" id="preview-effects">
+            <thead><tr><th>انتخاب شما</th><th>اثر روی کانفیگ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <h3>خلاصه‌ی تنظیمات</h3>
+        <div id="preview-summary" class="summary-grid"></div>
+
+        <div class="center-row">
+          <button id="btn-generate" type="button" class="btn btn-primary btn-big">ساخت خروجی نهایی ›</button>
+        </div>
+      </section>
+
+      <!-- گام ۷: خروجی -->
+      <section class="step hidden" id="step-output">
+        <h2>خروجی نهایی</h2>
+
+        <div class="warning-box">
+          ⚠️ <strong>پیش از اعمال بخوانید:</strong> این دستورها را خط‌به‌خط بررسی کنید. حتماً در محیط آزمایشی (CHR یا سخت‌افزار آزمایشی)
+          یا با دسترسی فیزیکی/کنسول آزمایش کنید. اشتباه در تنظیم WAN یا پورت trunk می‌تواند دسترسی WinBox/SSH را قطع کند.
+          پیش از تغییر، از پیکربندی فعلی Backup بگیرید. این ابزار هیچ دستوری را اجرا نمی‌کند؛ اعمال کانفیگ به عهده‌ی شماست.
+        </div>
+
+        <div id="output-warnings" class="issues-panel"></div>
+
+        <div class="output-actions">
+          <button id="btn-copy" type="button" class="btn btn-primary">📋 کپی دستورها</button>
+          <button id="btn-download-rsc" type="button" class="btn btn-primary">⬇️ دانلود فایل .rsc</button>
+          <button id="btn-download-json" type="button" class="btn">⬇️ دانلود پروژه (JSON)</button>
+          <span id="copy-status" class="copy-status" aria-live="polite"></span>
+        </div>
+
+        <h3>دستورهای RouterOS</h3>
+        <pre id="output-commands" dir="ltr" class="code-block"></pre>
+
+        <h3>خلاصه‌ی تنظیمات انتخاب‌شده</h3>
+        <div id="output-summary" class="summary-grid"></div>
+      </section>
+
+    </main>
+
+    <!-- راهنمای کنار فرم -->
+    <aside class="guide-panel">
+      <h2>📖 راهنما</h2>
+      <div id="guide-content"></div>
+      <div class="guide-static">
+        <h3>WAN و LAN یعنی چه؟</h3>
+        <p><strong>WAN:</strong> اینترفیس سمت اینترنت (کابل مودم/اپراتور).</p>
+        <p><strong>LAN:</strong> شبکه‌ی داخلی شما (کامپیوتر، موبایل، پرینتر…).</p>
+        <h3>VLAN کی کاربرد دارد؟</h3>
+        <p>وقتی می‌خواهید چند شبکه‌ی جدا روی یک زیرساخت مشترک داشته باشید — مثلاً جداکردن مهمان از شبکه‌ی اداری، یا جداکردن تجهیزات IoT.</p>
+        <h3>ایمنی</h3>
+        <p>این ابزار آفلاین و استاتیک است: نه رمز می‌گیرد، نه به روتر وصل می‌شود و نه دستوری اجرا می‌کند. خروجی را حتماً پیش از اعمال بخوانید.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="wizard-nav">
+    <button id="btn-prev" type="button" class="btn">‹ مرحله‌ی قبل</button>
+    <span id="step-indicator" class="step-indicator"></span>
+    <button id="btn-next" type="button" class="btn btn-primary">مرحله‌ی بعد ›</button>
+  </div>
+
+  <footer class="app-footer">
+    <p>
+      ابزار استاتیک mikrotik-config — اجرا در مرورگر، قابل میزبانی روی GitHub Pages ·
+      <a href="tests/index.html">اجرای تست‌های واحد</a> ·
+      <a href="README.md">مستندات (README)</a>
+    </p>
+    <p class="footer-note">هیچ داده‌ای به بیرون از مرورگر شما ارسال نمی‌شود.</p>
+  </footer>
+
+  <!-- فهرست نام‌های رایج اینترفیس -->
+  <datalist id="iface-options">
+    <option value="ether1"></option>
+    <option value="ether2"></option>
+    <option value="ether3"></option>
+    <option value="ether4"></option>
+    <option value="ether5"></option>
+    <option value="ether6"></option>
+    <option value="ether7"></option>
+    <option value="ether8"></option>
+    <option value="sfp-sfpplus1"></option>
+    <option value="wlan1"></option>
+    <option value="bridge1"></option>
+  </datalist>
+
+  <script src="js/validation.js"></script>
+  <script src="js/generator.js"></script>
+  <script src="js/templates.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

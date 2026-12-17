@@ -1,0 +1,592 @@
+/*
+ * validation.js — منطق خالص اعتبارسنجی (بدون وابستگی به DOM)
+ * Pure validation logic for mikrotik-config. Runs in browser AND node.
+ * هیچ وابستگی به رابط کاربری ندارد تا قابل تست واحد باشد.
+ */
+(function (root, factory) {
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.MikroTikValidation = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ----------------------------- IPv4 / CIDR ----------------------------- */
+
+  function isValidIPv4(ip) {
+    if (typeof ip !== 'string') return false;
+    var s = ip.trim();
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return false;
+    var parts = s.split('.');
+    for (var i = 0; i < 4; i++) {
+      var n = Number(parts[i]);
+      if (!Number.isInteger(n) || n < 0 || n > 255) return false;
+      // جلوگیری از اشکال‌هایی مثل 01.02.03.04 نسبت به تفسیرهای متفاوت
+      if (parts[i].length > 1 && parts[i][0] === '0') return false;
+    }
+    return true;
+  }
+
+  function ipToInt(ip) {
+    if (!isValidIPv4(ip)) return null;
+    var p = ip.trim().split('.').map(Number);
+    return (((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3]) >>> 0;
+  }
+
+  function intToIp(n) {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+    n = n >>> 0;
+    return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+  }
+
+  function isValidPrefix(p) {
+    var n = typeof p === 'string' && /^\d{1,2}$/.test(p.trim()) ? Number(p.trim()) : p;
+    return Number.isInteger(n) && n >= 0 && n <= 32;
+  }
+
+  function prefixToMask(prefix) {
+    if (!isValidPrefix(prefix)) return null;
+    var p = Number(prefix);
+    var mask = p === 0 ? 0 : (0xFFFFFFFF << (32 - p)) >>> 0;
+    return intToIp(mask);
+  }
+
+  /**
+   * parseCIDR('192.168.88.0/24') ->
+   *   { input, ip, prefix, mask, network, broadcast, firstHost, lastHost }
+   * آدرس‌هایی مثل 192.168.88.7/24 هم پذیرفته و به شبکه نرمال می‌شوند.
+   */
+  function parseCIDR(cidr) {
+    if (typeof cidr !== 'string') return null;
+    var s = cidr.trim();
+    var m = s.match(/^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/);
+    if (!m) return null;
+    if (!isValidIPv4(m[1]) || !isValidPrefix(m[2])) return null;
+    var prefix = Number(m[2]);
+    var ipInt = ipToInt(m[1]);
+    var mask = prefix === 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) >>> 0;
+    var network = (ipInt & mask) >>> 0;
+    var broadcast = (network | (~mask >>> 0)) >>> 0;
+    return {
+      input: s,
+      ip: m[1],
+      prefix: prefix,
+      mask: prefixToMask(prefix),
+      network: intToIp(network),
+      broadcast: intToIp(broadcast),
+      networkInt: network,
+      broadcastInt: broadcast,
+      firstHost: intToIp(network + 1),
+      lastHost: intToIp(broadcast - 1),
+    };
+  }
+
+  function isValidCIDR(cidr) {
+    return parseCIDR(cidr) !== null;
+  }
+
+  function cidrContainsIp(cidr, ip) {
+    var c = parseCIDR(cidr);
+    var n = ipToInt(ip);
+    if (!c || n === null) return false;
+    return n >= c.networkInt && n <= c.broadcastInt;
+  }
+
+  function isNetworkOrBroadcast(cidr, ip) {
+    var c = parseCIDR(cidr);
+    var n = ipToInt(ip);
+    if (!c || n === null) return false;
+    return n === c.networkInt || n === c.broadcastInt;
+  }
+
+  function isValidVlanId(id) {
+    var n = typeof id === 'string' && /^\d{1,4}$/.test(id.trim()) ? Number(id.trim()) : id;
+    return Number.isInteger(n) && n >= 1 && n <= 4094;
+  }
+
+  var IFACE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,30}$/;
+
+  function isValidInterfaceName(name) {
+    return typeof name === 'string' && IFACE_RE.test(name.trim());
+  }
+
+  var LEASE_RE = /^\d+([smhdw])?$/i;
+
+  function isValidLeaseTime(lease) {
+    return typeof lease === 'string' && LEASE_RE.test(lease.trim());
+  }
+
+  var RATE_RE = /^\d+([kKmMgG])?(\/\d+([kKmMgG])?)?$/;
+
+  function isValidRateLimit(rl) {
+    if (rl === '' || rl === null || rl === undefined) return true; // خالی = بدون محدودیت
+    return typeof rl === 'string' && RATE_RE.test(rl.trim());
+  }
+
+  /* --------------------------- همپوشانی رنج‌ها ---------------------------- */
+
+  /** رنج {startIp, endIp} با رنج دیگر همپوشانی دارد؟ */
+  function rangesOverlap(a, b) {
+    var s1 = ipToInt(a.startIp), e1 = ipToInt(a.endIp);
+    var s2 = ipToInt(b.startIp), e2 = ipToInt(b.endIp);
+    if (s1 === null || e1 === null || s2 === null || e2 === null) return false;
+    if (s1 > e1) { var t = s1; s1 = e1; e1 = t; }
+    if (s2 > e2) { var t2 = s2; s2 = e2; e2 = t2; }
+    return s1 <= e2 && s2 <= e1;
+  }
+
+  /** آیا ip داخل رنج [startIp, endIp] است؟ */
+  function ipInRange(startIp, endIp, ip) {
+    var s = ipToInt(startIp), e = ipToInt(endIp), n = ipToInt(ip);
+    if (s === null || e === null || n === null) return false;
+    if (s > e) { var t = s; s = e; e = t; }
+    return n >= s && n <= e;
+  }
+
+  /** آیا رنج کاملاً داخل زیرشبکه است؟ */
+  function rangeInsideCIDR(range, cidr) {
+    var c = parseCIDR(cidr);
+    if (!c) return false;
+    var s = ipToInt(range.startIp), e = ipToInt(range.endIp);
+    if (s === null || e === null) return false;
+    if (s > e) { var t = s; s = e; e = t; }
+    return s >= c.networkInt && e <= c.broadcastInt;
+  }
+
+  /** آیا دو زیرشبکه CIDR همپوشانی دارند (شامل یکسان بودن)؟ */
+  function cidrsOverlap(cidrA, cidrB) {
+    var a = parseCIDR(cidrA), b = parseCIDR(cidrB);
+    if (!a || !b) return false;
+    return a.networkInt <= b.broadcastInt && b.networkInt <= a.broadcastInt;
+  }
+
+  /* ------------------------------ سازنده‌ی خطا ---------------------------- */
+
+  function issue(level, field, message) {
+    return { level: level, field: field, message: message };
+  }
+
+  function err(field, message) { return issue('error', field, message); }
+  function warn(field, message) { return issue('warning', field, message); }
+
+  /* ------------------------- بررسی تناقض پورت‌ها -------------------------- */
+
+  /**
+   * ports: [{ interface, isTrunk, isAccess, tagged: [vlanId], untagged: vlanId|null }]
+   * vlans: [{ id, name, ... }]
+   * خطاها/هشدارهای: نقش دوگانه، tagged+untagged در یک VLAN، VLAN ناموجود، ...
+   */
+  function checkPortConflicts(ports, vlans) {
+    var out = [];
+    var vl = Array.isArray(vlans) ? vlans : [];
+    var ids = {};
+    vl.forEach(function (v) {
+      if (isValidVlanId(v.id)) ids[Number(v.id)] = true;
+    });
+
+    if (!Array.isArray(ports) || ports.length === 0) {
+      out.push(err('ports', 'هیچ پورتی انتخاب نشده است؛ دست‌کم یک پورت لازم است.'));
+      return out;
+    }
+
+    var seen = {};
+    ports.forEach(function (p, idx) {
+      var name = (p && p.interface ? String(p.interface).trim() : '');
+      var label = name || ('پورت #' + (idx + 1));
+
+      if (!isValidInterfaceName(name)) {
+        out.push(err('ports', 'نام اینترفیس «' + label + '» نامعتبر است (حروف لاتین، عدد، نقطه، خط‌تیره/زیرخط؛ بدون فاصله).'));
+      }
+      if (name) {
+        if (seen[name]) {
+          out.push(err('ports', 'اینترفیس «' + name + '» چند بار تعریف شده است؛ هر پورت فقط یک ردیف باید داشته باشد.'));
+        }
+        seen[name] = true;
+      }
+
+      var tagged = Array.isArray(p && p.tagged) ? p.tagged.map(Number) : [];
+      var untagged = (p && p.untagged !== null && p.untagged !== undefined && p.untagged !== '') ? Number(p.untagged) : null;
+
+      // نقش دوگانه: هم trunk و هم دسترسی
+      if (p && p.isTrunk && p.isAccess) {
+        out.push(err('ports', 'پورت «' + label + '» هم‌زمان به‌عنوان Trunk و پورت دسترسی انتخاب شده است؛ فقط یک نقش مجاز است.'));
+      }
+
+      // هم tagged و هم untagged در یک VLAN
+      tagged.forEach(function (vid) {
+        if (untagged !== null && vid === untagged) {
+          out.push(err('ports', 'پورت «' + label + '» در VLAN ' + vid + ' هم‌زمان tagged و untagged انتخاب شده است.'));
+        }
+        if (!ids[vid]) {
+          out.push(err('ports', 'پورت «' + label + '» به VLAN ' + vid + ' اشاره دارد که تعریف نشده است.'));
+        }
+      });
+
+      // untagged باید VLAN تعریف‌شده باشد
+      if (untagged !== null) {
+        if (!isValidVlanId(untagged)) {
+          out.push(err('ports', 'VLAN untagged پورت «' + label + '» نامعتبر است.'));
+        } else if (!ids[untagged]) {
+          out.push(err('ports', 'پورت «' + label + '» به‌صورت untagged به VLAN ' + untagged + ' وصل است که تعریف نشده است.'));
+        }
+        if (p && p.isTrunk) {
+          out.push(warn('ports', 'پورت «' + label + '» Trunk است ولی VLAN untagged (بومی) دارد؛ در حالت ساده Trunk بدون untagged توصیه می‌شود.'));
+        }
+      }
+
+      // پورت دسترسی با tagged اضافه (hybrid)
+      if (p && p.isAccess && tagged.length > 0) {
+        out.push(warn('ports', 'پورت دسترسی «' + label + '» علاوه بر VLAN بومی، VLAN تگ‌دار هم حمل می‌کند (حالت ترکیبی)؛ مطمئن شوید این قصد شماست.'));
+      }
+
+      // پورت بدون نقش مشخص
+      if (p && !p.isTrunk && !p.isAccess && untagged === null && tagged.length === 0) {
+        out.push(warn('ports', 'پورت «' + label + '» نقش مشخصی (Trunk/دسترسی) ندارد و در پیکربندی VLAN بریج استفاده نمی‌شود.'));
+      }
+    });
+
+    // دست‌کم یک پورت باید عضو واقعی باشد
+    var useful = ports.some(function (p) {
+      return p && (p.isTrunk || p.isAccess || (Array.isArray(p.tagged) && p.tagged.length > 0) || (p.untagged !== null && p.untagged !== undefined && p.untagged !== ''));
+    });
+    if (!useful) {
+      out.push(err('ports', 'هیچ پورتی نقش Trunk یا دسترسی ندارد؛ پیکربندی VLAN بدون پورت عضو ساخته نمی‌شود.'));
+    }
+
+    return out;
+  }
+
+  /* ----------------------- بررسی تکرار/همپوشانی subnet -------------------- */
+
+  /**
+   * subnets: [{ key, cidr, label }] — key برای شناسایی فیلد در خطاها
+   */
+  function checkSubnetConflicts(subnets) {
+    var out = [];
+    var list = Array.isArray(subnets) ? subnets : [];
+    var parsed = [];
+    list.forEach(function (s) {
+      var p = parseCIDR(s.cidr);
+      if (!p) {
+        if (String(s.cidr || '').trim() !== '') {
+          out.push(err(s.key, 'زیرشبکه‌ی «' + (s.label || s.key) + '» (' + s.cidr + ') نامعتبر است. نمونه‌ی معتبر: 192.168.10.0/24'));
+        } else {
+          out.push(err(s.key, 'زیرشبکه‌ی «' + (s.label || s.key) + '» خالی است.'));
+        }
+        return;
+      }
+      parsed.push({ key: s.key, label: s.label || s.key, p: p });
+    });
+
+    for (var i = 0; i < parsed.length; i++) {
+      for (var j = i + 1; j < parsed.length; j++) {
+        var a = parsed[i], b = parsed[j];
+        if (cidrsOverlap(a.p.input, b.p.input)) {
+          var same = a.p.networkInt === b.p.networkInt && a.p.prefix === b.p.prefix;
+          out.push(err(
+            b.key,
+            same
+              ? 'زیرشبکه‌ی «' + b.label + '» با «' + a.label + '» تکراری است (' + a.p.network + '/' + a.p.prefix + ').'
+              : 'زیرشبکه‌ی «' + b.label + '» (' + b.p.network + '/' + b.p.prefix + ') با «' + a.label + '» (' + a.p.network + '/' + a.p.prefix + ') همپوشانی دارد.'
+          ));
+        }
+      }
+    }
+    return out;
+  }
+
+  /* ------------------------- بررسی رنج DHCP با IP روتر -------------------- */
+
+  /**
+   * آیا رنج DHCP با IP روتر تداخل دارد (IP روتر داخل رنج است)؟
+   * gatewayIp: آدرس روتر روی آن شبکه
+   */
+  function dhcpRangeConflictsWithGateway(dhcpStart, dhcpEnd, gatewayIp) {
+    return ipInRange(dhcpStart, dhcpEnd, gatewayIp);
+  }
+
+  /* ------------------------------ اعتبارسنجی کل --------------------------- */
+
+  function checkDhcpBlock(prefix, subnetCidr, gatewayIp, dhcp, out, dhcpLabel) {
+    var tag = dhcpLabel || 'DHCP';
+    if (!dhcp || !dhcp.enabled) return;
+    var start = String(dhcp.start || '').trim();
+    var end = String(dhcp.end || '').trim();
+    if (!isValidIPv4(start) || !isValidIPv4(end)) {
+      out.push(err(prefix + '.start', 'رنج ' + tag + ' نامعتبر است (' + (start || 'خالی') + ' تا ' + (end || 'خالی') + ').'));
+      return;
+    }
+    if (ipToInt(start) > ipToInt(end)) {
+      out.push(err(prefix + '.start', 'ابتداي رنج ' + tag + ' (' + start + ') باید کوچک‌تر یا مساوی انتهای رنج (' + end + ') باشد.'));
+    }
+    if (subnetCidr && !rangeInsideCIDR({ startIp: start, endIp: end }, subnetCidr)) {
+      out.push(err(prefix + '.start', 'رنج ' + tag + ' (' + start + ' تا ' + end + ') خارج از زیرشبکه‌ی ' + subnetCidr + ' است.'));
+    } else if (subnetCidr) {
+      var c = parseCIDR(subnetCidr);
+      if (c && (ipInRange(start, end, c.network) || ipInRange(start, end, c.broadcast))) {
+        out.push(warn(prefix + '.start', 'رنج ' + tag + ' شامل آدرس شبکه یا broadcast زیرشبکه است؛ بهتر است رنج را محدودتر کنید.'));
+      }
+    }
+    if (gatewayIp && isValidIPv4(gatewayIp) && dhcpRangeConflictsWithGateway(start, end, gatewayIp)) {
+      out.push(err(prefix + '.start', 'IP روتر (' + gatewayIp + ') داخل رنج ' + tag + ' قرار دارد؛ رنج را طوری تنظیم کنید که IP روتر را دربرنگیرد.'));
+    }
+    if (dhcp.lease && !isValidLeaseTime(dhcp.lease)) {
+      out.push(err(prefix + '.lease', 'مدت اجاره‌ی DHCP (' + dhcp.lease + ') نامعتبر است. نمونه: 1d ، 12h ، 30m'));
+    }
+  }
+
+  function checkGatewayIp(fieldKey, subnetCidr, gatewayIp, out, label) {
+    if (!gatewayIp || String(gatewayIp).trim() === '') {
+      out.push(err(fieldKey, 'آدرس IP روتر برای «' + label + '» خالی است.'));
+      return;
+    }
+    if (!isValidIPv4(gatewayIp)) {
+      out.push(err(fieldKey, 'آدرس IP روتر «' + gatewayIp + '» برای «' + label + '» نامعتبر است.'));
+      return;
+    }
+    if (subnetCidr && isValidCIDR(subnetCidr) && !cidrContainsIp(subnetCidr, gatewayIp)) {
+      out.push(err(fieldKey, 'آدرس IP روتر (' + gatewayIp + ') خارج از زیرشبکه‌ی ' + subnetCidr + ' است.'));
+    }
+    if (subnetCidr && isNetworkOrBroadcast(subnetCidr, gatewayIp)) {
+      out.push(err(fieldKey, 'آدرس IP روتر (' + gatewayIp + ') نباید آدرس شبکه یا broadcast زیرشبکه باشد.'));
+    }
+  }
+
+  function checkDnsServers(servers, out) {
+    var s = String(servers || '').trim();
+    if (s === '') {
+      out.push(warn('dns.servers', 'سرور DNS تنظیم نشده است؛ اگر WAN از نوع DHCP باشد، DNS از اپراتور دریافت می‌شود.'));
+      return;
+    }
+    var parts = s.split(/[,;\s]+/).filter(Boolean);
+    var bad = parts.filter(function (p) { return !isValidIPv4(p); });
+    if (bad.length) {
+      out.push(err('dns.servers', 'سرور(های) DNS نامعتبر: ' + bad.join('، ') + ' — نمونه‌ی معتبر: 8.8.8.8,1.1.1.1'));
+    }
+  }
+
+  function checkWan(wan, out) {
+    if (!wan) { out.push(err('wan', 'تنظیمات WAN ثبت نشده است.')); return; }
+    if (!isValidInterfaceName(wan.interface)) {
+      out.push(err('wan.interface', 'اینترفیس WAN (' + (wan.interface || 'خالی') + ') نامعتبر است.'));
+    }
+    if (!isValidInterfaceName(wan.name)) {
+      out.push(err('wan.name', 'نام اینترفیس WAN (' + (wan.name || 'خالی') + ') نامعتبر است.'));
+    }
+    if (wan.type !== 'dhcp' && wan.type !== 'static') {
+      out.push(err('wan.type', 'نوع اتصال WAN باید «دریافت خودکار (DHCP)» یا «ایستا (Static)» باشد.'));
+    }
+    if (wan.type === 'static') {
+      if (!isValidCIDR(wan.ip)) {
+        out.push(err('wan.ip', 'آدرس IP اینترفیس WAN (' + (wan.ip || 'خالی') + ') نامعتبر است. نمونه: 192.168.100.2/24'));
+      }
+      if (!isValidIPv4(wan.gateway)) {
+        out.push(err('wan.gateway', 'دروازه‌ی (Gateway) اینترنت (' + (wan.gateway || 'خالی') + ') نامعتبر است.'));
+      } else if (wan.ip && isValidCIDR(wan.ip) && !cidrContainsIp(wan.ip, wan.gateway)) {
+        out.push(warn('wan.gateway', 'دروازه‌ی اینترنت (' + wan.gateway + ') خارج از زیرشبکه‌ی WAN (' + wan.ip + ') است؛ معمولاً باید داخل همان زیرشبکه باشد.'));
+      }
+    }
+  }
+
+  /**
+   * اعتبارسنجی کامل پروژه بر اساس سناریو.
+   * خروجی: آرایه‌ای از { level: 'error'|'warning', field, message }
+   */
+  function validateProject(cfg) {
+    var out = [];
+    if (!cfg || typeof cfg !== 'object') {
+      return [err('project', 'ساختار پروژه نامعتبر است.')];
+    }
+
+    var scenario = cfg.scenario;
+    var known = ['basic', 'vlan', 'vlan-guest', 'beginner', 'hotspot'];
+    if (known.indexOf(scenario) === -1) {
+      out.push(err('scenario', 'سناریوی انتخاب‌شده نامعتبر است.'));
+      return out;
+    }
+    if (cfg.routerosVersion !== '6' && cfg.routerosVersion !== '7') {
+      out.push(err('routerosVersion', 'نسخه‌ی RouterOS باید 6 یا 7 باشد.'));
+    }
+
+    checkWan(cfg.wan, out);
+    checkDnsServers(cfg.dns && cfg.dns.servers, out);
+
+    if (scenario === 'basic' || scenario === 'beginner') {
+      var lan = cfg.lan || {};
+      if (!isValidInterfaceName(lan.name)) {
+        out.push(err('lan.name', 'نام اینترفیس LAN (' + (lan.name || 'خالی') + ') نامعتبر است.'));
+      }
+      var lanPorts = Array.isArray(lan.ports) ? lan.ports : [];
+      if (lanPorts.length === 0) {
+        out.push(err('lan.ports', 'دست‌کم یک پورت برای شبکه‌ی داخلی انتخاب کنید.'));
+      }
+      lanPorts.forEach(function (p) {
+        if (!isValidInterfaceName(p)) out.push(err('lan.ports', 'نام پورت LAN «' + p + '» نامعتبر است.'));
+        if (cfg.wan && p === cfg.wan.interface) {
+          out.push(err('lan.ports', 'پورت «' + p + '» هم‌زمان برای WAN و LAN انتخاب شده است؛ یک پورت نمی‌تواند هر دو باشد.'));
+        }
+        if (cfg.wan && isValidInterfaceName(cfg.wan.name) && p === cfg.wan.name) {
+          out.push(err('lan.ports', 'پورت «' + p + '» با نام اینترفیس WAN یکی است؛ نام متفاوت انتخاب کنید.'));
+        }
+      });
+      if (!isValidCIDR(lan.ip)) {
+        out.push(err('lan.ip', 'آدرس IP داخلی (' + (lan.ip || 'خالی') + ') نامعتبر است. نمونه: 192.168.88.1/24'));
+      } else {
+        checkGatewayIp('lan.ip', lan.ip, parseCIDR(lan.ip).ip, out, 'شبکه‌ی داخلی');
+      }
+      // همپوشانی LAN با WAN ایستا
+      if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(lan.ip)) {
+        if (cidrsOverlap(cfg.wan.ip, lan.ip)) {
+          out.push(err('lan.ip', 'زیرشبکه‌ی داخلی (' + lan.ip + ') با زیرشبکه‌ی WAN (' + cfg.wan.ip + ') همپوشانی دارد.'));
+        }
+      }
+      checkDhcpBlock('lan.dhcp', lan.ip, parseCIDR(lan.ip) ? parseCIDR(lan.ip).ip : null,
+        { enabled: lan.dhcpEnabled, start: lan.dhcpStart, end: lan.dhcpEnd, lease: lan.lease }, out, 'DHCP');
+    }
+
+    if (scenario === 'vlan' || scenario === 'vlan-guest') {
+      var vlans = Array.isArray(cfg.vlans) ? cfg.vlans : [];
+      if (vlans.length === 0) {
+        out.push(err('vlans', 'دست‌کم یک VLAN تعریف کنید.'));
+      }
+      var idSeen = {}, nameSeen = {};
+      var subnetList = [];
+      vlans.forEach(function (v, i) {
+        var label = v.name || ('VLAN#' + (i + 1));
+        if (!isValidVlanId(v.id)) {
+          out.push(err('vlans', 'شناسه‌ی VLAN برای «' + label + '» (' + v.id + ') نامعتبر است (بین 1 تا 4094).'));
+        } else {
+          if (idSeen[Number(v.id)]) {
+            out.push(err('vlans', 'شناسه‌ی VLAN ' + v.id + ' تکراری است.'));
+          }
+          idSeen[Number(v.id)] = true;
+          if (Number(v.id) === 1) {
+            out.push(warn('vlans', 'استفاده از VLAN 1 (پیش‌فرض) توصیه نمی‌شود؛ VLAN دیگری انتخاب کنید.'));
+          }
+        }
+        if (!isValidInterfaceName(v.name)) {
+          out.push(err('vlans', 'نام VLAN «' + (v.name || 'خالی') + '» نامعتبر است.'));
+        } else if (nameSeen[v.name]) {
+          out.push(err('vlans', 'نام VLAN «' + v.name + '» تکراری است.'));
+        } else {
+          nameSeen[v.name] = true;
+        }
+        subnetList.push({ key: 'vlans', cidr: v.subnet, label: label });
+        if (isValidCIDR(v.subnet)) {
+          checkGatewayIp('vlans', v.subnet, v.gateway, out, label);
+          checkDhcpBlock('vlans', v.subnet, v.gateway,
+            { enabled: v.dhcpEnabled, start: v.dhcpStart, end: v.dhcpEnd, lease: v.lease }, out, 'DHCP «' + label + '»');
+        }
+        // همپوشانی VLAN با WAN ایستا
+        if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(v.subnet) && cidrsOverlap(cfg.wan.ip, v.subnet)) {
+          out.push(err('vlans', 'زیرشبکه‌ی «' + label + '» (' + v.subnet + ') با زیرشبکه‌ی WAN همپوشانی دارد.'));
+        }
+      });
+      out = out.concat(checkSubnetConflicts(subnetList));
+
+      if (!cfg.bridge || !isValidInterfaceName(cfg.bridge.name)) {
+        out.push(err('bridge.name', 'نام Bridge نامعتبر است.'));
+      }
+      out = out.concat(checkPortConflicts(cfg.ports, vlans));
+    }
+
+    if (scenario === 'vlan-guest') {
+      var g = cfg.guest || {};
+      var vids = (cfg.vlans || []).map(function (v) { return Number(v.id); });
+      if (!isValidVlanId(g.vlanId)) {
+        out.push(err('guest.vlanId', 'VLAN شبکه‌ی مهمان نامعتبر است.'));
+      } else if (vids.indexOf(Number(g.vlanId)) === -1) {
+        out.push(err('guest.vlanId', 'VLAN مهمان (' + g.vlanId + ') در فهرست VLANها تعریف نشده است.'));
+      }
+    }
+
+    if (scenario === 'hotspot') {
+      var h = cfg.hotspot || {};
+      if (!isValidInterfaceName(h.interface)) {
+        out.push(err('hs.interface', 'اینترفیس هات‌اسپات (' + (h.interface || 'خالی') + ') نامعتبر است.'));
+      }
+      if (!isValidCIDR(h.network)) {
+        out.push(err('hs.network', 'شبکه‌ی هات‌اسپات (' + (h.network || 'خالی') + ') نامعتبر است. نمونه: 10.5.50.0/24'));
+      } else {
+        checkGatewayIp('hs.gateway', h.network, h.gateway, out, 'هات‌اسپات');
+        checkDhcpBlock('hs.dhcp', h.network, h.gateway,
+          { enabled: true, start: h.poolStart, end: h.poolEnd, lease: h.lease }, out, 'استخر آدرس هات‌اسپات');
+      }
+      if (!isValidInterfaceName(h.profileName)) {
+        out.push(err('hs.profile', 'نام پروفایل هات‌اسپات نامعتبر است.'));
+      }
+      if (!isValidInterfaceName(h.serverName)) {
+        out.push(err('hs.server', 'نام سرور هات‌اسپات نامعتبر است.'));
+      }
+      if (h.dnsName && !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(String(h.dnsName).trim())) {
+        out.push(err('hs.dnsName', 'نام DNS هات‌اسپات (' + h.dnsName + ') نامعتبر است. نمونه: login.local'));
+      }
+      var users = Array.isArray(h.users) ? h.users : [];
+      if (users.length === 0) {
+        out.push(warn('hs.users', 'هیچ کاربر هات‌اسپاتی تعریف نشده است؛ دست‌کم یک کاربر بسازید.'));
+      }
+      var uSeen = {};
+      users.forEach(function (u, i) {
+        var lbl = u.name || ('کاربر#' + (i + 1));
+        if (!u.name || String(u.name).trim() === '') {
+          out.push(err('hs.users', 'نام کاربری کاربر #' + (i + 1) + ' خالی است.'));
+        } else if (/\s/.test(String(u.name))) {
+          out.push(err('hs.users', 'نام کاربری «' + u.name + '» نباید فاصله داشته باشد.'));
+        } else if (uSeen[u.name]) {
+          out.push(err('hs.users', 'نام کاربری «' + u.name + '» تکراری است.'));
+        } else {
+          uSeen[u.name] = true;
+        }
+        if (u.rateLimit && !isValidRateLimit(u.rateLimit)) {
+          out.push(err('hs.users', 'محدودیت سرعت کاربر «' + lbl + '» (' + u.rateLimit + ') نامعتبر است. نمونه: 2M/2M یا 256k/1M'));
+        }
+      });
+      (Array.isArray(h.userProfiles) ? h.userProfiles : []).forEach(function (p, i) {
+        if (p.rateLimit && !isValidRateLimit(p.rateLimit)) {
+          out.push(err('hs.users', 'محدودیت سرعت پروفایل «' + (p.name || '#' + (i + 1)) + '» نامعتبر است.'));
+        }
+      });
+      // همپوشانی شبکه‌ی هات‌اسپات با WAN ایستا
+      if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(h.network) && cidrsOverlap(cfg.wan.ip, h.network)) {
+        out.push(err('hs.network', 'شبکه‌ی هات‌اسپات با زیرشبکه‌ی WAN همپوشانی دارد.'));
+      }
+    }
+
+    // هویت روتر
+    if (cfg.identity !== undefined && cfg.identity !== null && String(cfg.identity).trim() === '') {
+      out.push(warn('identity', 'نام روتر (Identity) خالی است؛ پیشنهاد می‌شود نامی مشخص انتخاب کنید.'));
+    }
+
+    return out;
+  }
+
+  function errorsOf(issues) { return issues.filter(function (i) { return i.level === 'error'; }); }
+  function warningsOf(issues) { return issues.filter(function (i) { return i.level === 'warning'; }); }
+
+  return {
+    isValidIPv4: isValidIPv4,
+    ipToInt: ipToInt,
+    intToIp: intToIp,
+    isValidPrefix: isValidPrefix,
+    prefixToMask: prefixToMask,
+    parseCIDR: parseCIDR,
+    isValidCIDR: isValidCIDR,
+    cidrContainsIp: cidrContainsIp,
+    isNetworkOrBroadcast: isNetworkOrBroadcast,
+    isValidVlanId: isValidVlanId,
+    isValidInterfaceName: isValidInterfaceName,
+    isValidLeaseTime: isValidLeaseTime,
+    isValidRateLimit: isValidRateLimit,
+    rangesOverlap: rangesOverlap,
+    ipInRange: ipInRange,
+    rangeInsideCIDR: rangeInsideCIDR,
+    cidrsOverlap: cidrsOverlap,
+    checkPortConflicts: checkPortConflicts,
+    checkSubnetConflicts: checkSubnetConflicts,
+    dhcpRangeConflictsWithGateway: dhcpRangeConflictsWithGateway,
+    validateProject: validateProject,
+    errorsOf: errorsOf,
+    warningsOf: warningsOf,
+  };
+});

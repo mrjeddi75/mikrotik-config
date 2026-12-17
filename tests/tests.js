@@ -1,0 +1,574 @@
+/*
+ * tests.js — تست‌های واحد منطق اعتبارسنجی و تولید دستور
+ * اجرا با Node:  node tests/tests.js
+ * اجرا در مرورگر: باز کردن tests/index.html
+ * هیچ وابستگی به DOM یا فریم‌ورک تست ندارد.
+ */
+(function () {
+  'use strict';
+
+  var isNode = typeof module !== 'undefined' && module.exports;
+  var V = isNode ? require('../js/validation.js') : window.MikroTikValidation;
+  var G = isNode ? require('../js/generator.js') : window.MikroTikGenerator;
+
+  /* ------------------------------ هارنس تست ------------------------------ */
+  var passed = 0, failed = 0, failures = [];
+  var logLines = [];
+
+  function log(msg) {
+    logLines.push(msg);
+    if (typeof document !== 'undefined') {
+      var el = document.getElementById('log');
+      if (el) {
+        var line = document.createElement('div');
+        line.className = msg.indexOf('✗') === 0 ? 'fail' : (msg.indexOf('✓') === 0 ? 'pass' : '');
+        line.textContent = msg;
+        el.appendChild(line);
+      }
+    } else if (typeof console !== 'undefined') {
+      console.log(msg);
+    }
+  }
+
+  function test(name, fn) {
+    try {
+      fn();
+      passed++;
+      log('✓ ' + name);
+    } catch (e) {
+      failed++;
+      failures.push({ name: name, error: e });
+      log('✗ ' + name + ' :: ' + (e && e.message ? e.message : e));
+    }
+  }
+
+  function assert(cond, msg) {
+    if (!cond) throw new Error(msg || 'assertion failed');
+  }
+
+  function assertEq(actual, expected, msg) {
+    if (actual !== expected) {
+      throw new Error((msg || 'assertEq') + ' — expected=' + JSON.stringify(expected) + ' actual=' + JSON.stringify(actual));
+    }
+  }
+
+  function hasIssue(issues, level, fieldSubstr, msgSubstr) {
+    return issues.some(function (i) {
+      return i.level === level &&
+        (fieldSubstr === null || String(i.field).indexOf(fieldSubstr) !== -1) &&
+        (msgSubstr === null || String(i.message).indexOf(msgSubstr) !== -1);
+    });
+  }
+
+  function noErrors(issues, label) {
+    var errs = issues.filter(function (i) { return i.level === 'error'; });
+    assert(errs.length === 0, (label || 'noErrors') + ' — خطاهای غیرمنتظره: ' + errs.map(function (e) { return e.message; }).join(' | '));
+  }
+
+  /* --------------------------- داده‌های نمونه ---------------------------- */
+
+  function baseCfg(overrides) {
+    var cfg = {
+      routerosVersion: '7',
+      scenario: 'basic',
+      identity: 'MikroTik-Home',
+      wan: { interface: 'ether1', name: 'wan', type: 'dhcp', ip: '', gateway: '', usePeerDns: true },
+      lan: {
+        name: 'bridge-lan',
+        ports: ['ether2', 'ether3', 'ether4', 'ether5'],
+        ip: '192.168.88.1/24',
+        dhcpEnabled: true,
+        dhcpStart: '192.168.88.100',
+        dhcpEnd: '192.168.88.200',
+        lease: '1d',
+      },
+      dns: { servers: '8.8.8.8,1.1.1.1', allowRemote: true },
+      nat: { masquerade: true },
+    };
+    if (overrides) {
+      Object.keys(overrides).forEach(function (k) {
+        if (typeof overrides[k] === 'object' && overrides[k] !== null && !Array.isArray(overrides[k]) && cfg[k] && typeof cfg[k] === 'object' && !Array.isArray(cfg[k])) {
+          Object.assign(cfg[k], overrides[k]);
+        } else {
+          cfg[k] = overrides[k];
+        }
+      });
+    }
+    return cfg;
+  }
+
+  function vlanCfg(overrides) {
+    var cfg = baseCfg({
+      scenario: 'vlan',
+      bridge: { name: 'bridge1', protocolMode: 'rstp' },
+      vlans: [
+        { id: 10, name: 'office', subnet: '192.168.10.0/24', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.100', dhcpEnd: '192.168.10.200', lease: '1d' },
+        { id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' },
+      ],
+      ports: [
+        { interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10, 20], untagged: null },
+        { interface: 'ether3', isTrunk: false, isAccess: true, tagged: [], untagged: 10 },
+        { interface: 'ether4', isTrunk: false, isAccess: true, tagged: [], untagged: 20 },
+      ],
+      guest: { enabled: true, vlanId: 20 },
+    });
+    if (overrides) {
+      Object.keys(overrides).forEach(function (k) { cfg[k] = overrides[k]; });
+    }
+    return cfg;
+  }
+
+  function hotspotCfg(overrides) {
+    var cfg = baseCfg({
+      scenario: 'hotspot',
+      hotspot: {
+        interface: 'ether5',
+        network: '10.5.50.0/24',
+        gateway: '10.5.50.1',
+        poolStart: '10.5.50.10',
+        poolEnd: '10.5.50.254',
+        lease: '1h',
+        profileName: 'hsprof1',
+        serverName: 'hotspot1',
+        dnsName: 'login.local',
+        idleTimeout: '5m',
+        addressesPerMac: 2,
+        userProfiles: [{ name: 'up-default', rateLimit: '2M/2M', sharedUsers: 1 }],
+        users: [
+          { name: 'user1', profile: 'up-default', rateLimit: '', comment: 'کاربر مهمان' },
+          { name: 'user2', profile: 'up-default', rateLimit: '1M/1M', comment: '' },
+        ],
+        walledGarden: ['example.com'],
+      },
+    });
+    if (overrides) {
+      Object.keys(overrides).forEach(function (k) { cfg[k] = overrides[k]; });
+    }
+    return cfg;
+  }
+
+  /* =========================== تست‌های IPv4/CIDR =========================== */
+
+  test('isValidIPv4: آدرس‌های معتبر', function () {
+    assert(V.isValidIPv4('192.168.1.1'));
+    assert(V.isValidIPv4('0.0.0.0'));
+    assert(V.isValidIPv4('255.255.255.255'));
+    assert(V.isValidIPv4('10.0.0.250'));
+  });
+
+  test('isValidIPv4: آدرس‌های نامعتبر', function () {
+    assert(!V.isValidIPv4('999.1.1.1'));
+    assert(!V.isValidIPv4('192.168.1'));
+    assert(!V.isValidIPv4('192.168.1.1.1'));
+    assert(!V.isValidIPv4(''));
+    assert(!V.isValidIPv4('a.b.c.d'));
+    assert(!V.isValidIPv4('192.168.1.-1'));
+    assert(!V.isValidIPv4('192.168.01.1')); // صفر ابتدایی
+    assert(!V.isValidIPv4(null));
+  });
+
+  test('ipToInt / intToIp: رفت‌وبرگشت', function () {
+    assertEq(V.intToIp(V.ipToInt('192.168.88.1')), '192.168.88.1');
+    assertEq(V.intToIp(V.ipToInt('0.0.0.0')), '0.0.0.0');
+    assertEq(V.ipToInt('10.0.0.1') < V.ipToInt('10.0.0.2'), true);
+  });
+
+  test('parseCIDR: زیرشبکه‌ی معتبر', function () {
+    var c = V.parseCIDR('192.168.88.0/24');
+    assert(c, 'parseCIDR null');
+    assertEq(c.network, '192.168.88.0');
+    assertEq(c.broadcast, '192.168.88.255');
+    assertEq(c.firstHost, '192.168.88.1');
+    assertEq(c.lastHost, '192.168.88.254');
+    assertEq(c.prefix, 24);
+    assertEq(c.mask, '255.255.255.0');
+  });
+
+  test('parseCIDR: نرمال‌سازی آدرس میزبان', function () {
+    var c = V.parseCIDR('192.168.88.7/24');
+    assert(c);
+    assertEq(c.network, '192.168.88.0');
+  });
+
+  test('parseCIDR: موارد نامعتبر', function () {
+    assert(!V.parseCIDR('192.168.1.0/33'));
+    assert(!V.parseCIDR('192.168.1.0'));
+    assert(!V.parseCIDR('300.1.1.0/24'));
+    assert(!V.parseCIDR(''));
+    assert(!V.isValidCIDR('192.168.1.0/x'));
+  });
+
+  test('cidrContainsIp: داخل و خارج', function () {
+    assert(V.cidrContainsIp('192.168.88.0/24', '192.168.88.50'));
+    assert(V.cidrContainsIp('192.168.88.0/24', '192.168.88.1'));
+    assert(!V.cidrContainsIp('192.168.88.0/24', '192.168.89.1'));
+  });
+
+  test('isNetworkOrBroadcast: آدرس شبکه و broadcast', function () {
+    assert(V.isNetworkOrBroadcast('192.168.88.0/24', '192.168.88.0'));
+    assert(V.isNetworkOrBroadcast('192.168.88.0/24', '192.168.88.255'));
+    assert(!V.isNetworkOrBroadcast('192.168.88.0/24', '192.168.88.1'));
+  });
+
+  test('isValidVlanId: بازه‌ی 1 تا 4094', function () {
+    assert(V.isValidVlanId(1));
+    assert(V.isValidVlanId(4094));
+    assert(V.isValidVlanId('20'));
+    assert(!V.isValidVlanId(0));
+    assert(!V.isValidVlanId(4095));
+    assert(!V.isValidVlanId(-1));
+    assert(!V.isValidVlanId('a'));
+  });
+
+  /* =========================== تست‌های رنج/IP ============================= */
+
+  test('rangesOverlap: همپوشانی و عدم همپوشانی', function () {
+    assert(V.rangesOverlap({ startIp: '192.168.1.10', endIp: '192.168.1.50' }, { startIp: '192.168.1.40', endIp: '192.168.1.100' }));
+    assert(!V.rangesOverlap({ startIp: '192.168.1.10', endIp: '192.168.1.50' }, { startIp: '192.168.1.51', endIp: '192.168.1.100' }));
+    assert(V.rangesOverlap({ startIp: '192.168.1.10', endIp: '192.168.1.50' }, { startIp: '192.168.1.10', endIp: '192.168.1.50' }));
+    assert(V.rangesOverlap({ startIp: '10.0.0.1', endIp: '10.0.0.254' }, { startIp: '10.0.0.100', endIp: '10.0.0.120' }));
+  });
+
+  test('ipInRange: داخل/خارج رنج', function () {
+    assert(V.ipInRange('192.168.1.100', '192.168.1.200', '192.168.1.150'));
+    assert(V.ipInRange('192.168.1.100', '192.168.1.200', '192.168.1.100'));
+    assert(!V.ipInRange('192.168.1.100', '192.168.1.200', '192.168.1.201'));
+    assert(!V.ipInRange('192.168.1.100', '192.168.1.200', '192.168.1.99'));
+  });
+
+  test('rangeInsideCIDR: رنج داخل/خارج زیرشبکه', function () {
+    assert(V.rangeInsideCIDR({ startIp: '192.168.88.100', endIp: '192.168.88.200' }, '192.168.88.0/24'));
+    assert(!V.rangeInsideCIDR({ startIp: '192.168.88.100', endIp: '192.168.89.10' }, '192.168.88.0/24'));
+    assert(!V.rangeInsideCIDR({ startIp: '192.168.1.1', endIp: '192.168.1.50' }, '192.168.88.0/24'));
+  });
+
+  test('cidrsOverlap: تکراری و همپوشان', function () {
+    assert(V.cidrsOverlap('192.168.1.0/24', '192.168.1.0/24'));
+    assert(V.cidrsOverlap('192.168.1.0/24', '192.168.1.128/25'));
+    assert(!V.cidrsOverlap('192.168.1.0/24', '192.168.2.0/24'));
+  });
+
+  test('dhcpRangeConflictsWithGateway: IP روتر داخل رنج', function () {
+    assert(V.dhcpRangeConflictsWithGateway('192.168.88.1', '192.168.88.200', '192.168.88.1'));
+    assert(V.dhcpRangeConflictsWithGateway('192.168.88.50', '192.168.88.100', '192.168.88.60'));
+    assert(!V.dhcpRangeConflictsWithGateway('192.168.88.100', '192.168.88.200', '192.168.88.1'));
+  });
+
+  test('checkSubnetConflicts: زیرشبکه‌ی تکراری و همپوشان', function () {
+    var dup = V.checkSubnetConflicts([
+      { key: 'a', cidr: '192.168.10.0/24', label: 'VLAN10' },
+      { key: 'b', cidr: '192.168.10.0/24', label: 'VLAN20' },
+    ]);
+    assert(hasIssue(dup, 'error', 'b', 'تکراری'), 'تکراری شناسایی نشد');
+    var ovl = V.checkSubnetConflicts([
+      { key: 'a', cidr: '192.168.1.0/24', label: 'A' },
+      { key: 'b', cidr: '192.168.1.128/25', label: 'B' },
+    ]);
+    assert(hasIssue(ovl, 'error', 'b', 'همپوشانی'), 'همپوشانی شناسایی نشد');
+    var ok = V.checkSubnetConflicts([
+      { key: 'a', cidr: '192.168.10.0/24', label: 'A' },
+      { key: 'b', cidr: '192.168.20.0/24', label: 'B' },
+    ]);
+    noErrors(ok, 'subnets ok');
+    var bad = V.checkSubnetConflicts([{ key: 'a', cidr: '192.168.1.0/33', label: 'X' }]);
+    assert(hasIssue(bad, 'error', 'a', 'نامعتبر'), 'cidr نامعتبر');
+  });
+
+  /* ========================= تست‌های تناقض پورت‌ها ======================== */
+
+  test('checkPortConflicts: نقش دوگانه trunk و دسترسی', function () {
+    var issues = V.checkPortConflicts(
+      [{ interface: 'ether2', isTrunk: true, isAccess: true, tagged: [10], untagged: 10 }],
+      [{ id: 10, name: 'office' }]
+    );
+    assert(hasIssue(issues, 'error', 'ports', 'هم‌زمان به‌عنوان Trunk و پورت دسترسی'), 'تناقض نقش');
+  });
+
+  test('checkPortConflicts: هم tagged و هم untagged در یک VLAN', function () {
+    var issues = V.checkPortConflicts(
+      [{ interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10], untagged: 10 }],
+      [{ id: 10, name: 'office' }]
+    );
+    assert(hasIssue(issues, 'error', 'ports', 'هم‌زمان tagged و untagged'), 'تناقض tagged/untagged');
+  });
+
+  test('checkPortConflicts: VLAN تعریف‌نشده', function () {
+    var issues = V.checkPortConflicts(
+      [{ interface: 'ether3', isTrunk: false, isAccess: true, tagged: [], untagged: 30 }],
+      [{ id: 10, name: 'office' }]
+    );
+    assert(hasIssue(issues, 'error', 'ports', 'untagged به VLAN 30'), 'VLAN تعریف‌نشده');
+  });
+
+  test('checkPortConflicts: پورت تکراری', function () {
+    var issues = V.checkPortConflicts(
+      [
+        { interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10], untagged: null },
+        { interface: 'ether2', isTrunk: false, isAccess: true, tagged: [], untagged: 10 },
+      ],
+      [{ id: 10, name: 'office' }]
+    );
+    assert(hasIssue(issues, 'error', 'ports', 'چند بار تعریف شده'), 'پورت تکراری');
+  });
+
+  test('checkPortConflicts: پیکربندی سالم خطا ندارد', function () {
+    var issues = V.checkPortConflicts(
+      [
+        { interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10, 20], untagged: null },
+        { interface: 'ether3', isTrunk: false, isAccess: true, tagged: [], untagged: 10 },
+        { interface: 'ether4', isTrunk: false, isAccess: true, tagged: [], untagged: 20 },
+      ],
+      [{ id: 10, name: 'office' }, { id: 20, name: 'guest' }]
+    );
+    noErrors(issues, 'ports ok');
+  });
+
+  test('checkPortConflicts: هیچ پورت مفیدی نیست', function () {
+    var issues = V.checkPortConflicts(
+      [{ interface: 'ether2', isTrunk: false, isAccess: false, tagged: [], untagged: null }],
+      [{ id: 10, name: 'office' }]
+    );
+    assert(hasIssue(issues, 'error', 'ports', 'نقش Trunk یا دسترسی'), 'پورت بدون نقش');
+  });
+
+  /* ======================= تست‌های validateProject ======================= */
+
+  test('validateProject: پیکربندی سالم سناریوی پایه', function () {
+    noErrors(V.validateProject(baseCfg()), 'basic ok');
+  });
+
+  test('validateProject: IP داخلی نامعتبر', function () {
+    var issues = V.validateProject(baseCfg({ lan: { ip: '999.1.1.1/24' } }));
+    assert(hasIssue(issues, 'error', 'lan.ip', 'نامعتبر'), 'IP نامعتبر');
+  });
+
+  test('validateProject: رنج DHCP شامل IP روتر', function () {
+    var issues = V.validateProject(baseCfg({ lan: { dhcpStart: '192.168.88.1', dhcpEnd: '192.168.88.200' } }));
+    assert(hasIssue(issues, 'error', 'lan.dhcp.start', 'داخل رنج'), 'IP روتر داخل رنج DHCP');
+  });
+
+  test('validateProject: رنج DHCP خارج از زیرشبکه', function () {
+    var issues = V.validateProject(baseCfg({ lan: { dhcpStart: '192.168.99.10', dhcpEnd: '192.168.99.50' } }));
+    assert(hasIssue(issues, 'error', 'lan.dhcp.start', 'خارج از زیرشبکه'), 'رنج خارج از subnet');
+  });
+
+  test('validateProject: شروع رنج بزرگ‌تر از پایان', function () {
+    var issues = V.validateProject(baseCfg({ lan: { dhcpStart: '192.168.88.200', dhcpEnd: '192.168.88.100' } }));
+    assert(hasIssue(issues, 'error', 'lan.dhcp.start', 'کوچک‌تر'), 'start > end');
+  });
+
+  test('validateProject: هم‌زمانی پورت WAN و LAN', function () {
+    var issues = V.validateProject(baseCfg({ lan: { ports: ['ether1', 'ether2'] } }));
+    assert(hasIssue(issues, 'error', 'lan.ports', 'هم‌زمان برای WAN و LAN'), 'WAN==LAN');
+  });
+
+  test('validateProject: WAN ایستا بدون IP', function () {
+    var issues = V.validateProject(baseCfg({ wan: { type: 'static', ip: '', gateway: '' } }));
+    assert(hasIssue(issues, 'error', 'wan.ip', 'نامعتبر'), 'static بدون ip');
+    assert(hasIssue(issues, 'error', 'wan.gateway', 'نامعتبر'), 'static بدون gateway');
+  });
+
+  test('validateProject: هم‌پوشانی LAN با WAN ایستا', function () {
+    var issues = V.validateProject(baseCfg({
+      wan: { type: 'static', ip: '192.168.88.2/24', gateway: '192.168.88.254' },
+    }));
+    assert(hasIssue(issues, 'error', 'lan.ip', 'همپوشانی'), 'overlap wan/lan');
+  });
+
+  test('validateProject: IP روتر = آدرس شبکه/براکست', function () {
+    var issues = V.validateProject(baseCfg({ lan: { ip: '192.168.88.0/24', dhcpStart: '192.168.88.10', dhcpEnd: '192.168.88.20' } }));
+    assert(hasIssue(issues, 'error', 'lan.ip', 'شبکه یا broadcast'), 'network address');
+  });
+
+  test('validateProject: DNS نامعتبر', function () {
+    var issues = V.validateProject(baseCfg({ dns: { servers: '8.8.8.8,abc' } }));
+    assert(hasIssue(issues, 'error', 'dns.servers', 'نامعتبر'), 'dns bad');
+  });
+
+  test('validateProject: مدت اجاره‌ی نامعتبر', function () {
+    var issues = V.validateProject(baseCfg({ lan: { lease: 'دو روز' } }));
+    assert(hasIssue(issues, 'error', 'lan.dhcp.lease', 'اجاره'), 'lease bad');
+  });
+
+  test('validateProject: سناریوی VLAN سالم', function () {
+    noErrors(V.validateProject(vlanCfg()), 'vlan ok');
+  });
+
+  test('validateProject: VLAN تکراری', function () {
+    var cfg = vlanCfg();
+    cfg.vlans = [
+      { id: 10, name: 'office', subnet: '192.168.10.0/24', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.100', dhcpEnd: '192.168.10.200', lease: '1d' },
+      { id: 10, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' },
+    ];
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'vlans', 'تکراری'), 'vlan id dup');
+  });
+
+  test('validateProject: subnet تکراری بین VLANها', function () {
+    var cfg = vlanCfg();
+    cfg.vlans = [
+      { id: 10, name: 'office', subnet: '192.168.10.0/24', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.100', dhcpEnd: '192.168.10.200', lease: '1d' },
+      { id: 20, name: 'guest', subnet: '192.168.10.0/24', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.100', dhcpEnd: '192.168.10.200', lease: '1d' },
+    ];
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'vlans', 'تکراری است'), 'subnet dup');
+  });
+
+  test('validateProject: مهمان بدون VLAN تعریف‌شده', function () {
+    var cfg = vlanCfg({ scenario: 'vlan-guest', guest: { enabled: true, vlanId: 99 } });
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'guest.vlanId', 'تعریف نشده'), 'guest vlan missing');
+  });
+
+  test('validateProject: هات‌اسپات سالم', function () {
+    noErrors(V.validateProject(hotspotCfg()), 'hotspot ok');
+  });
+
+  test('validateProject: کاربر تکراری هات‌اسپات', function () {
+    var cfg = hotspotCfg();
+    cfg.hotspot.users = [
+      { name: 'user1', profile: 'up-default' },
+      { name: 'user1', profile: 'up-default' },
+    ];
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'hs.users', 'تکراری'), 'user dup');
+  });
+
+  test('validateProject: محدودیت سرعت نامعتبر', function () {
+    var cfg = hotspotCfg();
+    cfg.hotspot.users = [{ name: 'user1', rateLimit: 'سریع' }];
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'hs.users', 'محدودیت سرعت'), 'rate bad');
+  });
+
+  test('validateProject: رنج استخر هات‌اسپات شامل دروازه', function () {
+    var cfg = hotspotCfg();
+    cfg.hotspot.poolStart = '10.5.50.1';
+    cfg.hotspot.poolEnd = '10.5.50.100';
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'hs.dhcp.start', 'داخل رنج'), 'hs pool gw');
+  });
+
+  /* ========================= تست‌های تولید دستور ========================== */
+
+  var FIXED_NOW = new Date('2026-12-17T10:00:00.000Z');
+
+  test('generateProject: هدر rsc شامل تاریخ، نسخه و هشدار', function () {
+    var r = G.generateProject(baseCfg(), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('2026-12-17T10:00:00.000Z') !== -1, 'تاریخ در هدر نیست');
+    assert(r.rsc.indexOf('RouterOS v7') !== -1, 'نسخه در هدر نیست');
+    assert(r.rsc.indexOf('هشدار مهم') !== -1, 'هشدار در هدر نیست');
+    assert(r.rsc.indexOf('کنسول') !== -1, 'یادآوری ایمنی نیست');
+  });
+
+  test('generateProject: سناریوی پایه — NAT، DHCP، DNS و rename', function () {
+    var r = G.generateProject(baseCfg(), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/ip firewall nat add chain=srcnat out-interface=wan action=masquerade') !== -1, 'masquerade نیست');
+    assert(r.rsc.indexOf('/ip dhcp-server add name=dhcp-lan') !== -1, 'dhcp-server نیست');
+    assert(r.rsc.indexOf('/ip dhcp-client add interface=wan') !== -1, 'dhcp-client نیست');
+    assert(r.rsc.indexOf('/ip dns set servers=8.8.8.8,1.1.1.1') !== -1, 'dns نیست');
+    assert(r.rsc.indexOf('/interface set [find name=ether1] name=wan') !== -1, 'rename نیست');
+    assert(r.rsc.indexOf('/system identity set name="MikroTik-Home"') !== -1, 'identity نیست');
+    assert(r.rsc.indexOf('/ip pool add name=pool-lan ranges=192.168.88.100-192.168.88.200') !== -1, 'pool نیست');
+    assert(r.rsc.indexOf('/ip dhcp-server network add address=192.168.88.0/24 gateway=192.168.88.1') !== -1, 'dhcp network نیست');
+  });
+
+  test('generateProject: WAN ایستا — آدرس و مسیر پیش‌فرض', function () {
+    var r = G.generateProject(baseCfg({ wan: { type: 'static', ip: '100.64.10.2/24', gateway: '100.64.10.1' } }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/ip address add address=100.64.10.2/24 interface=wan') !== -1, 'static ip نیست');
+    assert(r.rsc.indexOf('/ip route add dst-address=0.0.0.0/0 gateway=100.64.10.1') !== -1, 'default route نیست');
+    assert(r.rsc.indexOf('/ip dhcp-client') === -1, 'نباید dhcp-client باشد');
+  });
+
+  test('generateProject: سناریوی VLAN — بریج، جدول VLAN و فعال‌سازی در انتها', function () {
+    var r = G.generateProject(vlanCfg(), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/interface bridge add name=bridge1 vlan-filtering=no') !== -1, 'bridge نیست');
+    assert(r.rsc.indexOf('frame-types=admit-only-vlan-tagged') !== -1, 'trunk frame-types نیست');
+    assert(r.rsc.indexOf('frame-types=admit-only-vlan-untagged-and-priority-tagged') !== -1, 'access frame-types نیست');
+    assert(r.rsc.indexOf('vlan-ids=10 tagged=bridge1,ether2 untagged=ether3') !== -1, 'bridge vlan entry نیست');
+    assert(r.rsc.indexOf('vlan-ids=20 tagged=bridge1,ether2 untagged=ether4') !== -1, 'bridge vlan entry 2 نیست');
+    assert(r.rsc.indexOf('/interface vlan add name=vlan10-office vlan-id=10 interface=bridge1') !== -1, 'vlan iface نیست');
+    assert(r.rsc.indexOf('/interface bridge set bridge1 vlan-filtering=yes') !== -1, 'vlan-filtering نیست');
+    // فعال‌سازی vlan-filtering باید بعد از جدول VLAN باشد
+    assert(r.rsc.indexOf('/interface bridge set bridge1 vlan-filtering=yes') > r.rsc.indexOf('vlan-ids=20'), 'ترتیب vlan-filtering اشتباه');
+  });
+
+  test('generateProject: شبکه‌ی مهمان — قواعد جداسازی', function () {
+    var r = G.generateProject(vlanCfg({ scenario: 'vlan-guest' }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('in-interface=vlan20-guest out-interface-list=LAN action=drop') !== -1, 'isolation نیست');
+    assert(r.rsc.indexOf('in-interface=vlan20-guest out-interface=wan action=accept') !== -1, 'internet accept نیست');
+    assert(r.rsc.indexOf('جداسازی شبکه‌ی مهمان') !== -1, 'comment جداسازی نیست');
+  });
+
+  test('generateProject: هات‌اسپات — پروفایل، سرور و کاربران', function () {
+    var r = G.generateProject(hotspotCfg(), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/ip hotspot profile add name=hsprof1 hotspot-address=10.5.50.1 dns-name=login.local') !== -1, 'profile نیست');
+    assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=ether5 address-pool=hs-pool profile=hsprof1') !== -1, 'hotspot server نیست');
+    assert(r.rsc.indexOf('/ip hotspot user add name=user1 profile=up-default') !== -1, 'user نیست');
+    assert(r.rsc.indexOf('/ip hotspot user profile add name=up-default rate-limit=2M/2M shared-users=1') !== -1, 'user profile نیست');
+    assert(r.rsc.indexOf('/ip hotspot walled-garden add dst-host=example.com') !== -1, 'walled garden نیست');
+    assert(r.rsc.indexOf('src-address=10.5.50.0/24 action=masquerade') !== -1, 'hs masquerade نیست');
+  });
+
+  test('generateProject: هیچ رمز عبوری در خروجی نیست (امنیت)', function () {
+    [baseCfg(), vlanCfg(), vlanCfg({ scenario: 'vlan-guest' }), hotspotCfg(), baseCfg({ scenario: 'beginner' })].forEach(function (cfg) {
+      var r = G.generateProject(cfg, { now: FIXED_NOW });
+      assert(!/password\s*=/i.test(r.rsc), 'خروجی نباید شامل password= باشد (' + cfg.scenario + ')');
+    });
+  });
+
+  test('generateProject: توضیح تفاوت نسخه برای v6 و v7', function () {
+    var r6 = G.generateProject(vlanCfg({ routerosVersion: '6' }), { now: FIXED_NOW });
+    var r7 = G.generateProject(vlanCfg({ routerosVersion: '7' }), { now: FIXED_NOW });
+    assert(r6.rsc.indexOf('[تفاوت نسخه]') !== -1, 'یادداشت نسخه‌ی v6 نیست');
+    assert(r7.rsc.indexOf('[تفاوت نسخه]') !== -1, 'یادداشت نسخه‌ی v7 نیست');
+    assert(r6.rsc.indexOf('6.41') !== -1, 'هشدار 6.41 نیست');
+    assert(r7.rsc.indexOf('RouterOS v7') !== -1, 'عنوان v7 نیست');
+  });
+
+  test('generateProject: خروجی قطعی (deterministic)', function () {
+    var a = G.generateProject(vlanCfg(), { now: FIXED_NOW });
+    var b = G.generateProject(vlanCfg(), { now: FIXED_NOW });
+    assertEq(a.rsc, b.rsc, 'خروجی باید قطعی باشد');
+  });
+
+  test('summarize: گروه‌ها و آیتم‌های خلاصه', function () {
+    var s = G.summarize(vlanCfg());
+    var names = s.map(function (x) { return x.group; });
+    assert(names.indexOf('پایه') !== -1, 'گروه پایه');
+    assert(names.indexOf('اینترنت (WAN)') !== -1, 'گروه WAN');
+    assert(names.indexOf('VLAN و پورت‌ها') !== -1, 'گروه VLAN');
+    var flat = [];
+    s.forEach(function (x) { x.items.forEach(function (i) { flat.push(i.label + '=' + i.value); }); });
+    assert(flat.some(function (t) { return t.indexOf('VLAN 10') === 0; }), 'VLAN 10 در خلاصه');
+  });
+
+  test('buildEffects: اثر انتخاب‌ها تولید می‌شود', function () {
+    var e = G.buildEffects(vlanCfg({ scenario: 'vlan-guest' }));
+    assert(e.length > 5, 'تعداد اثرها کم است');
+    assert(e.some(function (x) { return x.choice.indexOf('Trunk') !== -1; }), 'اثر Trunk نیست');
+    assert(e.some(function (x) { return x.choice.indexOf('مهمان') !== -1; }), 'اثر مهمان نیست');
+  });
+
+  /* ------------------------------ جمع‌بندی ------------------------------- */
+
+  var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
+  log('');
+  log(summary);
+  if (failed > 0) {
+    log('موارد ناموفق:');
+    failures.forEach(function (f) { log('  ✗ ' + f.name + ' :: ' + f.error.message); });
+  }
+
+  if (typeof document !== 'undefined') {
+    var el = document.getElementById('summary');
+    if (el) {
+      el.textContent = summary;
+      el.className = failed > 0 ? 'fail' : 'pass';
+    }
+  }
+
+  if (isNode) {
+    process.exit(failed > 0 ? 1 : 0);
+  }
+})();
