@@ -965,7 +965,6 @@
     state.mode = state.level === 'advanced' ? 'pro' : 'simple';
     state.cfg.features = state.cfg.features || {};
     if (scenario !== 'vlan') state.cfg.features.guest = false;
-    if (scenario === 'vlan' && state.cfg.features.hotspot) state.cfg.hotspot.interface = 'vlan10-lan';
     if (state.cfg.scenario !== scenario) {
       var defaults = T.defaultConfig(scenario);
       state.cfg.scenario = scenario;
@@ -974,6 +973,12 @@
         state.cfg.ports = defaults.ports;
         state.cfg.bridge = defaults.bridge;
       }
+    }
+    if (scenario === 'vlan' && state.cfg.features.hotspot && state.cfg.vlans && state.cfg.vlans[0]) {
+      var firstVlan = state.cfg.vlans[0];
+      state.cfg.hotspot.interface = 'vlan' + firstVlan.id + '-' + firstVlan.name;
+      state.cfg.hotspot.network = firstVlan.subnet; state.cfg.hotspot.gateway = firstVlan.gateway;
+      state.cfg.hotspot.poolStart = firstVlan.dhcpStart; state.cfg.hotspot.poolEnd = firstVlan.dhcpEnd;
     }
     state.needVlan = scenario === 'vlan';
     state.steps = computeSteps();
