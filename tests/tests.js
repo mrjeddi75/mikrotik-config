@@ -934,6 +934,26 @@
     assert(hasIssue(bridge, 'error', 'lan.ports', 'Bridge'), 'Bridge به‌عنوان پورت فیزیکی رد نشد');
   });
 
+  test('Composite: VLAN guest and Hotspot coexist', function () {
+    var cfg = T.defaultConfig('vlan'); cfg.features = { guest: true, hotspot: true };
+    cfg.guest = { enabled: true, vlanId: 20 };
+    cfg.vlans.push({ id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' });
+    cfg.ports[0].tagged.push(20); cfg.ports.push({ interface: 'ether4', isTrunk: false, isAccess: true, tagged: [], untagged: 20 });
+    cfg.hotspot.interface = 'vlan20-guest';
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=vlan20-guest') !== -1, 'Hotspot overlay missing');
+    assert(r.rsc.indexOf('جداسازی شبکه‌ی مهمان') !== -1, 'Guest isolation missing');
+    noErrors(V.validateProject(cfg), 'composite config');
+  });
+  test('NTP and admin user generated safely', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.system = { ntp: { enabled: true, primary: 'time.cloudflare.com', secondary: 'pool.ntp.org' }, adminUser: { enabled: true, name: 'netadmin' } };
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/system ntp client servers add address=time.cloudflare.com') !== -1, 'NTP missing');
+    assert(r.rsc.indexOf('/user add name="netadmin" group=full disabled=yes') !== -1, 'disabled admin missing');
+    noErrors(V.validateProject(cfg), 'system services');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
