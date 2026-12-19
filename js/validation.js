@@ -385,6 +385,10 @@
     out.push(warn('portForward', 'پورت فوروارد معمولاً به IP عمومی ثابت نیاز دارد و سرویس داخلی را در معرض اینترنت قرار می‌دهد؛ حتماً پورت‌ها را غیرپیش‌فرض و رمزها را قوی انتخاب کنید.'));
     var used = {};
     rules.forEach(function (r, i) {
+      if (!r || typeof r !== 'object') {
+        out.push(err('pf.rules', 'ساختار قاعده‌ی پورت فوروارد #' + (i + 1) + ' نامعتبر است.'));
+        return;
+      }
       var lbl = (r.name && String(r.name).trim()) || ('قاعده #' + (i + 1));
       if (!r.name || String(r.name).trim() === '') {
         out.push(err('pf.rules', 'نام قاعده‌ی پورت فوروارد #' + (i + 1) + ' خالی است.'));
@@ -399,14 +403,17 @@
       if (!isValidPort(r.dstPort)) {
         out.push(err('pf.rules', 'پورت خارجی قاعده‌ی «' + lbl + '» (' + (r.dstPort || 'خالی') + ') نامعتبر است (1 تا 65535).'));
       }
-      if (!isValidPort(r.toPort)) {
-        out.push(err('pf.rules', 'پورت داخلی قاعده‌ی «' + lbl + '» (' + (r.toPort || 'خالی') + ') نامعتبر است (1 تا 65535).'));
+      if (r.toPort !== '' && r.toPort !== null && r.toPort !== undefined && !isValidPort(r.toPort)) {
+        out.push(err('pf.rules', 'پورت داخلی قاعده‌ی «' + lbl + '» (' + r.toPort + ') نامعتبر است (1 تا 65535).'));
       }
       if (!isValidIPv4(r.toIp)) {
         out.push(err('pf.rules', 'آدرس داخلی قاعده‌ی «' + lbl + '» (' + (r.toIp || 'خالی') + ') نامعتبر است.'));
       } else {
         if (knownGateways && knownGateways.indexOf(r.toIp) !== -1) {
           out.push(warn('pf.rules', 'آدرس داخلی قاعده‌ی «' + lbl + '» با IP روتر یکی است؛ معمولاً باید IP یک دستگاه داخلی (مثل DVR یا سرور) باشد.'));
+        }
+        if (knownSubnets && knownSubnets.some(function (s) { return isValidCIDR(s) && isNetworkOrBroadcast(s, r.toIp); })) {
+          out.push(err('pf.rules', 'آدرس مقصد داخلی قاعده‌ی «' + lbl + '» نباید آدرس شبکه یا Broadcast باشد.'));
         }
         if (knownSubnets && knownSubnets.length) {
           var inside = knownSubnets.some(function (s) { return isValidCIDR(s) && cidrContainsIp(s, r.toIp); });
@@ -502,8 +509,11 @@
     if (wan.type === 'pppoe') {
       if (!wan.pppoeUser || String(wan.pppoeUser).trim() === '') {
         out.push(err('wan.pppoeUser', 'نام کاربری PPPoE (که اپراتور به شما داده) خالی است. توجه: رمز عبور هرگز در این ابزار وارد نمی‌شود و باید خودتان در روتر تنظیمش کنید.'));
-      } else if (/\s/.test(String(wan.pppoeUser))) {
-        out.push(err('wan.pppoeUser', 'نام کاربری PPPoE نباید فاصله داشته باشد.'));
+      } else if (!/^[A-Za-z0-9._@:+-]{1,128}$/.test(String(wan.pppoeUser).trim())) {
+        out.push(err('wan.pppoeUser', 'نام کاربری PPPoE فقط می‌تواند شامل حروف لاتین، عدد و . _ @ : + - باشد.'));
+      }
+      if (wan.pppoeService && !/^[A-Za-z0-9._@:+-]{1,64}$/.test(String(wan.pppoeService).trim())) {
+        out.push(err('wan.pppoeService', 'Service Name در PPPoE شامل نویسه‌های غیرمجاز است.'));
       }
     }
     if (wan.type === 'static') {
