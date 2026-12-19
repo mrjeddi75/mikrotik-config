@@ -730,7 +730,7 @@
         var hotspotVlan = (cfg.vlans || []).filter(function (item) { return h.interface === 'vlan' + item.id + '-' + item.name; })[0];
         if (hotspotVlan) {
           if (hotspotVlan.dhcpEnabled === false) out.push(err('hs.interface', 'برای Hotspot روی VLAN انتخاب‌شده، DHCP همان VLAN باید فعال باشد.'));
-          if (isValidCIDR(h.subnet) && h.network !== hotspotVlan.subnet) out.push(err('hs.network', 'شبکه Hotspot باید با subnet همان VLAN یکسان باشد.'));
+          if (h.network !== hotspotVlan.subnet) out.push(err('hs.network', 'شبکه Hotspot باید با subnet همان VLAN یکسان باشد.'));
           if (h.gateway !== hotspotVlan.gateway) out.push(err('hs.gateway', 'Gateway هات‌اسپات باید با Gateway همان VLAN یکسان باشد.'));
         }
       }
