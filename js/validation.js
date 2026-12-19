@@ -513,6 +513,9 @@
     if (cfg.routerosVersion !== '6' && cfg.routerosVersion !== '7') {
       out.push(err('routerosVersion', 'نسخه‌ی RouterOS باید 6 یا 7 باشد.'));
     }
+    if (cfg.routerosVersion === '6' && (scenario === 'vlan' || scenario === 'vlan-guest')) {
+      out.push(warn('routerosVersion', 'سناریوهای VLAN در RouterOS v6 فقط از نسخه 6.41 به بعد با روش bridge VLAN filtering این ابزار سازگارند؛ نسخه دقیق روتر را پیش از خروجی‌گرفتن بررسی کنید.'));
+    }
 
     checkWan(cfg.wan, out);
     checkDnsServers(cfg.dns && cfg.dns.servers, out);
