@@ -985,7 +985,8 @@
 
   function updateFeatureFields() {
     var vlan = state.cfg.scenario === 'vlan' || state.cfg.scenario === 'vlan-guest';
-    if (vlan) hide($('guest-needs-vlan')); else show($('guest-needs-vlan'));
+    hide($('guest-needs-vlan'));
+    $('feature-guest').disabled = !vlan;
     if (!vlan && checked('feature-guest')) setChecked('feature-guest', false);
     if (checked('feature-ntp')) setChecked('ntp-enabled', true);
     if (checked('feature-admin')) setChecked('admin-enabled', true);
