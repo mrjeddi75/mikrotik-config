@@ -159,15 +159,19 @@
     return out;
   }
 
-  function ifaceListSection(cfg, lanIfaces) {
+  function ifaceListSection(cfg, lanIfaces, guestIfaces) {
     var out = [];
-    out.push('# --- فهرست اینترفیس‌ها (کمک به فایروال در آینده) ---');
-    out.push('# ساخت فهرست‌های LAN/WAN برای نظم بیشتر؛ در هر دو نسخه یکسان.');
+    out.push('# --- فهرست اینترفیس‌ها ---');
+    out.push('# اگر فهرست WAN یا LAN از قبل وجود داشته باشد، خطای تکراری‌بودن ممکن است نمایش داده شود؛ اعضا را بررسی کنید.');
     out.push('/interface list add name=WAN');
     out.push('/interface list add name=LAN');
+    if (guestIfaces && guestIfaces.length) out.push('/interface list add name=GUEST');
     out.push('/interface list member add list=WAN interface=' + outIface(cfg));
     lanIfaces.forEach(function (i) {
       out.push('/interface list member add list=LAN interface=' + i);
+    });
+    (guestIfaces || []).forEach(function (i) {
+      out.push('/interface list member add list=GUEST interface=' + i);
     });
     return out;
   }
@@ -180,8 +184,8 @@
     out.push('#    حتماً دسترسی فیزیکی/کنسول در دسترس داشته باشید.');
     out.push('# 3) پیش از تغییرات، از پیکربندی فعلی Backup بگیرید:');
     out.push('#    /system backup save name=before-mikrotik-config');
-    out.push('# 4) فایروال ورودی (input) در محدوده‌ی این نسخه پیکربندی نمی‌شود؛');
-    out.push('#    برای روتر در معرض اینترنت، حتماً قواعد محافظتی اضافه کنید.');
+    out.push('# 4) بسته امنیت پایه در صورت فعال‌سازی، فایروال ورودی IPv4 را می‌سازد؛ IPv6 را جداگانه بررسی کنید.');
+    out.push('# 5) در سناریوی VLAN، RouterOS v6 باید نسخه 6.41 یا جدیدتر باشد؛ نسخه‌های قدیمی‌تر پشتیبانی نمی‌شوند.');
     return out;
   }
 
@@ -312,6 +316,17 @@
     });
     sections.push({ title: 'شبکه‌های VLAN', lines: vi });
 
+    // فهرست‌ها باید پیش از قواعد فایروال ساخته شوند تا ارجاع به LAN/GUEST معتبر باشد.
+    var guestIfaces = [];
+    var lanIfaces = vlans.filter(function (vn) {
+      if (withGuest && Number(vn.id) === Number(cfg.guest && cfg.guest.vlanId)) {
+        guestIfaces.push('vlan' + vn.id + '-' + vn.name);
+        return false;
+      }
+      return true;
+    }).map(function (vn) { return 'vlan' + vn.id + '-' + vn.name; });
+    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, lanIfaces, guestIfaces) });
+
     // مهمان
     if (withGuest) {
       var g = cfg.guest;
@@ -321,19 +336,21 @@
       fr.push('# --- جداسازی شبکه‌ی مهمان ---');
       fr.push('# مهمان فقط به اینترنت دسترسی دارد و نمی‌تواند به دیگر شبکه‌های داخلی سر بزند.');
       fr.push('# ترتیب قواعد مهم است؛ این دستورها در هر دو نسخه یکسان‌اند.');
-      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface-list=LAN action=drop comment=' + q('مهمان: ممنوعیت دسترسی به شبکه داخلی'));
-      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface=' + outIface(cfg) + ' action=accept comment=' + q('مهمان: اجازه‌ی دسترسی به اینترنت'));
-      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' action=drop comment=' + q('مهمان: عدم دسترسی به سایر مقصدها'));
-      fr.push('# نکته: برای جلوگیری از دسترسی مهمان به خود روتر (WinBox/SSH) می‌توانید قواعد chain=input اضافه کنید');
-      fr.push('# (فایروال پیشرفته خارج از محدوده‌ی نسخه اول است).');
+      fr.push('# برای کارکرد روی زنجیره خالی یا دارای قواعد قبلی، ابتدا یک لنگر موقت در ابتدای زنجیره می‌سازیم.');
+      fr.push(':local guestForwardRules [/ip firewall filter find where chain=forward]');
+      fr.push(':if ([:len $guestForwardRules] > 0) do={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:guest-forward-anchor" place-before=[:pick $guestForwardRules 0] } else={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:guest-forward-anchor" }');
+      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface-list=LAN action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: ممنوعیت دسترسی به شبکه داخلی'));
+      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface=' + outIface(cfg) + ' action=accept place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: اجازه‌ی دسترسی به اینترنت'));
+      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: مسدودسازی سایر مقصدها'));
+      fr.push('/ip firewall filter remove [find where comment="mikrotik-config:guest-forward-anchor"]');
+      fr.push('# شبکه مهمان از فهرست LAN جداست؛ در بسته امنیتی فقط DHCP و DNS (در صورت فعال بودن DNS روتر) مجاز می‌شوند.');
       sections.push({ title: 'شبکه‌ی مهمان', lines: fr });
     }
 
     sections.push({ title: 'DNS', lines: dnsSection(cfg) });
     sections.push({ title: 'NAT', lines: natSection(cfg) });
 
-    var lanIfaces = vlans.map(function (vn) { return 'vlan' + vn.id + '-' + vn.name; });
-    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, lanIfaces) });
+
     sections.push({ title: 'یادآوری ایمنی', lines: safetyTail(cfg) });
     return sections;
   }
@@ -498,19 +515,34 @@
     var sec = ex.security;
     if (sec && sec.enabled) {
       var s = [];
-      s.push('# --- بسته‌ی امنیت پایه (فایروال ورودی — محافظت از WinBox/SSH) ---');
-      s.push('# ⚠️ بسیار مهم: این بسته دسترسی مدیریتی (WinBox/SSH/وب) را از سمت WAN می‌بندد.');
-      s.push('#    اگر از سمت مودم/اینترنت به روتر وصل می‌شوید، دسترسی‌تان قطع می‌شود؛');
-      s.push('#    در صورت قفل‌شدگی، با دسترسی فیزیکی/کنسول یا از LAN، قواعد این بخش را disable کنید.');
-      s.push('#    ترتیب قواعد مهم است؛ این دستورها در هر دو نسخه‌ی v6 و v7 یکسان‌اند.');
-      s.push('/ip firewall filter add chain=input connection-state=established,related action=accept comment=' + q('اتصالات برقرار'));
-      s.push('/ip firewall filter add chain=input connection-state=invalid action=drop comment=' + q('پکت‌های نامعتبر'));
-      s.push('/ip firewall filter add chain=input in-interface-list=LAN action=accept comment=' + q('مدیریت از شبکه‌ی داخلی'));
-      if (sec.allowIcmp !== false) {
-        s.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=icmp action=accept comment=' + q('پینگ برای عیب‌یابی'));
+      s.push('# --- بسته‌ی امنیت پایه IPv4 (محافظت از خود روتر) ---');
+      s.push('# پیش از اجرا از Safe Mode (Ctrl+X) یا دسترسی فیزیکی/کنسول استفاده کنید.');
+      s.push('# قواعد به ابتدای زنجیره درج می‌شوند؛ ابتدا لنگر موقت ساخته و در پایان حذف می‌شود.');
+      s.push('# ترتیب نهایی: سرویس‌های ضروری مهمان، drop مهمان، established/related/untracked، invalid، LAN، ICMP اختیاری، drop نهایی.');
+      s.push('# این بسته فقط IPv4 را پوشش می‌دهد؛ در صورت فعال بودن IPv6، فایروال IPv6 را جداگانه تنظیم کنید.');
+      s.push(':local inputRules [/ip firewall filter find where chain=input]');
+      s.push(':if ([:len $inputRules] > 0) do={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" place-before=[:pick $inputRules 0] } else={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" }');
+      if (cfg.scenario === 'vlan-guest' && cfg.guest) {
+        var guestVlanForSecurity = (cfg.vlans || []).filter(function (x) { return Number(x.id) === Number(cfg.guest.vlanId); })[0];
+        if (guestVlanForSecurity) {
+          s.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=67 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('مهمان: اجازه DHCP'));
+          if (cfg.dns && cfg.dns.allowRemote !== false) {
+            s.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('مهمان: اجازه DNS روی UDP'));
+            s.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('مهمان: اجازه DNS روی TCP'));
+          }
+          // این قاعده عمداً قبل از established قرار می‌گیرد تا نشست مدیریتی قدیمی مهمان هم عبور نکند.
+          s.push('/ip firewall filter add chain=input in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: مسدودسازی دسترسی مهمان به روتر'));
+        }
       }
-      s.push('/ip firewall filter add chain=input in-interface-list=WAN action=drop comment=' + q('مسدودسازی دسترسی از اینترنت'));
-      out.push({ title: 'بسته‌ی امنیت پایه', lines: s });
+      s.push('/ip firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه اتصالات برقرار و مرتبط'));
+      s.push('/ip firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: حذف بسته‌های نامعتبر'));
+      s.push('/ip firewall filter add chain=input in-interface-list=LAN action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه دسترسی از شبکه داخلی'));
+      if (sec.allowIcmp !== false) {
+        s.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=icmp action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه پینگ IPv4 از اینترنت'));
+      }
+      s.push('/ip firewall filter add chain=input action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: مسدودسازی سایر دسترسی‌ها به روتر'));
+      s.push('/ip firewall filter remove [find where comment="mikrotik-config:input-anchor"]');
+      out.push({ title: 'بسته‌ی امنیت پایه IPv4', lines: s });
     }
 
     // ۳) محدودسازی سرعت

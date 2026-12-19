@@ -404,7 +404,7 @@
 
   function checkSecurity(sec, out) {
     if (!sec || !sec.enabled) return;
-    out.push(warn('security', 'بسته‌ی امنیتی، دسترسی مدیریتی (WinBox/SSH/وب) را از سمت WAN می‌بندد. اگر از سمت مودم/اینترنت به روتر متصل می‌شوید، ممکن است دسترسی‌تان قطع شود؛ مطمئن شوید از شبکه‌ی داخلی (LAN) وصل می‌شوید یا دسترسی فیزیکی/کنسول دارید.'));
+    out.push(warn('security', 'بسته‌ی امنیتی IPv4 دسترسی جدید به سرویس‌های روتر از WAN را می‌بندد و مدیریت را از LAN مجاز می‌کند. اگر از راه دور (مثلاً WinBox/SSH از WAN) متصل هستید، ممکن است ارتباط قطع شود؛ پیش از اجرا Safe Mode (Ctrl+X) یا دسترسی فیزیکی/کنسول داشته باشید. اگر IPv6 فعال است، این بسته آن را پوشش نمی‌دهد و فایروال IPv6 باید جداگانه تنظیم شود.'));
   }
 
   function checkBandwidth(bw, out) {
@@ -512,6 +512,9 @@
     }
     if (cfg.routerosVersion !== '6' && cfg.routerosVersion !== '7') {
       out.push(err('routerosVersion', 'نسخه‌ی RouterOS باید 6 یا 7 باشد.'));
+    }
+    if (cfg.routerosVersion === '6' && (scenario === 'vlan' || scenario === 'vlan-guest')) {
+      out.push(warn('routerosVersion', 'سناریوهای VLAN در RouterOS v6 فقط از نسخه 6.41 به بعد با روش bridge VLAN filtering این ابزار سازگارند؛ نسخه دقیق روتر را پیش از خروجی‌گرفتن بررسی کنید.'));
     }
 
     checkWan(cfg.wan, out);
