@@ -942,6 +942,8 @@
     cfg.hotspot.interface = 'vlan20-guest';
     var r = G.generateProject(cfg, { now: FIXED_NOW });
     assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=vlan20-guest') !== -1, 'Hotspot overlay missing');
+    assert(r.rsc.indexOf('address-pool=pool-vlan20 profile=hsprof1') !== -1, 'Hotspot should reuse VLAN DHCP pool');
+    assert(r.rsc.indexOf('/ip dhcp-server add name=hs-dhcp') === -1, 'Duplicate DHCP server created on VLAN');
     assert(r.rsc.indexOf('جداسازی شبکه‌ی مهمان') !== -1, 'Guest isolation missing');
     noErrors(V.validateProject(cfg), 'composite config');
   });
