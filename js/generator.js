@@ -316,6 +316,17 @@
     });
     sections.push({ title: 'شبکه‌های VLAN', lines: vi });
 
+    // فهرست‌ها باید پیش از قواعد فایروال ساخته شوند تا ارجاع به LAN/GUEST معتبر باشد.
+    var guestIfaces = [];
+    var lanIfaces = vlans.filter(function (vn) {
+      if (withGuest && Number(vn.id) === Number(cfg.guest && cfg.guest.vlanId)) {
+        guestIfaces.push('vlan' + vn.id + '-' + vn.name);
+        return false;
+      }
+      return true;
+    }).map(function (vn) { return 'vlan' + vn.id + '-' + vn.name; });
+    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, lanIfaces, guestIfaces) });
+
     // مهمان
     if (withGuest) {
       var g = cfg.guest;
@@ -339,15 +350,7 @@
     sections.push({ title: 'DNS', lines: dnsSection(cfg) });
     sections.push({ title: 'NAT', lines: natSection(cfg) });
 
-    var guestIfaces = [];
-    var lanIfaces = vlans.filter(function (vn) {
-      if (withGuest && Number(vn.id) === Number(cfg.guest && cfg.guest.vlanId)) {
-        guestIfaces.push('vlan' + vn.id + '-' + vn.name);
-        return false;
-      }
-      return true;
-    }).map(function (vn) { return 'vlan' + vn.id + '-' + vn.name; });
-    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, lanIfaces, guestIfaces) });
+
     sections.push({ title: 'یادآوری ایمنی', lines: safetyTail(cfg) });
     return sections;
   }
