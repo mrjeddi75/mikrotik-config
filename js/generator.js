@@ -752,13 +752,13 @@
       items.push({ label: 'VLAN Filtering', value: 'فعال (در انتهای پیکربندی)' });
     }
 
-    if (cfg.scenario === 'vlan-guest' && cfg.guest) {
+    if ((cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest) {
       items = g('شبکه‌ی مهمان');
       items.push({ label: 'VLAN مهمان', value: String(cfg.guest.vlanId) });
       items.push({ label: 'دسترسی', value: 'فقط اینترنت (عدم دسترسی به شبکه‌ی داخلی)' });
     }
 
-    if (cfg.scenario === 'hotspot' && cfg.hotspot) {
+    if ((cfg.scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) && cfg.hotspot) {
       var h = cfg.hotspot;
       items = g('هات‌اسپات');
       items.push({ label: 'اینترفیس', value: h.interface });
@@ -839,7 +839,7 @@
     if (cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) {
       eff.push({ choice: 'شبکه‌ی مهمان روی VLAN ' + cfg.guest.vlanId, effect: 'قواعد فایروال جداسازی اضافه می‌شود: مهمان فقط اینترنت دارد و به LAN دسترسی ندارد.' });
     }
-    if (cfg.scenario === 'hotspot') {
+    if (cfg.scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) {
       eff.push({ choice: 'هات‌اسپات روی ' + cfg.hotspot.interface + ' (' + cfg.hotspot.network + ')', effect: 'پروفایل، سرور هات‌اسپات، استخر IP، DHCP و کاربران ساخته می‌شوند.' });
       eff.push({ choice: 'کاربران بدون رمز عبور', effect: 'طبق سیاست امنیتی، ابزار رمز تولید نمی‌کند؛ پیش از استفاده باید رمز تعیین کنید.' });
     }
@@ -865,6 +865,8 @@
       });
     }
     eff.push({ choice: 'DNS: ' + ((cfg.dns && cfg.dns.servers) || 'خودکار از WAN'), effect: 'تنظیم /ip dns اضافه می‌شود و در صورت فعال بودن، روتر DNS کلاینت‌ها را پاسخ می‌دهد.' });
+    if (cfg.system && cfg.system.ntp && cfg.system.ntp.enabled) eff.push({ choice: 'همگام‌سازی ساعت NTP', effect: 'کلاینت NTP متناسب با نسخه RouterOS فعال می‌شود.' });
+    if (cfg.system && cfg.system.adminUser && cfg.system.adminUser.enabled) eff.push({ choice: 'کاربر مدیریتی ' + cfg.system.adminUser.name, effect: 'حساب با دسترسی کامل اما غیرفعال ساخته می‌شود؛ پس از تعیین رمز قوی فعالش کنید.' });
     eff.push({ choice: 'NAT masquerade: ' + ((cfg.nat && cfg.nat.masquerade === false) ? 'غیرفعال' : 'فعال'), effect: (cfg.nat && cfg.nat.masquerade === false) ? 'قاعده‌ی NAT ساخته نمی‌شود.' : 'قاعده‌ی srcnat/masquerade برای خروج به اینترنت اضافه می‌شود.' });
     return eff;
   }
