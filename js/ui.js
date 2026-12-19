@@ -963,6 +963,8 @@
   function applyOnboardingChoices() {
     var scenario = state.profile === 'enterprise' ? 'vlan' : 'basic';
     state.mode = state.level === 'advanced' ? 'pro' : 'simple';
+    state.cfg.features = state.cfg.features || {};
+    if (scenario !== 'vlan') state.cfg.features.guest = false;
     if (state.cfg.scenario !== scenario) {
       var defaults = T.defaultConfig(scenario);
       state.cfg.scenario = scenario;
