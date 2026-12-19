@@ -727,6 +727,12 @@
       if ((scenario === 'vlan' || scenario === 'vlan-guest') && (cfg.vlans || []).length) {
         var validVlanInterfaces = (cfg.vlans || []).map(function (item) { return 'vlan' + item.id + '-' + item.name; });
         if (validVlanInterfaces.indexOf(h.interface) === -1) out.push(err('hs.interface', 'در پروفایل VLAN، Hotspot را روی اینترفیس VLAN کاربران قرار دهید تا DHCP تکراری ساخته نشود.'));
+        var hotspotVlan = (cfg.vlans || []).filter(function (item) { return h.interface === 'vlan' + item.id + '-' + item.name; })[0];
+        if (hotspotVlan) {
+          if (hotspotVlan.dhcpEnabled === false) out.push(err('hs.interface', 'برای Hotspot روی VLAN انتخاب‌شده، DHCP همان VLAN باید فعال باشد.'));
+          if (isValidCIDR(h.subnet) && h.network !== hotspotVlan.subnet) out.push(err('hs.network', 'شبکه Hotspot باید با subnet همان VLAN یکسان باشد.'));
+          if (h.gateway !== hotspotVlan.gateway) out.push(err('hs.gateway', 'Gateway هات‌اسپات باید با Gateway همان VLAN یکسان باشد.'));
+        }
       }
       if (h.idleTimeout && !isValidLeaseTime(h.idleTimeout)) {
         out.push(err('hs.idleTimeout', 'Idle Timeout هات‌اسپات نامعتبر است؛ نمونه: 5m یا 1h.'));
