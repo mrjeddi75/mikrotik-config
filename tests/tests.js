@@ -939,7 +939,7 @@
     cfg.guest = { enabled: true, vlanId: 20 };
     cfg.vlans.push({ id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' });
     cfg.ports[0].tagged.push(20); cfg.ports.push({ interface: 'ether4', isTrunk: false, isAccess: true, tagged: [], untagged: 20 });
-    cfg.hotspot.interface = 'vlan20-guest';
+    cfg.hotspot.interface = 'vlan20-guest'; cfg.hotspot.network = '192.168.20.0/24'; cfg.hotspot.gateway = '192.168.20.1'; cfg.hotspot.poolStart = '192.168.20.100'; cfg.hotspot.poolEnd = '192.168.20.200';
     var r = G.generateProject(cfg, { now: FIXED_NOW });
     assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=vlan20-guest') !== -1, 'Hotspot overlay missing');
     assert(r.rsc.indexOf('address-pool=pool-vlan20 profile=hsprof1') !== -1, 'Hotspot should reuse VLAN DHCP pool');
