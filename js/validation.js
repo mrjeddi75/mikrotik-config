@@ -213,6 +213,21 @@
         out.push(err('ports', 'پورت «' + label + '» هم‌زمان به‌عنوان Trunk و پورت دسترسی انتخاب شده است؛ فقط یک نقش مجاز است.'));
       }
 
+      if (p && p.isTrunk && tagged.length === 0) {
+        out.push(err('ports', 'پورت Trunk «' + label + '» باید دست‌کم یک VLAN در فهرست Tagged داشته باشد.'));
+      }
+      if (p && p.isAccess && untagged === null) {
+        out.push(err('ports', 'پورت Access «' + label + '» باید یک VLAN بومی (PVID/untagged) داشته باشد.'));
+      }
+      if (p && !p.isTrunk && !p.isAccess && (tagged.length > 0 || untagged !== null)) {
+        out.push(err('ports', 'برای پورت «' + label + '» نقش Trunk یا Access را مشخص کنید؛ پورت بدون نقش قابل تولید نیست.'));
+      }
+      var taggedSeen = {};
+      tagged.forEach(function (vid) {
+        if (taggedSeen[vid]) out.push(err('ports', 'VLAN ' + vid + ' در فهرست Tagged پورت «' + label + '» تکرار شده است.'));
+        taggedSeen[vid] = true;
+      });
+
       // هم tagged و هم untagged در یک VLAN
       tagged.forEach(function (vid) {
         if (untagged !== null && vid === untagged) {
@@ -231,7 +246,7 @@
           out.push(err('ports', 'پورت «' + label + '» به‌صورت untagged به VLAN ' + untagged + ' وصل است که تعریف نشده است.'));
         }
         if (p && p.isTrunk) {
-          out.push(warn('ports', 'پورت «' + label + '» Trunk است ولی VLAN untagged (بومی) دارد؛ در حالت ساده Trunk بدون untagged توصیه می‌شود.'));
+          out.push(warn('ports', 'پورت Trunk «' + label + '» دارای Native VLAN است؛ PVID و عضویت untagged در جدول VLAN ساخته می‌شود.'));
         }
       }
 
@@ -325,7 +340,7 @@
     } else if (subnetCidr) {
       var c = parseCIDR(subnetCidr);
       if (c && (ipInRange(start, end, c.network) || ipInRange(start, end, c.broadcast))) {
-        out.push(warn(prefix + '.start', 'رنج ' + tag + ' شامل آدرس شبکه یا broadcast زیرشبکه است؛ بهتر است رنج را محدودتر کنید.'));
+        out.push(err(prefix + '.start', 'رنج ' + tag + ' نباید آدرس شبکه یا Broadcast را شامل شود.'));
       }
     }
     if (gatewayIp && isValidIPv4(gatewayIp) && dhcpRangeConflictsWithGateway(start, end, gatewayIp)) {
@@ -348,7 +363,16 @@
 
   /** سرعت با واحد — نمونه: 20M ، 512k ، 1G (برای Queueها) */
   function isValidRate(r) {
-    return typeof r === 'string' && /^\d+([kKmMgG])$/.test(r.trim());
+    if (typeof r !== 'string' || !/^\d+(?:\.\d+)?[kKmMgG]$/.test(r.trim())) return false;
+    return parseRateBps(r) > 0;
+  }
+
+  function parseRateBps(rate) {
+    if (typeof rate !== 'string') return NaN;
+    var m = rate.trim().match(/^(\d+(?:\.\d+)?)([kKmMgG])$/);
+    if (!m) return NaN;
+    var multiplier = { k: 1000, m: 1000000, g: 1000000000 }[m[2].toLowerCase()];
+    return Number(m[1]) * multiplier;
   }
 
   function checkPortForward(pf, knownSubnets, knownGateways, out) {
