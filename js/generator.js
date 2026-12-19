@@ -485,7 +485,7 @@
         var cv = require_cidr(v.subnet);
         if (cv) targets.push({ name: 'vlan' + v.id, cidr: cv.network + '/' + cv.prefix, label: 'VLAN ' + v.id + ' «' + v.name + '»' });
       });
-    } else if (cfg.scenario === 'hotspot') {
+    } else if (cfg.scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) {
       var ch = require_cidr(cfg.hotspot.network);
       if (ch) targets.push({ name: 'hotspot', cidr: ch.network + '/' + ch.prefix, label: 'هات‌اسپات' });
     }
@@ -528,7 +528,7 @@
       s.push('# این بسته فقط IPv4 را پوشش می‌دهد؛ در صورت فعال بودن IPv6، فایروال IPv6 را جداگانه تنظیم کنید.');
       s.push(':local inputRules [/ip firewall filter find where chain=input]');
       s.push(':if ([:len $inputRules] > 0) do={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" place-before=[:pick $inputRules 0] } else={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" }');
-      if (cfg.scenario === 'vlan-guest' && cfg.guest) {
+      if ((cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest) {
         var guestVlanForSecurity = (cfg.vlans || []).filter(function (x) { return Number(x.id) === Number(cfg.guest.vlanId); })[0];
         if (guestVlanForSecurity) {
           s.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=67 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('مهمان: اجازه DHCP'));
@@ -584,6 +584,22 @@
 
   /* ------------------------------- خروجی کل ------------------------------ */
 
+  function buildSystemSections(cfg) {
+    var out = [], sys = cfg.system || {};
+    if (sys.ntp && sys.ntp.enabled) {
+      var n = ['# --- همگام‌سازی ساعت با NTP ---'];
+      if (cfg.routerosVersion === '6') n.push('/system ntp client set enabled=yes primary-ntp=' + (sys.ntp.primary || 'time.cloudflare.com') + ' secondary-ntp=' + (sys.ntp.secondary || 'pool.ntp.org'));
+      else { n.push('/system ntp client set enabled=yes'); n.push('/system ntp client servers add address=' + (sys.ntp.primary || 'time.cloudflare.com')); if (sys.ntp.secondary) n.push('/system ntp client servers add address=' + sys.ntp.secondary); }
+      out.push({ title: 'همگام‌سازی ساعت (NTP)', lines: n });
+    }
+    if (sys.adminUser && sys.adminUser.enabled) out.push({ title: 'کاربر مدیریتی جدید', lines: [
+      '# حساب جدید ابتدا غیرفعال ساخته می‌شود تا بدون رمز فعال نشود.',
+      '# پس از اعمال، برای حساب رمز قوی تعیین کنید و سپس disabled=no کنید.',
+      '/user add name=' + q(sys.adminUser.name) + ' group=full disabled=yes comment=' + q('پس از تعیین رمز فعال شود')
+    ]});
+    return out;
+  }
+
   function buildSections(cfg) {
     var sections;
     switch (cfg.scenario) {
@@ -603,11 +619,14 @@
       default:
         return [{ title: 'خطا', lines: ['# سناریوی نامعتبر'] }];
     }
-    // امکانات افزوده، پیش از «یادآوری ایمنی» (آخرین بخش) درج می‌شوند
-    var extras = buildExtras(cfg);
-    if (extras.length) {
-      sections.splice(sections.length - 1, 0, ...extras);
+    if (cfg.scenario !== 'hotspot' && cfg.features && cfg.features.hotspot) {
+      var hs = buildHotspot(cfg).filter(function (s) {
+        return ['آدرس IP، استخر و DHCP هات‌اسپات','پروفایل و سرور هات‌اسپات','پروفایل کاربران','کاربران هات‌اسپات','Walled Garden'].indexOf(s.title) !== -1;
+      });
+      sections.splice(sections.length - 1, 0, ...hs);
     }
+    var extras = buildExtras(cfg).concat(buildSystemSections(cfg));
+    if (extras.length) sections.splice(sections.length - 1, 0, ...extras);
     return sections;
   }
 
@@ -813,7 +832,7 @@
       });
       eff.push({ choice: 'VLAN Filtering روی بریج ' + cfg.bridge.name, effect: 'جدول VLAN بریج ساخته شده و در انتها vlan-filtering=yes می‌شود تا ارتباط قطع نشود.' });
     }
-    if (cfg.scenario === 'vlan-guest') {
+    if (cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) {
       eff.push({ choice: 'شبکه‌ی مهمان روی VLAN ' + cfg.guest.vlanId, effect: 'قواعد فایروال جداسازی اضافه می‌شود: مهمان فقط اینترنت دارد و به LAN دسترسی ندارد.' });
     }
     if (cfg.scenario === 'hotspot') {
