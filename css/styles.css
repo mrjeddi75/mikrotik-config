@@ -658,3 +658,6 @@ body { background: #f5f7fb; line-height: 1.7; font-size: 15px; }
   .choice-card { min-height: 75px; }
   .content { padding: 1rem; }
 }
+
+/* سطح تنظیمات در شروع انتخاب می‌شود؛ کلید قدیمی سربرگ پنهان است. */
+#btn-mode { display: none !important; }
