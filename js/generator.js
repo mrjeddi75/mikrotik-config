@@ -518,13 +518,10 @@
       s.push('# --- بسته‌ی امنیت پایه IPv4 (محافظت از خود روتر) ---');
       s.push('# پیش از اجرا از Safe Mode (Ctrl+X) یا دسترسی فیزیکی/کنسول استفاده کنید.');
       s.push('# قواعد به ابتدای زنجیره درج می‌شوند؛ ابتدا لنگر موقت ساخته و در پایان حذف می‌شود.');
-      s.push('# ترتیب نهایی: established/related/untracked، invalid، LAN، سرویس‌های ضروری مهمان، drop مهمان، ICMP اختیاری، drop نهایی.');
+      s.push('# ترتیب نهایی: سرویس‌های ضروری مهمان، drop مهمان، established/related/untracked، invalid، LAN، ICMP اختیاری، drop نهایی.');
       s.push('# این بسته فقط IPv4 را پوشش می‌دهد؛ در صورت فعال بودن IPv6، فایروال IPv6 را جداگانه تنظیم کنید.');
       s.push(':local inputRules [/ip firewall filter find where chain=input]');
       s.push(':if ([:len $inputRules] > 0) do={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" place-before=[:pick $inputRules 0] } else={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" }');
-      s.push('/ip firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه اتصالات برقرار و مرتبط'));
-      s.push('/ip firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: حذف بسته‌های نامعتبر'));
-      s.push('/ip firewall filter add chain=input in-interface-list=LAN action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه دسترسی از شبکه داخلی'));
       if (cfg.scenario === 'vlan-guest' && cfg.guest) {
         var guestVlanForSecurity = (cfg.vlans || []).filter(function (x) { return Number(x.id) === Number(cfg.guest.vlanId); })[0];
         if (guestVlanForSecurity) {
@@ -533,9 +530,13 @@
             s.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('مهمان: اجازه DNS روی UDP'));
             s.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('مهمان: اجازه DNS روی TCP'));
           }
+          // این قاعده عمداً قبل از established قرار می‌گیرد تا نشست مدیریتی قدیمی مهمان هم عبور نکند.
           s.push('/ip firewall filter add chain=input in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: مسدودسازی دسترسی مهمان به روتر'));
         }
       }
+      s.push('/ip firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه اتصالات برقرار و مرتبط'));
+      s.push('/ip firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: حذف بسته‌های نامعتبر'));
+      s.push('/ip firewall filter add chain=input in-interface-list=LAN action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه دسترسی از شبکه داخلی'));
       if (sec.allowIcmp !== false) {
         s.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=icmp action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه پینگ IPv4 از اینترنت'));
       }
