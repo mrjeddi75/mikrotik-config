@@ -967,8 +967,8 @@
     var cfg = T.defaultConfig('basic');
     cfg.system = { ntp: { enabled: true, primary: 'bad..host', secondary: '' }, adminUser: { enabled: true, name: 'bad name' } };
     var issues = V.validateProject(cfg);
-    assert(hasIssue(issues, 'error', 'system.ntp'), 'bad NTP server accepted');
-    assert(hasIssue(issues, 'error', 'system.adminUser'), 'bad admin name accepted');
+    assert(hasIssue(issues, 'error', 'system.ntp', null), 'bad NTP server accepted');
+    assert(hasIssue(issues, 'error', 'system.adminUser', null), 'bad admin name accepted');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
