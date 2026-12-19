@@ -385,6 +385,37 @@
     assert(hasIssue(issues, 'error', 'dns.servers', 'نامعتبر'), 'dns bad');
   });
 
+  test('validateProject: هشدار تداخل با مودم ایرانی 192.168.1.1', function () {
+    var issues = V.validateProject(baseCfg({
+      lan: { ip: '192.168.1.1/24', dhcpStart: '192.168.1.100', dhcpEnd: '192.168.1.200' },
+    }));
+    assert(hasIssue(issues, 'warning', 'lan.ip', '192.168.1.1'), 'modem warning missing');
+  });
+
+  test('validateProject: بدون هشدار مودم برای زیرشبکه‌ی امن 192.168.88', function () {
+    var issues = V.validateProject(baseCfg());
+    assert(!hasIssue(issues, 'warning', 'lan.ip', 'مودم'), 'unexpected modem warning');
+  });
+
+  test('validateProject: هشدار مودم برای VLAN با زیرشبکه‌ی 192.168.1.0/24', function () {
+    var cfg = vlanCfg();
+    cfg.vlans = [
+      { id: 10, name: 'office', subnet: '192.168.1.0/24', gateway: '192.168.1.2', dhcpEnabled: true, dhcpStart: '192.168.1.100', dhcpEnd: '192.168.1.200', lease: '1d' },
+    ];
+    cfg.ports = [{ interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10], untagged: null }];
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'warning', 'vlans', '192.168.1.1'), 'vlan modem warning missing');
+  });
+
+  test('validateProject: خطای هم‌پوشانی WAN جای هشدار مودم را می‌گیرد', function () {
+    var issues = V.validateProject(baseCfg({
+      wan: { type: 'static', ip: '192.168.1.2/24', gateway: '192.168.1.1' },
+      lan: { ip: '192.168.1.50/24', dhcpStart: '192.168.1.100', dhcpEnd: '192.168.1.200' },
+    }));
+    assert(hasIssue(issues, 'error', 'lan.ip', 'همپوشانی'), 'overlap error missing');
+    assert(!hasIssue(issues, 'warning', 'lan.ip', 'مودم'), 'no duplicate modem warning expected');
+  });
+
   test('validateProject: مدت اجاره‌ی نامعتبر', function () {
     var issues = V.validateProject(baseCfg({ lan: { lease: 'دو روز' } }));
     assert(hasIssue(issues, 'error', 'lan.dhcp.lease', 'اجاره'), 'lease bad');

@@ -118,6 +118,13 @@
           اگر با VLAN آشنا نیستید، از «راه‌اندازی پایه» یا «مبتدیان» شروع کنید.
           VLAN وقتی کاربرد دارد که بخواهید چند شبکه‌ی جدا (مثلاً کارکنان و مهمان) روی یک سوییچ/اکسس‌پوینت داشته باشید.
         </div>
+
+        <div class="info-box">
+          <strong>💡 نکته‌ی مهم درباره‌ی مودم‌های ایران:</strong>
+          آدرس پیش‌فرض اکثر مودم‌های اینترنت <code dir="ltr">192.168.1.1</code> است.
+          بنابراین شبکه‌ی داخلی روتر خود را روی همان محدوده (مثل <code dir="ltr">192.168.1.x</code>) نگذارید تا تداخل پیش نیاید؛
+          مقدار پیش‌فرض <code dir="ltr">192.168.88.1/24</code> انتخاب خوبی است.
+        </div>
       </section>
 
       <!-- گام ۱: WAN -->
@@ -130,28 +137,31 @@
 
         <div class="form-grid">
           <div class="form-row">
-            <label for="wan-interface">پورت فیزیکی اینترنت</label>
+            <label for="wan-interface">کدام پورت به مودم/اینترنت وصل است؟</label>
             <input id="wan-interface" list="iface-options" dir="ltr" placeholder="ether1" autocomplete="off">
-            <small class="hint">پورتی که کابل مودم/اپراتور به آن وصل است.</small>
+            <small class="hint">معمولاً پورت اول (ether1) که کابل مودم یا ورودی اپراتور به آن وصل است.</small>
           </div>
           <div class="form-row">
-            <label for="wan-name">نام جدید اینترفیس</label>
+            <label for="wan-name">برای این پورت چه نامی بگذاریم؟</label>
             <input id="wan-name" dir="ltr" placeholder="wan">
-            <small class="hint">برای نظم بیشتر، اینترفیس نام‌گذاری می‌شود (مثلاً <code dir="ltr">wan</code>).</small>
+            <small class="hint">نام‌گذاری فقط برای خوانایی بهتر است؛ مثلاً <code dir="ltr">wan</code> یا <code dir="ltr">internet</code>.</small>
           </div>
           <div class="form-row">
-            <span class="label-like">نوع اتصال اینترنت</span>
+            <span class="label-like">اینترنت شما چطور IP می‌گیرد؟</span>
             <div class="radio-row">
-              <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> دریافت خودکار IP (DHCP — رایج‌ترین)</label>
-              <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> IP ایستا (Static)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> خودکار — مودم/اپراتور IP می‌دهد (رایج‌ترین حالت)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> دستی — IP ثابت از اپراتور گرفته‌ام</label>
             </div>
           </div>
           <div class="form-row hidden" id="wan-static-fields">
             <label for="wan-ip">آدرس IP اینترنت (CIDR)</label>
-            <input id="wan-ip" dir="ltr" placeholder="192.168.100.2/24">
+            <input id="wan-ip" dir="ltr" placeholder="192.168.1.2/24">
             <label for="wan-gateway">دروازه‌ی اینترنت (Gateway)</label>
-            <input id="wan-gateway" dir="ltr" placeholder="192.168.100.1">
-            <small class="hint">مقادیری که اپراتور به شما داده است.</small>
+            <input id="wan-gateway" dir="ltr" placeholder="192.168.1.1">
+            <small class="hint">
+              💡 در اکثر مودم‌های ایران، آدرس خود مودم <code dir="ltr">192.168.1.1</code> است؛
+              در این حالت آدرس روتر مثلاً <code dir="ltr">192.168.1.2/24</code> و دروازه <code dir="ltr">192.168.1.1</code> می‌شود.
+            </small>
           </div>
           <div class="form-row pro-only">
             <label class="check-label"><input type="checkbox" id="wan-peer-dns" checked> دریافت DNS از اپراتور (use-peer-dns)</label>
@@ -181,23 +191,27 @@
             <input id="lan-name" dir="ltr" placeholder="bridge-lan">
           </div>
           <div class="form-row">
-            <span class="label-like">پورت‌های شبکه‌ی داخلی</span>
+            <span class="label-like">کدام پورت‌ها به شبکه‌ی داخلی (کامپیوتر/سوییچ) وصل‌اند؟</span>
             <div class="checkbox-grid" id="lan-ports"></div>
-            <small class="hint">پورت‌هایی که کامپیوتر/سوییچ داخلی به آن‌ها وصل است (پورت WAN را انتخاب نکنید).</small>
+            <small class="hint">پورت‌هایی که دستگاه‌های داخلی به آن‌ها وصل می‌شوند (پورت مودم را انتخاب نکنید).</small>
           </div>
           <div class="form-row">
-            <label for="lan-ip">آدرس IP روتر داخل شبکه (CIDR)</label>
+            <label for="lan-ip">آدرس روتر در شبکه‌ی داخلی (CIDR)</label>
             <input id="lan-ip" dir="ltr" placeholder="192.168.88.1/24">
+            <small class="hint">
+              💡 اگر مودم شما <code dir="ltr">192.168.1.1</code> است، این آدرس را در همان محدوده (مثل <code dir="ltr">192.168.1.x</code>) نگذارید؛
+              مقدار <code dir="ltr">192.168.88.1/24</code> امن و رایج است.
+            </small>
           </div>
           <div class="form-row">
-            <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> فعال‌سازی سرور DHCP (تخصیص خودکار IP)</label>
+            <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> به دستگاه‌ها به‌صورت خودکار IP بده (DHCP)</label>
           </div>
           <div class="form-row" id="lan-dhcp-fields">
-            <label for="lan-dhcp-start">رنج آدرس DHCP — ابتدا</label>
+            <label for="lan-dhcp-start">محدوده‌ی IPهای خودکار — از</label>
             <input id="lan-dhcp-start" dir="ltr" placeholder="192.168.88.100">
-            <label for="lan-dhcp-end">پایان رنج</label>
+            <label for="lan-dhcp-end">تا</label>
             <input id="lan-dhcp-end" dir="ltr" placeholder="192.168.88.200">
-            <small class="hint">IP روتر نباید داخل این رنج باشد.</small>
+            <small class="hint">آدرس روتر نباید داخل این محدوده باشد (مثلاً برای روتر 192.168.88.1، محدوده‌ی 100 تا 200 مناسب است).</small>
           </div>
           <div class="form-row pro-only">
             <label for="lan-lease">مدت اجاره‌ی DHCP (Lease Time)</label>
@@ -396,6 +410,8 @@
         <h3>WAN و LAN یعنی چه؟</h3>
         <p><strong>WAN:</strong> اینترفیس سمت اینترنت (کابل مودم/اپراتور).</p>
         <p><strong>LAN:</strong> شبکه‌ی داخلی شما (کامپیوتر، موبایل، پرینتر…).</p>
+        <h3>مودم من 192.168.1.1 است!</h3>
+        <p>این آدرس پیش‌فرض اکثر مودم‌های ایران است. فقط کافی است شبکه‌ی داخلی را روی محدوده‌ی دیگری بگذارید (مثلاً <code dir="ltr">192.168.88.1/24</code>) تا تداخل پیش نیاید.</p>
         <h3>VLAN کی کاربرد دارد؟</h3>
         <p>وقتی می‌خواهید چند شبکه‌ی جدا روی یک زیرساخت مشترک داشته باشید — مثلاً جداکردن مهمان از شبکه‌ی اداری، یا جداکردن تجهیزات IoT.</p>
         <h3>ایمنی</h3>
