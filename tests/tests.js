@@ -547,11 +547,11 @@
 
   test('generateProject: هات‌اسپات — پروفایل، سرور و کاربران', function () {
     var r = G.generateProject(hotspotCfg(), { now: FIXED_NOW });
-    assert(r.rsc.indexOf('/ip hotspot profile add name=hsprof1 hotspot-address=10.5.50.1 dns-name=login.local') !== -1, 'profile نیست');
+    assert(r.rsc.indexOf('/ip hotspot profile add name=hsprof1 hotspot-address=10.5.50.1 dns-name="login.local"') !== -1, 'profile نیست');
     assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=ether5 address-pool=hs-pool profile=hsprof1') !== -1, 'hotspot server نیست');
-    assert(r.rsc.indexOf('/ip hotspot user add name=user1 profile=up-default') !== -1, 'user نیست');
+    assert(r.rsc.indexOf('/ip hotspot user add name="user1" profile=up-default') !== -1, 'user نیست');
     assert(r.rsc.indexOf('/ip hotspot user profile add name=up-default rate-limit=2M/2M shared-users=1') !== -1, 'user profile نیست');
-    assert(r.rsc.indexOf('/ip hotspot walled-garden add dst-host=example.com') !== -1, 'walled garden نیست');
+    assert(r.rsc.indexOf('/ip hotspot walled-garden add dst-host="example.com"') !== -1, 'walled garden نیست');
     assert(r.rsc.indexOf('src-address=10.5.50.0/24 action=masquerade') !== -1, 'hs masquerade نیست');
   });
 
@@ -625,9 +625,9 @@
         { name: 'Cam', protocol: 'tcp,udp', dstPort: '554', toIp: '192.168.88.101', toPort: '554' },
       ] } },
     }), { now: FIXED_NOW });
-    assert(r.rsc.indexOf('chain=dstnat protocol=tcp dst-port=8008 in-interface=wan action=dst-nat to-addresses=192.168.88.100 to-ports=80') !== -1, 'قاعده‌ی DVR نیست');
-    assert(r.rsc.indexOf('chain=dstnat protocol=tcp dst-port=554') !== -1, 'tcp از هر دو نیست');
-    assert(r.rsc.indexOf('chain=dstnat protocol=udp dst-port=554') !== -1, 'udp از هر دو نیست');
+    assert(r.rsc.indexOf('chain=dstnat protocol=tcp dst-address-type=local dst-port=8008 in-interface=wan action=dst-nat to-addresses=192.168.88.100 to-ports=80') !== -1, 'قاعده‌ی DVR نیست');
+    assert(r.rsc.indexOf('chain=dstnat protocol=tcp dst-address-type=local dst-port=554') !== -1, 'tcp از هر دو نیست');
+    assert(r.rsc.indexOf('chain=dstnat protocol=udp dst-address-type=local dst-port=554') !== -1, 'udp از هر دو نیست');
     assert(r.rsc.indexOf('IP عمومی ثابت') !== -1, 'هشدار IP ثابت نیست');
   });
 
@@ -770,6 +770,168 @@
       assert(r.rsc.indexOf('in-interface-list=WAN protocol=icmp') === -1, 'ICMP نباید در نسخه ' + version + ' فعال باشد');
       assert(r.rsc.indexOf('connection-state=established,related,untracked') !== -1, 'قواعد اتصال در نسخه ' + version + ' تولید نشد');
     });
+  });
+
+
+  test('VLAN: پورت Hybrid می‌پذیرد Tagged و Untagged را', function () {
+    var cfg = vlanCfg();
+    cfg.ports[1].tagged = [20];
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('interface=ether3 pvid=10 frame-types=admit-all ingress-filtering=yes') !== -1, 'پورت Hybrid باید admit-all داشته باشد');
+    assert(r.rsc.indexOf('vlan-ids=20 tagged=bridge1,ether2,ether3') !== -1, 'VLAN تگ‌دار باید روی پورت Hybrid ثبت شود');
+    assert(r.rsc.indexOf('vlan-ids=10 tagged=bridge1,ether2 untagged=ether3') !== -1, 'VLAN بومی باید untagged باشد');
+  });
+
+  test('VLAN: Trunk با Native VLAN باید PVID و frame-types صحیح داشته باشد', function () {
+    var cfg = vlanCfg();
+    cfg.ports[0].untagged = 10;
+    cfg.ports[0].tagged = [20];
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('interface=ether2 pvid=10 frame-types=admit-all ingress-filtering=yes') !== -1, 'Trunk native باید PVID داشته باشد');
+    assert(r.rsc.indexOf('vlan-ids=10 tagged=bridge1 untagged=ether2,ether3') !== -1, 'Native VLAN در جدول باید untagged باشد');
+    assert(r.rsc.indexOf('vlan-ids=20 tagged=bridge1,ether2') !== -1, 'Tagged VLAN در جدول باید tagged باشد');
+  });
+
+  test('VLAN: Access بدون PVID و Trunk بدون Tagged خطا هستند', function () {
+    var access = V.validateProject(vlanCfg({ ports: [
+      { interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10, 20], untagged: null },
+      { interface: 'ether3', isTrunk: false, isAccess: true, tagged: [], untagged: null },
+    ] }));
+    assert(hasIssue(access, 'error', 'ports', 'باید یک VLAN بومی'), 'Access بدون PVID رد نشد');
+    var trunk = V.validateProject(vlanCfg({ ports: [
+      { interface: 'ether2', isTrunk: true, isAccess: false, tagged: [], untagged: null },
+      { interface: 'ether3', isTrunk: false, isAccess: true, tagged: [], untagged: 10 },
+    ] }));
+    assert(hasIssue(trunk, 'error', 'ports', 'دست‌کم یک VLAN'), 'Trunk بدون VLAN تگ‌دار رد نشد');
+  });
+
+  test('VLAN: پورت بدون نقش، تداخل WAN و نام طولانی VLAN رد می‌شود', function () {
+    var roleless = V.validateProject(vlanCfg({ ports: [
+      { interface: 'ether2', isTrunk: false, isAccess: false, tagged: [10], untagged: null },
+      { interface: 'ether3', isTrunk: false, isAccess: true, tagged: [], untagged: 20 },
+    ] }));
+    assert(hasIssue(roleless, 'error', 'ports', 'نقش Trunk یا Access'), 'پورت بدون نقش رد نشد');
+    var wanCollision = vlanCfg();
+    wanCollision.ports[0].interface = 'ether1';
+    assert(hasIssue(V.validateProject(wanCollision), 'error', 'ports', 'WAN و VLAN'), 'تداخل WAN با VLAN رد نشد');
+    var longName = vlanCfg();
+    longName.vlans[0].name = 'abcdefghijklmnopqrstuvwxy';
+    assert(hasIssue(V.validateProject(longName), 'error', 'vlans', 'بیش از 31'), 'نام interface طولانی رد نشد');
+  });
+
+  test('شبکه مهمان: VLAN بدون پورت عضو خطا است', function () {
+    var cfg = vlanCfg({ scenario: 'vlan-guest' });
+    cfg.ports = [
+      { interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10], untagged: null },
+      { interface: 'ether3', isTrunk: false, isAccess: true, tagged: [], untagged: 10 },
+    ];
+    assert(hasIssue(V.validateProject(cfg), 'error', 'guest.vlanId', 'هیچ پورت'), 'VLAN مهمان بدون عضویت پورت رد نشد');
+  });
+
+  test('PPPoE: نام کاربری دارای نویسه‌های کنترلی/اجرایی رد می‌شود', function () {
+    var issues = V.validateProject(baseCfg({ wan: { type: 'pppoe', pppoeUser: 'user";/system reboot' } }));
+    assert(hasIssue(issues, 'error', 'wan.pppoeUser', 'حروف لاتین'), 'نام کاربری PPPoE ناامن رد نشد');
+  });
+
+  test('Port Forward: dst-address-type=local و پورت داخلی پیش‌فرض', function () {
+    var cfg = baseCfg({ extras: { portForward: { enabled: true, rules: [
+      { name: 'Web', protocol: 'tcp', dstPort: '8080', toIp: '192.168.88.20', toPort: '' },
+    ] } } });
+    var issues = V.validateProject(cfg);
+    noErrors(issues, 'toPort خالی باید به پورت خارجی برگردد');
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('dst-address-type=local dst-port=8080') !== -1, 'dstnat باید فقط مقصد local را بگیرد');
+    assert(r.rsc.indexOf('to-addresses=192.168.88.20 to-ports=8080') !== -1, 'toPort خالی باید برابر dstPort شود');
+  });
+
+  test('Port Forward: آدرس شبکه یا Broadcast مقصد قابل قبول نیست', function () {
+    var issues = V.validateProject(baseCfg({ extras: { portForward: { enabled: true, rules: [
+      { name: 'Bad', protocol: 'tcp', dstPort: '8080', toIp: '192.168.88.255', toPort: '80' },
+    ] } } }));
+    assert(hasIssue(issues, 'error', 'pf.rules', 'Network یا Broadcast') || hasIssue(issues, 'error', 'pf.rules', 'Broadcast'), 'آدرس broadcast رد نشد');
+  });
+
+  test('PCQ: نرخ اعشاری معتبر، صفر نامعتبر و سقف بالاتر از کل هشدار دارد', function () {
+    assert(V.isValidRate('1.5M'), 'نرخ اعشاری معتبر');
+    assert(!V.isValidRate('0M'), 'نرخ صفر باید نامعتبر باشد');
+    var issues = V.validateProject(baseCfg({ extras: { bandwidth: {
+      enabled: true, mode: 'pcq', upRate: '1M', downRate: '10M', perUserUp: '2M', perUserDown: '4M',
+    } } }));
+    assert(hasIssue(issues, 'warning', 'bandwidth.perUserUp', 'بیشتر'), 'سقف بالاتر از کل باید هشدار دهد');
+  });
+
+  test('Hotspot: Walled Garden و نام کاربری فقط ورودی معتبر می‌پذیرند', function () {
+    var bad = hotspotCfg({ hotspot: {
+      interface: 'ether5', network: '10.5.50.0/24', gateway: '10.5.50.1', poolStart: '10.5.50.10', poolEnd: '10.5.50.254',
+      lease: '1h', profileName: 'hsprof1', serverName: 'hotspot1', dnsName: 'login.local', idleTimeout: '5m', addressesPerMac: 2,
+      userProfiles: [{ name: 'up-default', rateLimit: '2M/2M', sharedUsers: 1 }],
+      users: [{ name: 'user";/system reboot', profile: 'up-default', rateLimit: '', comment: '' }],
+      walledGarden: ['example.com";/system reboot'],
+    } });
+    var issues = V.validateProject(bad);
+    assert(hasIssue(issues, 'error', 'hs.users', 'حروف لاتین'), 'نام کاربر ناامن رد نشد');
+    assert(hasIssue(issues, 'error', 'hs.walledGarden', 'دامنه'), 'Walled Garden ناامن رد نشد');
+  });
+
+  test('DNS: جداکننده‌ی semicolon نرمال می‌شود و Resolver عمومی هشدار دارد', function () {
+    var cfg = baseCfg({ dns: { servers: '8.8.8.8;1.1.1.1', allowRemote: true } });
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('servers=8.8.8.8,1.1.1.1') !== -1, 'DNS list باید با comma ساخته شود');
+    assert(hasIssue(V.validateProject(cfg), 'warning', 'dns.allowRemote', 'DNS Resolver عمومی'), 'هشدار DNS عمومی نیست');
+  });
+
+  test('متن‌های آزاد: newline و متغیر در رشته‌های نقل‌قول‌شده خنثی می‌شوند', function () {
+    var r = G.generateProject(baseCfg({ identity: 'Office\n/system reboot $HOME' }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('name="Office /system reboot \\$HOME"') !== -1, 'رشته‌ی Identity باید escape شود');
+    assert(r.rsc.indexOf('name="Office\n/system reboot') === -1, 'newline نباید دستور جدید بسازد');
+  });
+
+  test('اعتبارسنجی: ورودی‌های واردشده با ردیف null خطا می‌دهند و باعث crash نمی‌شوند', function () {
+    var vlanIssues = V.validateProject(vlanCfg({ vlans: [null, { id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' }] }));
+    assert(hasIssue(vlanIssues, 'error', 'vlans', 'ساختار VLAN'), 'ردیف null در VLAN رد نشد');
+    var hs = hotspotCfg();
+    hs.hotspot.users = [null, { name: 'valid_user', profile: 'up-default', rateLimit: '', comment: '' }];
+    assert(hasIssue(V.validateProject(hs), 'error', 'hs.users', 'ساختار کاربر'), 'ردیف null در کاربران Hotspot رد نشد');
+  });
+
+
+  test('RouterOS v6 و v7: VLAN، PPPoE، Port Forward، PCQ و فایروال تولید می‌شوند', function () {
+    ['6', '7'].forEach(function (version) {
+      var cfg = vlanCfg({ scenario: 'vlan-guest', routerosVersion: version });
+      cfg.wan = { interface: 'ether1', name: 'wan', type: 'pppoe', pppoeUser: 'user@example.com', pppoeService: 'internet' };
+      cfg.extras = {
+        security: { enabled: true, allowIcmp: false },
+        portForward: { enabled: true, rules: [
+          { name: 'NVR', protocol: 'tcp', dstPort: '8443', toIp: '192.168.10.100', toPort: '443' },
+        ] },
+        bandwidth: { enabled: true, mode: 'pcq', upRate: '5M', downRate: '20M', perUserUp: '1M', perUserDown: '4M' },
+      };
+      noErrors(V.validateProject(cfg), 'RouterOS v' + version);
+      var r = G.generateProject(cfg, { now: FIXED_NOW });
+      assert(r.rsc.indexOf('pppoe-client add name=pppoe-out1') !== -1, 'PPPoE در v' + version + ' تولید نشد');
+      assert(r.rsc.indexOf('dst-address-type=local dst-port=8443 in-interface=pppoe-out1') !== -1, 'Port Forward در v' + version + ' تولید نشد');
+      assert(r.rsc.indexOf('pcq-classifier=dst-address') !== -1 && r.rsc.indexOf('pcq-classifier=src-address') !== -1, 'PCQ در v' + version + ' تولید نشد');
+      assert(r.rsc.indexOf('vlan-filtering=yes') !== -1 && r.rsc.indexOf('mikrotik-config:input-anchor') !== -1, 'VLAN/Firewall در v' + version + ' تولید نشد');
+    });
+  });
+
+  test('Hotspot: ارجاع به پروفایل تعریف‌نشده رد می‌شود', function () {
+    var cfg = hotspotCfg();
+    cfg.hotspot.users[0].profile = 'unknown-profile';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'hs.users', 'تعریف نشده'), 'پروفایل ناشناخته باید رد شود');
+  });
+
+  test('LAN: پورت فیزیکی تکراری یا برابر نام Bridge رد می‌شود', function () {
+    var duplicate = V.validateProject(baseCfg({ lan: {
+      name: 'bridge-lan', ports: ['ether2', 'ether2'], ip: '192.168.88.1/24',
+      dhcpEnabled: true, dhcpStart: '192.168.88.100', dhcpEnd: '192.168.88.200', lease: '1d',
+    } }));
+    assert(hasIssue(duplicate, 'error', 'lan.ports', 'تکراری'), 'پورت LAN تکراری رد نشد');
+    var bridge = V.validateProject(baseCfg({ lan: {
+      name: 'bridge-lan', ports: ['bridge-lan'], ip: '192.168.88.1/24',
+      dhcpEnabled: true, dhcpStart: '192.168.88.100', dhcpEnd: '192.168.88.200', lease: '1d',
+    } }));
+    assert(hasIssue(bridge, 'error', 'lan.ports', 'Bridge'), 'Bridge به‌عنوان پورت فیزیکی رد نشد');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
