@@ -608,7 +608,7 @@
         sections = buildBasic(cfg);
         break;
       case 'vlan':
-        sections = buildVlan(cfg, false);
+        sections = buildVlan(cfg, !!(cfg.features && cfg.features.guest));
         break;
       case 'vlan-guest':
         sections = buildVlan(cfg, true);
