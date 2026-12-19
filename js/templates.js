@@ -86,6 +86,7 @@
       id: 'home',
       title: 'خانه',
       icon: '🏠',
+      vlan: false,
       description: 'اینترنت + یک شبکه‌ی داخلی ساده با DHCP — مناسب منازل',
       apply: function () {
         var c = defaultConfig('basic');
@@ -97,6 +98,7 @@
       id: 'office',
       title: 'دفتر',
       icon: '🏢',
+      vlan: true,
       description: 'دو VLAN برای کارکنان و سرور/چاپگر با تفکیک ترافیک',
       apply: function () {
         var c = defaultConfig('vlan');
@@ -119,6 +121,7 @@
       id: 'lab',
       title: 'آزمایشگاه',
       icon: '🧪',
+      vlan: false,
       description: 'شبکه‌ی آزمایشی با رنج 10.x برای تست بدون هم‌پوشانی با شبکه‌ی اصلی',
       apply: function () {
         var c = defaultConfig('basic');
@@ -140,6 +143,7 @@
       id: 'guest',
       title: 'شبکه‌ی مهمان',
       icon: '👥',
+      vlan: true,
       description: 'شبکه‌ی اصلی + شبکه‌ی مهمان ایزوله (فقط اینترنت) با VLAN',
       apply: function () {
         var c = defaultConfig('vlan-guest');
@@ -161,6 +165,7 @@
       id: 'dual-net',
       title: 'دو اینترنت',
       icon: '🌐',
+      vlan: true,
       description: 'دو شبکه‌ی کاملاً مجزا (مثلاً برای دو خط/دو گروه کاربری) — توجه: Failover خارج از محدوده‌ی نسخه اول است',
       apply: function () {
         var c = defaultConfig('vlan');
@@ -181,6 +186,7 @@
       id: 'hotspot',
       title: 'هات‌اسپات کاربران',
       icon: '📶',
+      vlan: 'both',
       description: 'پیکربندی HotSpot با پروفایل سرعت و کاربران (بدون رمز عبور)',
       apply: function () {
         var c = defaultConfig('hotspot');
@@ -197,7 +203,7 @@
 
   function listTemplates() {
     return TEMPLATES.map(function (t) {
-      return { id: t.id, title: t.title, icon: t.icon, description: t.description };
+      return { id: t.id, title: t.title, icon: t.icon, description: t.description, vlan: t.vlan };
     });
   }
 

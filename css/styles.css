@@ -340,6 +340,24 @@ body.hide-pro .pro-only { display: none !important; }
   margin: .85rem 0 1.2rem;
 }
 
+/* کارت‌های انتخاب VLAN در گام اول — دو کارت بزرگ */
+.vlan-choice-cards {
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  margin-bottom: .4rem;
+}
+
+.tpl-badge {
+  display: inline-block;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  padding: .05rem .6rem;
+  margin-right: .35rem;
+  vertical-align: middle;
+}
+
 .scenario-card, .template-card {
   border: 2px solid var(--border);
   background: #fff;

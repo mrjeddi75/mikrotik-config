@@ -76,47 +76,61 @@
       <section class="step" id="step-start">
         <h2>شروع کنید</h2>
         <p class="lead">
-          با انتخاب سناریو، این ابزار گام‌به‌گام تنظیمات را از شما می‌گیرد و در پایان
-          <strong>دستورهای خوانا</strong> و یک <strong>فایل <code dir="ltr">.rsc</code></strong> برای دانلود تولید می‌کند.
-          هیچ دستوری به‌صورت خودکار اجرا نمی‌شود.
+          این ابزار برای <strong>سازمان‌های کوچک و متوسط</strong> ساخته شده تا بدون پیچیدگی، کانفیگ روتر MikroTik خود را بسازند.
+          به‌صورت پیش‌فرض یک <strong>شبکه‌ی ساده‌ی بدون VLAN</strong> ساخته می‌شود؛ اگر VLAN بندی می‌خواهید، همین ابتدا مشخص کنید.
+          در پایان <strong>دستورهای خوانا</strong> و یک <strong>فایل <code dir="ltr">.rsc</code></strong> برای دانلود می‌گیرید؛ هیچ دستوری خودکار اجرا نمی‌شود.
         </p>
 
-        <h3>۱) کدام سناریو را می‌خواهید؟</h3>
-        <div class="scenario-cards" id="scenario-cards">
-          <button type="button" class="scenario-card" data-scenario="basic">
-            <span class="sc-icon">🛠️</span>
-            <span class="sc-title">راه‌اندازی پایه</span>
-            <span class="sc-desc">WAN، LAN، IP داخلی، DHCP، NAT و DNS</span>
+        <h3>۱) آیا به VLAN بندی نیاز دارید؟</h3>
+        <div class="scenario-cards vlan-choice-cards" id="vlan-choice">
+          <button type="button" class="scenario-card vlan-choice selected" data-vlan="no">
+            <span class="sc-icon">🏢</span>
+            <span class="sc-title">بدون VLAN — شبکه‌ی ساده (پیشنهادی)</span>
+            <span class="sc-desc">مناسب اکثر سازمان‌های کوچک/متوسط، دفاتر و خانه‌ها: یک شبکه‌ی یکپارچه با اینترنت و DHCP — بدون پیچیدگی</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="vlan">
+          <button type="button" class="scenario-card vlan-choice" data-vlan="yes">
+            <span class="sc-icon">🔀</span>
+            <span class="sc-title">با VLAN — تفکیک شبکه‌ها</span>
+            <span class="sc-desc">فقط اگر واقعاً چند شبکه‌ی جدا روی یک سوییچ می‌خواهید (کارکنان/مهمان/IoT) — نیازمند تجهیزات VLAN-aware</span>
+          </button>
+        </div>
+
+        <h3>۲) کدام سناریو را می‌خواهید؟</h3>
+        <div class="scenario-cards" id="scenario-cards">
+          <button type="button" class="scenario-card" data-scenario="basic" data-vlan="no">
+            <span class="sc-icon">🛠️</span>
+            <span class="sc-title">راه‌اندازی پایه (بدون VLAN)</span>
+            <span class="sc-desc">WAN، LAN، IP داخلی، DHCP، NAT و DNS — مناسب دفاتر کوچک و متوسط</span>
+          </button>
+          <button type="button" class="scenario-card" data-scenario="vlan" data-vlan="yes">
             <span class="sc-icon">🔀</span>
             <span class="sc-title">پایه + VLAN</span>
             <span class="sc-desc">افزودن VLAN، پورت‌های Trunk/دسترسی و VLAN Filtering</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="vlan-guest">
+          <button type="button" class="scenario-card" data-scenario="vlan-guest" data-vlan="yes">
             <span class="sc-icon">👥</span>
             <span class="sc-title">پایه + VLAN + مهمان</span>
             <span class="sc-desc">سناریوی VLAN به‌همراه شبکه‌ی مهمان ایزوله</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="beginner">
+          <button type="button" class="scenario-card" data-scenario="beginner" data-vlan="no">
             <span class="sc-icon">🌱</span>
             <span class="sc-title">راه‌اندازی برای مبتدیان</span>
             <span class="sc-desc">جریان ساده‌شده با توضیحات بیشتر و گزینه‌های کمتر</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="hotspot">
+          <button type="button" class="scenario-card" data-scenario="hotspot" data-vlan="both">
             <span class="sc-icon">📶</span>
             <span class="sc-title">کاربران هات‌اسپات</span>
-            <span class="sc-desc">تولید تنظیمات HotSpot و کاربران آن</span>
+            <span class="sc-desc">تولید تنظیمات HotSpot و کاربران آن (مستقل از VLAN)</span>
           </button>
         </div>
 
-        <h3>۲) یا یک قالب آماده انتخاب کنید <span class="hint-inline">(فقط فرم را پر می‌کند؛ همه‌چیز قابل ویرایش است)</span></h3>
+        <h3>۳) یا یک قالب آماده انتخاب کنید <span class="hint-inline">(فقط فرم را پر می‌کند؛ همه‌چیز قابل ویرایش است)</span></h3>
         <div class="template-cards" id="templates-row"></div>
 
         <div class="info-box">
           <strong>راهنمای انتخاب:</strong>
-          اگر با VLAN آشنا نیستید، از «راه‌اندازی پایه» یا «مبتدیان» شروع کنید.
-          VLAN وقتی کاربرد دارد که بخواهید چند شبکه‌ی جدا (مثلاً کارکنان و مهمان) روی یک سوییچ/اکسس‌پوینت داشته باشید.
+          اگر سازمان کوچک/متوسط هستید و شبکه‌ی یکپارچه می‌خواهید، گزینه‌ی «بدون VLAN» را نگه دارید و از «راه‌اندازی پایه» یا «مبتدیان» شروع کنید.
+          VLAN فقط وقتی لازم است که بخواهید چند شبکه‌ی جدا (مثلاً کارکنان و مهمان) روی یک سوییچ/اکسس‌پوینت داشته باشید.
         </div>
 
         <div class="info-box">

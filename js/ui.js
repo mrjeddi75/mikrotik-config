@@ -18,6 +18,7 @@
     stepIndex: 0,
     steps: [],
     mode: 'simple',
+    needVlan: false, // پیش‌فرض: بدون VLAN — مناسب سازمان‌های کوچک/متوسط
     generated: null,
   };
 
@@ -34,7 +35,8 @@
 
   var GUIDES = {
     start: [
-      'سناریو را متناسب با نیاز انتخاب کنید؛ هر سناریو شامل بخش‌های سناریوهای پیش از خودش است.',
+      'به‌صورت پیش‌فرض «بدون VLAN» انتخاب است؛ برای اکثر سازمان‌های کوچک/متوسط همین گزینه کافی است.',
+      'اگر واقعاً به چند شبکه‌ی جدا روی یک سوییچ نیاز دارید، از همین گام اول «با VLAN» را انتخاب کنید.',
       'قالب‌های آماده فقط فرم را پر می‌کنند و همه‌ی مقادیر آن‌ها قابل ویرایش است.',
     ],
     wan: [
@@ -403,6 +405,9 @@
   function applyConfig(cfg) {
     state.cfg = T.clone(cfg);
     if (!state.cfg.scenario) state.cfg.scenario = 'basic';
+    // هماهنگ‌سازی انتخاب VLAN با سناریوی بارگذاری‌شده (هات‌اسپات مستقل است و تغییری نمی‌دهد)
+    if (state.cfg.scenario === 'vlan' || state.cfg.scenario === 'vlan-guest') state.needVlan = true;
+    else if (state.cfg.scenario === 'basic' || state.cfg.scenario === 'beginner') state.needVlan = false;
 
     setVal('sel-version', state.cfg.routerosVersion || '7');
     setVal('identity', state.cfg.identity);
@@ -447,6 +452,7 @@
     renderHsUserRows();
 
     renderScenarioCards();
+    renderTemplates();
     state.steps = computeSteps();
     if (state.stepIndex >= state.steps.length) state.stepIndex = 0;
     updateWanFields();
@@ -459,10 +465,44 @@
 
   /* ---------------------------- کارت سناریو ----------------------------- */
 
+  function vlanMatches(cardVlan, needVlan) {
+    if (cardVlan === 'both') return true;
+    // هم مقدار رشته‌ای ('yes'/'no' در data-attributes) و هم boolean (در متادیتای قالب‌ها) پشتیبانی می‌شود
+    var wantsVlan = (cardVlan === 'yes' || cardVlan === true);
+    return wantsVlan === needVlan;
+  }
+
   function renderScenarioCards() {
-    Array.prototype.forEach.call(document.querySelectorAll('.scenario-card'), function (card) {
+    Array.prototype.forEach.call(document.querySelectorAll('#scenario-cards .scenario-card'), function (card) {
       card.classList.toggle('selected', card.dataset.scenario === state.cfg.scenario);
+      card.style.display = vlanMatches(card.dataset.vlan, state.needVlan) ? '' : 'none';
     });
+    // کارت‌های انتخاب VLAN
+    Array.prototype.forEach.call(document.querySelectorAll('.vlan-choice'), function (card) {
+      card.classList.toggle('selected', (card.dataset.vlan === 'yes') === state.needVlan);
+    });
+  }
+
+  function onVlanChoice(needVlan) {
+    collectConfig();
+    state.needVlan = needVlan;
+    // اگر سناریوی فعلی با انتخاب جدید هم‌خوان نیست، سناریوی پیش‌فرض آن حالت
+    var current = document.querySelector('#scenario-cards .scenario-card[data-scenario="' + state.cfg.scenario + '"]');
+    if (current && !vlanMatches(current.dataset.vlan, needVlan)) {
+      state.cfg.scenario = needVlan ? 'vlan' : 'basic';
+      var defaults = T.defaultConfig(state.cfg.scenario);
+      if (needVlan) {
+        if (!state.cfg.vlans || !state.cfg.vlans.length) state.cfg.vlans = defaults.vlans;
+        if (!state.cfg.ports || !state.cfg.ports.length) state.cfg.ports = defaults.ports;
+        if (!state.cfg.bridge) state.cfg.bridge = defaults.bridge;
+      }
+    }
+    state.stepIndex = 0;
+    state.steps = computeSteps();
+    renderScenarioCards();
+    renderTemplates();
+    updateMode();
+    showStep();
   }
 
   function onScenarioChange(id) {
@@ -496,13 +536,15 @@
     var box = $('templates-row');
     box.innerHTML = '';
     T.listTemplates().forEach(function (t) {
+      if (!vlanMatches(t.vlan, state.needVlan)) return;
       var card = document.createElement('button');
       card.type = 'button';
       card.className = 'template-card';
       card.dataset.template = t.id;
+      var badge = t.vlan === true ? ' <span class="tpl-badge">VLAN</span>' : '';
       card.innerHTML =
         '<span class="sc-icon">' + t.icon + '</span>' +
-        '<span class="tpl-title">' + t.title + '</span>' +
+        '<span class="tpl-title">' + t.title + badge + '</span>' +
         '<span class="tpl-desc">' + t.description + '</span>';
       card.addEventListener('click', function () {
         var cfg = T.getTemplate(t.id);
@@ -814,9 +856,16 @@
     $('sel-version').addEventListener('change', onFormChanged);
 
     // کارت‌های سناریو
-    Array.prototype.forEach.call(document.querySelectorAll('.scenario-card'), function (card) {
+    Array.prototype.forEach.call(document.querySelectorAll('.scenario-card[data-scenario]'), function (card) {
       card.addEventListener('click', function () {
         onScenarioChange(card.dataset.scenario);
+      });
+    });
+
+    // انتخاب VLAN (گام اول)
+    Array.prototype.forEach.call(document.querySelectorAll('.vlan-choice'), function (card) {
+      card.addEventListener('click', function () {
+        onVlanChoice(card.dataset.vlan === 'yes');
       });
     });
 
