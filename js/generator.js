@@ -489,6 +489,10 @@
       var ch = require_cidr(cfg.hotspot.network);
       if (ch) targets.push({ name: 'hotspot', cidr: ch.network + '/' + ch.prefix, label: 'هات‌اسپات' });
     }
+    if (cfg.features && cfg.features.hotspot) {
+      var hc = require_cidr(cfg.hotspot && cfg.hotspot.network);
+      if (hc && !targets.some(function (t) { return t.cidr === hc.network + '/' + hc.prefix; })) targets.push({ name: 'hotspot', cidr: hc.network + '/' + hc.prefix, label: 'هات‌اسپات' });
+    }
     return targets;
   }
 
