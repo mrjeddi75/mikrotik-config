@@ -25,10 +25,9 @@
   var SEP = '# ' + new Array(69).join('=');
 
   function q(name) {
-    // RouterOS quoted strings: escape backslash, quote and variable marker; strip line breaks.
+    // نقل‌قول امن برای مقادیر متنی در دستورها
     var s = String(name === undefined || name === null ? '' : name);
-    s = s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/[\r\n]/g, ' ');
-    return '"' + s + '"';
+    s = s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\
   }
 
   function verNote(v, fa6, fa7) {
@@ -1204,7 +1203,7 @@
     var prof = [];
     prof.push('# --- پروفایل و سرور هات‌اسپات ---');
     prof.push('# dns-name آدرس صفحه‌ی ورود (captive portal) است.');
-    prof.push('/ip hotspot profile add name=' + h.profileName + ' hotspot-address=' + h.gateway + ' dns-name=' + q(h.dnsName || 'login.local') + ' html-directory=hotspot login-by=http-chap,cookie http-cookie-lifetime=3d');
+    prof.push('/ip hotspot profile add name=' + h.profileName + ' hotspot-address=' + h.gateway + ' dns-name=' + (h.dnsName || 'login.local') + ' html-directory=hotspot login-by=http-chap,cookie http-cookie-lifetime=3d');
     prof.push('/ip hotspot add name=' + h.serverName + ' interface=' + h.interface + ' address-pool=hs-pool profile=' + h.profileName + ' idle-timeout=' + (h.idleTimeout || '5m') + ' addresses-per-mac=' + (h.addressesPerMac || 2) + ' disabled=no');
     prof.push('# برای فعال‌سازی HTTPS ورود، گواهی SSL تعیین کنید (پیشرفته — خارج از محدوده‌ی MVP).');
     sections.push({ title: 'پروفایل و سرور هات‌اسپات', lines: prof });
@@ -1227,7 +1226,7 @@
     us.push('#    در WinBox: منوی IP > Hotspot > تب Users > کاربر > فیلد Password');
     us.push('#    یا در خط فرمان، دستور set همین بخش را با پارامتر password اجرا کنید.');
     (h.users || []).forEach(function (u) {
-      var line = '/ip hotspot user add name=' + q(u.name);
+      var line = '/ip hotspot user add name=' + u.name;
       if (u.profile) line += ' profile=' + u.profile;
       if (u.rateLimit) line += ' rate-limit=' + u.rateLimit;
       if (u.comment) line += ' comment=' + q(u.comment);
@@ -1241,7 +1240,7 @@
       wg.push('# --- Walled Garden (دسترسی بدون ورود) ---');
       wg.push('# دامنه‌های مجاز پیش از لاگین؛ در هر دو نسخه یکسان.');
       h.walledGarden.forEach(function (host) {
-        wg.push('/ip hotspot walled-garden add dst-host=' + q(host) + ' action=allow comment=' + q('دسترسی آزاد'));
+        wg.push('/ip hotspot walled-garden add dst-host=' + host + ' action=allow comment=' + q('دسترسی آزاد'));
       });
       sections.push({ title: 'Walled Garden', lines: wg });
     }
