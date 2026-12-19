@@ -53,9 +53,9 @@
   }
 
   /**
-   * parseCIDR('192.168.88.0/24') ->
+   * parseCIDR('192.168.1.0/24') ->
    *   { input, ip, prefix, mask, network, broadcast, firstHost, lastHost }
-   * آدرس‌هایی مثل 192.168.88.7/24 هم پذیرفته و به شبکه نرمال می‌شوند.
+   * آدرس‌هایی مثل 192.168.1.7/24 هم پذیرفته و به شبکه نرمال می‌شوند.
    */
   function parseCIDR(cidr) {
     if (typeof cidr !== 'string') return null;
@@ -336,6 +336,104 @@
     }
   }
 
+  /* ------------------------ امکانات افزوده (پورت فوروارد و…) ---------------- */
+
+  function isValidPort(p) {
+    if (typeof p === 'string') {
+      if (!/^\d{1,5}$/.test(p.trim())) return false;
+      p = Number(p.trim());
+    }
+    return Number.isInteger(p) && p >= 1 && p <= 65535;
+  }
+
+  /** سرعت با واحد — نمونه: 20M ، 512k ، 1G (برای Queueها) */
+  function isValidRate(r) {
+    return typeof r === 'string' && /^\d+([kKmMgG])$/.test(r.trim());
+  }
+
+  function checkPortForward(pf, knownSubnets, knownGateways, out) {
+    if (!pf || !pf.enabled) return;
+    var rules = Array.isArray(pf.rules) ? pf.rules : [];
+    if (!rules.length) {
+      out.push(err('pf.rules', 'پورت فوروارد فعال است ولی هیچ قاعده‌ای تعریف نشده است.'));
+      return;
+    }
+    out.push(warn('portForward', 'پورت فوروارد معمولاً به IP عمومی ثابت نیاز دارد و سرویس داخلی را در معرض اینترنت قرار می‌دهد؛ حتماً پورت‌ها را غیرپیش‌فرض و رمزها را قوی انتخاب کنید.'));
+    var used = {};
+    rules.forEach(function (r, i) {
+      var lbl = (r.name && String(r.name).trim()) || ('قاعده #' + (i + 1));
+      if (!r.name || String(r.name).trim() === '') {
+        out.push(err('pf.rules', 'نام قاعده‌ی پورت فوروارد #' + (i + 1) + ' خالی است.'));
+      }
+      var protos;
+      if (r.protocol === 'tcp,udp' || r.protocol === 'both') protos = ['tcp', 'udp'];
+      else if (r.protocol === 'tcp' || r.protocol === 'udp') protos = [r.protocol];
+      else {
+        out.push(err('pf.rules', 'پروتکل قاعده‌ی «' + lbl + '» نامعتبر است (tcp، udp یا هر دو).'));
+        protos = [];
+      }
+      if (!isValidPort(r.dstPort)) {
+        out.push(err('pf.rules', 'پورت خارجی قاعده‌ی «' + lbl + '» (' + (r.dstPort || 'خالی') + ') نامعتبر است (1 تا 65535).'));
+      }
+      if (!isValidPort(r.toPort)) {
+        out.push(err('pf.rules', 'پورت داخلی قاعده‌ی «' + lbl + '» (' + (r.toPort || 'خالی') + ') نامعتبر است (1 تا 65535).'));
+      }
+      if (!isValidIPv4(r.toIp)) {
+        out.push(err('pf.rules', 'آدرس داخلی قاعده‌ی «' + lbl + '» (' + (r.toIp || 'خالی') + ') نامعتبر است.'));
+      } else {
+        if (knownGateways && knownGateways.indexOf(r.toIp) !== -1) {
+          out.push(warn('pf.rules', 'آدرس داخلی قاعده‌ی «' + lbl + '» با IP روتر یکی است؛ معمولاً باید IP یک دستگاه داخلی (مثل DVR یا سرور) باشد.'));
+        }
+        if (knownSubnets && knownSubnets.length) {
+          var inside = knownSubnets.some(function (s) { return isValidCIDR(s) && cidrContainsIp(s, r.toIp); });
+          if (!inside) {
+            out.push(warn('pf.rules', 'آدرس داخلی قاعده‌ی «' + lbl + '» (' + r.toIp + ') خارج از زیرشبکه‌های تعریف‌شده‌ی این پروژه است؛ مطمئن شوید درست است.'));
+          }
+        }
+      }
+      protos.forEach(function (pr) {
+        var key = pr + ':' + String(r.dstPort).trim();
+        if (used[key] !== undefined) {
+          out.push(err('pf.rules', 'پورت خارجی ' + r.dstPort + ' (' + pr + ') در قاعده‌ی «' + lbl + '» و «' + used[key] + '» تکراری است.'));
+        } else {
+          used[key] = lbl;
+        }
+      });
+    });
+  }
+
+  function checkSecurity(sec, out) {
+    if (!sec || !sec.enabled) return;
+    out.push(warn('security', 'بسته‌ی امنیتی، دسترسی مدیریتی (WinBox/SSH/وب) را از سمت WAN می‌بندد. اگر از سمت مودم/اینترنت به روتر متصل می‌شوید، ممکن است دسترسی‌تان قطع شود؛ مطمئن شوید از شبکه‌ی داخلی (LAN) وصل می‌شوید یا دسترسی فیزیکی/کنسول دارید.'));
+  }
+
+  function checkBandwidth(bw, out) {
+    if (!bw || !bw.enabled) return;
+    if (bw.mode !== 'simple' && bw.mode !== 'pcq') {
+      out.push(err('bandwidth.mode', 'حالت محدودسازی سرعت باید «ساده» یا «عادلانه (PCQ)» باشد.'));
+    }
+    if (!isValidRate(bw.downRate)) {
+      out.push(err('bandwidth.downRate', 'سقف کل دانلود (' + (bw.downRate || 'خالی') + ') نامعتبر است؛ نمونه: 20M یا 512k (واحد لازم است).'));
+    }
+    if (!isValidRate(bw.upRate)) {
+      out.push(err('bandwidth.upRate', 'سقف کل آپلود (' + (bw.upRate || 'خالی') + ') نامعتبر است؛ نمونه: 5M یا 512k.'));
+    }
+    if (bw.mode === 'pcq') {
+      if (!isValidRate(bw.perUserDown)) {
+        out.push(err('bandwidth.perUserDown', 'سقف دانلود هر کاربر (' + (bw.perUserDown || 'خالی') + ') نامعتبر است؛ نمونه: 4M.'));
+      }
+      if (!isValidRate(bw.perUserUp)) {
+        out.push(err('bandwidth.perUserUp', 'سقف آپلود هر کاربر (' + (bw.perUserUp || 'خالی') + ') نامعتبر است؛ نمونه: 1M.'));
+      }
+    }
+  }
+
+  /**
+   * بازه‌ی 192.168.1.x اکنون بازه‌ی استاندارد و پیش‌فرض این ابزار است (همان بازه‌ی مودم‌های ایران).
+   * تداخل واقعی با مودم فقط وقتی پیش می‌آید که WAN و LAN هم‌پوشانی داشته باشند؛
+   * آن حالت با خطای هم‌پوشانی (cidrsOverlap) پوشش داده می‌شود و نیازی به هشدار جدا نیست.
+   */
+
   function checkGatewayIp(fieldKey, subnetCidr, gatewayIp, out, label) {
     if (!gatewayIp || String(gatewayIp).trim() === '') {
       out.push(err(fieldKey, 'آدرس IP روتر برای «' + label + '» خالی است.'));
@@ -374,8 +472,15 @@
     if (!isValidInterfaceName(wan.name)) {
       out.push(err('wan.name', 'نام اینترفیس WAN (' + (wan.name || 'خالی') + ') نامعتبر است.'));
     }
-    if (wan.type !== 'dhcp' && wan.type !== 'static') {
-      out.push(err('wan.type', 'نوع اتصال WAN باید «دریافت خودکار (DHCP)» یا «ایستا (Static)» باشد.'));
+    if (wan.type !== 'dhcp' && wan.type !== 'static' && wan.type !== 'pppoe') {
+      out.push(err('wan.type', 'نوع اتصال WAN باید «دریافت خودکار (DHCP)»، «ایستا (Static)» یا «PPPoE» باشد.'));
+    }
+    if (wan.type === 'pppoe') {
+      if (!wan.pppoeUser || String(wan.pppoeUser).trim() === '') {
+        out.push(err('wan.pppoeUser', 'نام کاربری PPPoE (که اپراتور به شما داده) خالی است. توجه: رمز عبور هرگز در این ابزار وارد نمی‌شود و باید خودتان در روتر تنظیمش کنید.'));
+      } else if (/\s/.test(String(wan.pppoeUser))) {
+        out.push(err('wan.pppoeUser', 'نام کاربری PPPoE نباید فاصله داشته باشد.'));
+      }
     }
     if (wan.type === 'static') {
       if (!isValidCIDR(wan.ip)) {
@@ -431,11 +536,11 @@
         }
       });
       if (!isValidCIDR(lan.ip)) {
-        out.push(err('lan.ip', 'آدرس IP داخلی (' + (lan.ip || 'خالی') + ') نامعتبر است. نمونه: 192.168.88.1/24'));
+        out.push(err('lan.ip', 'آدرس IP داخلی (' + (lan.ip || 'خالی') + ') نامعتبر است. نمونه: 192.168.1.1/24'));
       } else {
         checkGatewayIp('lan.ip', lan.ip, parseCIDR(lan.ip).ip, out, 'شبکه‌ی داخلی');
       }
-      // همپوشانی LAN با WAN ایستا
+      // همپوشانی LAN با WAN ایستا (تداخل واقعی با مودم/شبکه‌ی WAN)
       if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(lan.ip)) {
         if (cidrsOverlap(cfg.wan.ip, lan.ip)) {
           out.push(err('lan.ip', 'زیرشبکه‌ی داخلی (' + lan.ip + ') با زیرشبکه‌ی WAN (' + cfg.wan.ip + ') همپوشانی دارد.'));
@@ -553,6 +658,34 @@
       }
     }
 
+    /* ------------------- امکانات افزوده (اختیاری) ------------------- */
+    var extras = cfg.extras || {};
+    var knownSubnets = [];
+    var knownGateways = [];
+    if (scenario === 'basic' || scenario === 'beginner') {
+      if (isValidCIDR(cfg.lan && cfg.lan.ip)) {
+        knownSubnets.push(cfg.lan.ip);
+        knownGateways.push(parseCIDR(cfg.lan.ip).ip);
+      }
+    }
+    if (scenario === 'vlan' || scenario === 'vlan-guest') {
+      (cfg.vlans || []).forEach(function (v) {
+        if (isValidCIDR(v.subnet)) {
+          knownSubnets.push(v.subnet);
+          if (isValidIPv4(v.gateway)) knownGateways.push(v.gateway);
+        }
+      });
+    }
+    if (scenario === 'hotspot') {
+      if (isValidCIDR(cfg.hotspot && cfg.hotspot.network)) {
+        knownSubnets.push(cfg.hotspot.network);
+        if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway);
+      }
+    }
+    checkPortForward(extras.portForward, knownSubnets, knownGateways, out);
+    checkSecurity(extras.security, out);
+    checkBandwidth(extras.bandwidth, out);
+
     // هویت روتر
     if (cfg.identity !== undefined && cfg.identity !== null && String(cfg.identity).trim() === '') {
       out.push(warn('identity', 'نام روتر (Identity) خالی است؛ پیشنهاد می‌شود نامی مشخص انتخاب کنید.'));
@@ -585,6 +718,11 @@
     checkPortConflicts: checkPortConflicts,
     checkSubnetConflicts: checkSubnetConflicts,
     dhcpRangeConflictsWithGateway: dhcpRangeConflictsWithGateway,
+    isValidPort: isValidPort,
+    isValidRate: isValidRate,
+    checkPortForward: checkPortForward,
+    checkSecurity: checkSecurity,
+    checkBandwidth: checkBandwidth,
     validateProject: validateProject,
     errorsOf: errorsOf,
     warningsOf: warningsOf,

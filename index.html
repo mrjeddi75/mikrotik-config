@@ -76,47 +76,67 @@
       <section class="step" id="step-start">
         <h2>شروع کنید</h2>
         <p class="lead">
-          با انتخاب سناریو، این ابزار گام‌به‌گام تنظیمات را از شما می‌گیرد و در پایان
-          <strong>دستورهای خوانا</strong> و یک <strong>فایل <code dir="ltr">.rsc</code></strong> برای دانلود تولید می‌کند.
-          هیچ دستوری به‌صورت خودکار اجرا نمی‌شود.
+          این ابزار برای <strong>سازمان‌های کوچک و متوسط</strong> ساخته شده تا بدون پیچیدگی، کانفیگ روتر MikroTik خود را بسازند.
+          به‌صورت پیش‌فرض یک <strong>شبکه‌ی ساده‌ی بدون VLAN</strong> ساخته می‌شود؛ اگر VLAN بندی می‌خواهید، همین ابتدا مشخص کنید.
+          در پایان <strong>دستورهای خوانا</strong> و یک <strong>فایل <code dir="ltr">.rsc</code></strong> برای دانلود می‌گیرید؛ هیچ دستوری خودکار اجرا نمی‌شود.
         </p>
 
-        <h3>۱) کدام سناریو را می‌خواهید؟</h3>
-        <div class="scenario-cards" id="scenario-cards">
-          <button type="button" class="scenario-card" data-scenario="basic">
-            <span class="sc-icon">🛠️</span>
-            <span class="sc-title">راه‌اندازی پایه</span>
-            <span class="sc-desc">WAN، LAN، IP داخلی، DHCP، NAT و DNS</span>
+        <h3>۱) آیا به VLAN بندی نیاز دارید؟</h3>
+        <div class="scenario-cards vlan-choice-cards" id="vlan-choice">
+          <button type="button" class="scenario-card vlan-choice selected" data-vlan="no">
+            <span class="sc-icon">🏢</span>
+            <span class="sc-title">بدون VLAN — شبکه‌ی ساده (پیشنهادی)</span>
+            <span class="sc-desc">مناسب اکثر سازمان‌های کوچک/متوسط، دفاتر و خانه‌ها: یک شبکه‌ی یکپارچه با اینترنت و DHCP — بدون پیچیدگی</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="vlan">
+          <button type="button" class="scenario-card vlan-choice" data-vlan="yes">
+            <span class="sc-icon">🔀</span>
+            <span class="sc-title">با VLAN — تفکیک شبکه‌ها</span>
+            <span class="sc-desc">فقط اگر واقعاً چند شبکه‌ی جدا روی یک سوییچ می‌خواهید (کارکنان/مهمان/IoT) — نیازمند تجهیزات VLAN-aware</span>
+          </button>
+        </div>
+
+        <h3>۲) کدام سناریو را می‌خواهید؟</h3>
+        <div class="scenario-cards" id="scenario-cards">
+          <button type="button" class="scenario-card" data-scenario="basic" data-vlan="no">
+            <span class="sc-icon">🛠️</span>
+            <span class="sc-title">راه‌اندازی پایه (بدون VLAN)</span>
+            <span class="sc-desc">WAN، LAN، IP داخلی، DHCP، NAT و DNS — مناسب دفاتر کوچک و متوسط</span>
+          </button>
+          <button type="button" class="scenario-card" data-scenario="vlan" data-vlan="yes">
             <span class="sc-icon">🔀</span>
             <span class="sc-title">پایه + VLAN</span>
             <span class="sc-desc">افزودن VLAN، پورت‌های Trunk/دسترسی و VLAN Filtering</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="vlan-guest">
+          <button type="button" class="scenario-card" data-scenario="vlan-guest" data-vlan="yes">
             <span class="sc-icon">👥</span>
             <span class="sc-title">پایه + VLAN + مهمان</span>
             <span class="sc-desc">سناریوی VLAN به‌همراه شبکه‌ی مهمان ایزوله</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="beginner">
+          <button type="button" class="scenario-card" data-scenario="beginner" data-vlan="no">
             <span class="sc-icon">🌱</span>
             <span class="sc-title">راه‌اندازی برای مبتدیان</span>
             <span class="sc-desc">جریان ساده‌شده با توضیحات بیشتر و گزینه‌های کمتر</span>
           </button>
-          <button type="button" class="scenario-card" data-scenario="hotspot">
+          <button type="button" class="scenario-card" data-scenario="hotspot" data-vlan="both">
             <span class="sc-icon">📶</span>
             <span class="sc-title">کاربران هات‌اسپات</span>
-            <span class="sc-desc">تولید تنظیمات HotSpot و کاربران آن</span>
+            <span class="sc-desc">تولید تنظیمات HotSpot و کاربران آن (مستقل از VLAN)</span>
           </button>
         </div>
 
-        <h3>۲) یا یک قالب آماده انتخاب کنید <span class="hint-inline">(فقط فرم را پر می‌کند؛ همه‌چیز قابل ویرایش است)</span></h3>
+        <h3>۳) یا یک قالب آماده انتخاب کنید <span class="hint-inline">(فقط فرم را پر می‌کند؛ همه‌چیز قابل ویرایش است)</span></h3>
         <div class="template-cards" id="templates-row"></div>
 
         <div class="info-box">
           <strong>راهنمای انتخاب:</strong>
-          اگر با VLAN آشنا نیستید، از «راه‌اندازی پایه» یا «مبتدیان» شروع کنید.
-          VLAN وقتی کاربرد دارد که بخواهید چند شبکه‌ی جدا (مثلاً کارکنان و مهمان) روی یک سوییچ/اکسس‌پوینت داشته باشید.
+          اگر سازمان کوچک/متوسط هستید و شبکه‌ی یکپارچه می‌خواهید، گزینه‌ی «بدون VLAN» را نگه دارید و از «راه‌اندازی پایه» یا «مبتدیان» شروع کنید.
+          VLAN فقط وقتی لازم است که بخواهید چند شبکه‌ی جدا (مثلاً کارکنان و مهمان) روی یک سوییچ/اکسس‌پوینت داشته باشید.
+        </div>
+
+        <div class="info-box">
+          <strong>💡 نکته‌ی مهم درباره‌ی مودم‌های ایران:</strong>
+          آدرس پیش‌فرض اکثر مودم‌های اینترنت <code dir="ltr">192.168.1.1</code> است و این ابزار نیز به‌صورت پیش‌فرض شبکه‌ی داخلی را روی همان بازه‌ی آشنا (مثل <code dir="ltr">192.168.1.1/24</code>) می‌گذارد.
+          اگر مودم شما روشن است و در حالت مسیریابی (NAT) می‌ماند، برای جلوگیری از تداخل یکی از این کارها را بکنید: مودم را <strong>Bridge</strong> کنید (روتر با PPPoE به اینترنت وصل شود) یا آدرس مودم را تغییر دهید تا دو دستگاه روی <code dir="ltr">192.168.1.1</code> نباشند.
         </div>
       </section>
 
@@ -130,28 +150,42 @@
 
         <div class="form-grid">
           <div class="form-row">
-            <label for="wan-interface">پورت فیزیکی اینترنت</label>
+            <label for="wan-interface">کدام پورت به مودم/اینترنت وصل است؟</label>
             <input id="wan-interface" list="iface-options" dir="ltr" placeholder="ether1" autocomplete="off">
-            <small class="hint">پورتی که کابل مودم/اپراتور به آن وصل است.</small>
+            <small class="hint">معمولاً پورت اول (ether1) که کابل مودم یا ورودی اپراتور به آن وصل است.</small>
           </div>
           <div class="form-row">
-            <label for="wan-name">نام جدید اینترفیس</label>
+            <label for="wan-name">برای این پورت چه نامی بگذاریم؟</label>
             <input id="wan-name" dir="ltr" placeholder="wan">
-            <small class="hint">برای نظم بیشتر، اینترفیس نام‌گذاری می‌شود (مثلاً <code dir="ltr">wan</code>).</small>
+            <small class="hint">نام‌گذاری فقط برای خوانایی بهتر است؛ مثلاً <code dir="ltr">wan</code> یا <code dir="ltr">internet</code>.</small>
           </div>
           <div class="form-row">
-            <span class="label-like">نوع اتصال اینترنت</span>
+            <span class="label-like">اینترنت شما چطور IP می‌گیرد؟</span>
             <div class="radio-row">
-              <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> دریافت خودکار IP (DHCP — رایج‌ترین)</label>
-              <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> IP ایستا (Static)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> خودکار — مودم/اپراتور IP می‌دهد (رایج‌ترین حالت)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-pppoe" value="pppoe"> PPPoE — نام کاربری و رمز از اپراتور دارم (رایج در ایران)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> دستی — IP ثابت از اپراتور گرفته‌ام</label>
             </div>
+          </div>
+          <div class="form-row hidden" id="wan-pppoe-fields">
+            <label for="wan-pppoe-user">نام کاربری PPPoE (از اپراتور)</label>
+            <input id="wan-pppoe-user" dir="ltr" placeholder="02112345678">
+            <small class="hint">
+              🔒 امنیت: این ابزار <strong>رمز عبور نمی‌گیرد</strong>؛ رمز را پس از ساخت کانفیگ، خودتان در
+              WinBox (مسیر PPP &gt; Interfaces &gt; pppoe-out1 &gt; فیلد Password) وارد کنید.
+            </small>
+            <label class="pro-only" for="wan-pppoe-service">نام سرویس PPPoE (اختیاری — معمولاً خالی)</label>
+            <input class="pro-only" id="wan-pppoe-service" dir="ltr" placeholder="service">
           </div>
           <div class="form-row hidden" id="wan-static-fields">
             <label for="wan-ip">آدرس IP اینترنت (CIDR)</label>
-            <input id="wan-ip" dir="ltr" placeholder="192.168.100.2/24">
+            <input id="wan-ip" dir="ltr" placeholder="192.168.1.2/24">
             <label for="wan-gateway">دروازه‌ی اینترنت (Gateway)</label>
-            <input id="wan-gateway" dir="ltr" placeholder="192.168.100.1">
-            <small class="hint">مقادیری که اپراتور به شما داده است.</small>
+            <input id="wan-gateway" dir="ltr" placeholder="192.168.1.1">
+            <small class="hint">
+              💡 در اکثر مودم‌های ایران، آدرس خود مودم <code dir="ltr">192.168.1.1</code> است؛
+              در این حالت آدرس روتر مثلاً <code dir="ltr">192.168.1.2/24</code> و دروازه <code dir="ltr">192.168.1.1</code> می‌شود.
+            </small>
           </div>
           <div class="form-row pro-only">
             <label class="check-label"><input type="checkbox" id="wan-peer-dns" checked> دریافت DNS از اپراتور (use-peer-dns)</label>
@@ -172,7 +206,7 @@
         <h2>شبکه‌ی داخلی (LAN)</h2>
         <p class="step-intro" data-beginner-note>
           آدرس داخلی روتر، دروازه‌ی (Gateway) دستگاه‌های شما می‌شود و DHCP به‌صورت خودکه به آن‌ها IP می‌دهد.
-          مقدار پیش‌فرض <code dir="ltr">192.168.88.1/24</code> برای اکثر خانه‌ها مناسب است.
+          مقدار پیش‌فرض <code dir="ltr">192.168.1.1/24</code> برای اکثر خانه‌ها مناسب است.
         </p>
 
         <div class="form-grid">
@@ -181,23 +215,27 @@
             <input id="lan-name" dir="ltr" placeholder="bridge-lan">
           </div>
           <div class="form-row">
-            <span class="label-like">پورت‌های شبکه‌ی داخلی</span>
+            <span class="label-like">کدام پورت‌ها به شبکه‌ی داخلی (کامپیوتر/سوییچ) وصل‌اند؟</span>
             <div class="checkbox-grid" id="lan-ports"></div>
-            <small class="hint">پورت‌هایی که کامپیوتر/سوییچ داخلی به آن‌ها وصل است (پورت WAN را انتخاب نکنید).</small>
+            <small class="hint">پورت‌هایی که دستگاه‌های داخلی به آن‌ها وصل می‌شوند (پورت مودم را انتخاب نکنید).</small>
           </div>
           <div class="form-row">
-            <label for="lan-ip">آدرس IP روتر داخل شبکه (CIDR)</label>
-            <input id="lan-ip" dir="ltr" placeholder="192.168.88.1/24">
+            <label for="lan-ip">آدرس روتر در شبکه‌ی داخلی (CIDR)</label>
+            <input id="lan-ip" dir="ltr" placeholder="192.168.1.1/24">
+            <small class="hint">
+              💡 بازه‌ی پیش‌فرض (<code dir="ltr">192.168.1.x</code>) همان بازه‌ی رایج مودم‌های ایران است.
+              اگر مودم در حالت مسیریابی (نه Bridge) می‌ماند، برای جلوگیری از تداخل مودم را Bridge کنید یا به روتر بازه‌ی دیگری (مثل <code dir="ltr">192.168.2.1/24</code>) بدهید.
+            </small>
           </div>
           <div class="form-row">
-            <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> فعال‌سازی سرور DHCP (تخصیص خودکار IP)</label>
+            <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> به دستگاه‌ها به‌صورت خودکار IP بده (DHCP)</label>
           </div>
           <div class="form-row" id="lan-dhcp-fields">
-            <label for="lan-dhcp-start">رنج آدرس DHCP — ابتدا</label>
-            <input id="lan-dhcp-start" dir="ltr" placeholder="192.168.88.100">
-            <label for="lan-dhcp-end">پایان رنج</label>
-            <input id="lan-dhcp-end" dir="ltr" placeholder="192.168.88.200">
-            <small class="hint">IP روتر نباید داخل این رنج باشد.</small>
+            <label for="lan-dhcp-start">محدوده‌ی IPهای خودکار — از</label>
+            <input id="lan-dhcp-start" dir="ltr" placeholder="192.168.1.100">
+            <label for="lan-dhcp-end">تا</label>
+            <input id="lan-dhcp-end" dir="ltr" placeholder="192.168.1.200">
+            <small class="hint">آدرس روتر نباید داخل این محدوده باشد (مثلاً برای روتر 192.168.1.1، محدوده‌ی 100 تا 200 مناسب است).</small>
           </div>
           <div class="form-row pro-only">
             <label for="lan-lease">مدت اجاره‌ی DHCP (Lease Time)</label>
@@ -334,6 +372,85 @@
         </div>
       </section>
 
+      <!-- گام: امکانات بیشتر (اختیاری) -->
+      <section class="step hidden" id="step-extras">
+        <h2>امکانات بیشتر (اختیاری)</h2>
+        <p class="step-intro">
+          هر سه بخش زیر <strong>اختیاری</strong>‌اند؛ فقط اگر واقعاً نیاز دارید فعالشان کنید. توضیحات و هشدارهای هر بخش را بخوانید.
+        </p>
+
+        <div class="feature-card">
+          <label class="check-label feature-toggle">
+            <input type="checkbox" id="pf-enabled">
+            <strong>① پورت فوروارد — دسترسی از اینترنت به DVR، دوربین یا سرور داخلی</strong>
+          </label>
+          <div class="feature-body hidden" id="pf-fields">
+            <p class="hint">
+              مثلاً برای دیدن تصویر دوربین یا وصل‌شدن به یک سرور داخلی از بیرون از خانه/دفتر.
+              هر قاعده یعنی: «پورتی از اینترنت را به دستگاهی داخلی وصل کن».
+            </p>
+            <div class="warning-box">
+              ⚠️ برای این کار معمولاً به <strong>IP عمومی ثابت</strong> نیاز دارید (از اپراتور بگیرید).
+              هر سرویس منتشرشده در معرض اینترنت است — پورت غیرپیش‌فرض و رمز قوی انتخاب کنید.
+            </div>
+            <div class="table-wrap">
+              <div class="dyn-table" id="pf-container"></div>
+              <button type="button" id="btn-add-pf" class="btn btn-small">＋ افزودن قاعده</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <label class="check-label feature-toggle">
+            <input type="checkbox" id="sec-enabled">
+            <strong>② بسته‌ی امنیت پایه — بستن دسترسی WinBox/SSH از سمت اینترنت</strong>
+          </label>
+          <div class="feature-body hidden" id="sec-fields">
+            <p class="hint">
+              یکی از رایج‌ترین مشکلات امنیتی، بازماندن پورت‌های مدیریتی روی اینترنت است.
+              این بسته فقط به شبکه‌ی داخلی اجازه‌ی مدیریت می‌دهد و دسترسی از اینترنت را می‌بندد.
+            </p>
+            <div class="warning-box">
+              ⚠️ <strong>بسیار مهم:</strong> اگر شما از سمت مودم/اینترنت به روتر وصل می‌شوید (نه از شبکه‌ی داخلی)،
+              با فعال‌کردن این بسته دسترسی‌تان قطع می‌شود. مطمئن شوید از LAN وصل می‌شوید یا دسترسی فیزیکی/کنسول دارید.
+            </div>
+            <label class="check-label pro-only"><input type="checkbox" id="sec-icmp" checked> اجازه‌ی پینگ (ICMP) از اینترنت برای عیب‌یابی</label>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <label class="check-label feature-toggle">
+            <input type="checkbox" id="bw-enabled">
+            <strong>③ محدودسازی سرعت کاربران (مناسب اینترنت مشترک)</strong>
+          </label>
+          <div class="feature-body hidden" id="bw-fields">
+            <div class="radio-row">
+              <label><input type="radio" name="bw-mode" id="bw-mode-pcq" value="pcq" checked> عادلانه — هر کاربر سقف مشخص دارد (پیشنهادی)</label>
+              <label><input type="radio" name="bw-mode" id="bw-mode-simple" value="simple"> ساده — فقط یک سقف کلی برای کل شبکه</label>
+            </div>
+            <div class="form-grid compact">
+              <div class="form-row">
+                <label for="bw-down">سقف کل دانلود (مثلاً 20M)</label>
+                <input id="bw-down" dir="ltr" placeholder="20M">
+                <label for="bw-up">سقف کل آپلود (مثلاً 5M)</label>
+                <input id="bw-up" dir="ltr" placeholder="5M">
+              </div>
+              <div class="form-row" id="bw-pcq-fields">
+                <label for="bw-user-down">سقف دانلود هر کاربر (مثلاً 4M)</label>
+                <input id="bw-user-down" dir="ltr" placeholder="4M">
+                <label for="bw-user-up">سقف آپلود هر کاربر (مثلاً 1M)</label>
+                <input id="bw-user-up" dir="ltr" placeholder="1M">
+                <small class="hint">در حالت عادلانه، هر کاربر تا این سقف استفاده می‌کند و ظرفیت آزاد بین کاربران فعال تقسیم می‌شود.</small>
+              </div>
+            </div>
+            <div class="warning-box">
+              ⚠️ اگر در فایروال خود قاعده‌ی <code dir="ltr">fasttrack-connection</code> دارید، محدودیت Queue روی آن ترافیک اعمال نمی‌شود؛
+              آن قاعده را حذف یا محدود کنید. (این ابزار fasttrack نمی‌سازد.)
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- گام ۶: پیش‌نمایش -->
       <section class="step hidden" id="step-preview">
         <h2>پیش‌نمایش و اعتبارسنجی</h2>
@@ -396,6 +513,8 @@
         <h3>WAN و LAN یعنی چه؟</h3>
         <p><strong>WAN:</strong> اینترفیس سمت اینترنت (کابل مودم/اپراتور).</p>
         <p><strong>LAN:</strong> شبکه‌ی داخلی شما (کامپیوتر، موبایل، پرینتر…).</p>
+        <h3>مودم من 192.168.1.1 است!</h3>
+        <p>نگران نباشید — این ابزار به‌صورت پیش‌فرض از همان بازه‌ی <code dir="ltr">192.168.1.x</code> استفاده می‌کند. فقط اگر مودم شما در حالت مسیریابی (نه Bridge) می‌ماند، مراقب باشید دو دستگاه روی <code dir="ltr">192.168.1.1</code> نباشند: مودم را Bridge کنید یا آدرس مودم را تغییر دهید.</p>
         <h3>VLAN کی کاربرد دارد؟</h3>
         <p>وقتی می‌خواهید چند شبکه‌ی جدا روی یک زیرساخت مشترک داشته باشید — مثلاً جداکردن مهمان از شبکه‌ی اداری، یا جداکردن تجهیزات IoT.</p>
         <h3>ایمنی</h3>

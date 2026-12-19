@@ -23,18 +23,23 @@
       routerosVersion: '7',
       scenario: scenario || 'basic',
       identity: 'MikroTik',
-      wan: { interface: 'ether1', name: 'wan', type: 'dhcp', ip: '', gateway: '', usePeerDns: true },
+      wan: { interface: 'ether1', name: 'wan', type: 'dhcp', ip: '', gateway: '', usePeerDns: true, pppoeUser: '', pppoeService: '' },
       lan: {
         name: 'bridge-lan',
         ports: ['ether2', 'ether3', 'ether4', 'ether5'],
-        ip: '192.168.88.1/24',
+        ip: '192.168.1.1/24',
         dhcpEnabled: true,
-        dhcpStart: '192.168.88.100',
-        dhcpEnd: '192.168.88.200',
+        dhcpStart: '192.168.1.100',
+        dhcpEnd: '192.168.1.200',
         lease: '1d',
       },
       dns: { servers: '8.8.8.8,1.1.1.1', allowRemote: true },
       nat: { masquerade: true },
+      extras: {
+        portForward: { enabled: false, rules: [] },
+        security: { enabled: false, allowIcmp: true },
+        bandwidth: { enabled: false, mode: 'pcq', downRate: '20M', upRate: '5M', perUserDown: '4M', perUserUp: '1M' },
+      },
       bridge: { name: 'bridge1', protocolMode: 'rstp' },
       vlans: [],
       ports: [],
@@ -86,6 +91,7 @@
       id: 'home',
       title: 'خانه',
       icon: '🏠',
+      vlan: false,
       description: 'اینترنت + یک شبکه‌ی داخلی ساده با DHCP — مناسب منازل',
       apply: function () {
         var c = defaultConfig('basic');
@@ -97,6 +103,7 @@
       id: 'office',
       title: 'دفتر',
       icon: '🏢',
+      vlan: true,
       description: 'دو VLAN برای کارکنان و سرور/چاپگر با تفکیک ترافیک',
       apply: function () {
         var c = defaultConfig('vlan');
@@ -119,6 +126,7 @@
       id: 'lab',
       title: 'آزمایشگاه',
       icon: '🧪',
+      vlan: false,
       description: 'شبکه‌ی آزمایشی با رنج 10.x برای تست بدون هم‌پوشانی با شبکه‌ی اصلی',
       apply: function () {
         var c = defaultConfig('basic');
@@ -140,6 +148,7 @@
       id: 'guest',
       title: 'شبکه‌ی مهمان',
       icon: '👥',
+      vlan: true,
       description: 'شبکه‌ی اصلی + شبکه‌ی مهمان ایزوله (فقط اینترنت) با VLAN',
       apply: function () {
         var c = defaultConfig('vlan-guest');
@@ -161,6 +170,7 @@
       id: 'dual-net',
       title: 'دو اینترنت',
       icon: '🌐',
+      vlan: true,
       description: 'دو شبکه‌ی کاملاً مجزا (مثلاً برای دو خط/دو گروه کاربری) — توجه: Failover خارج از محدوده‌ی نسخه اول است',
       apply: function () {
         var c = defaultConfig('vlan');
@@ -181,6 +191,7 @@
       id: 'hotspot',
       title: 'هات‌اسپات کاربران',
       icon: '📶',
+      vlan: 'both',
       description: 'پیکربندی HotSpot با پروفایل سرعت و کاربران (بدون رمز عبور)',
       apply: function () {
         var c = defaultConfig('hotspot');
@@ -197,7 +208,7 @@
 
   function listTemplates() {
     return TEMPLATES.map(function (t) {
-      return { id: t.id, title: t.title, icon: t.icon, description: t.description };
+      return { id: t.id, title: t.title, icon: t.icon, description: t.description, vlan: t.vlan };
     });
   }
 
