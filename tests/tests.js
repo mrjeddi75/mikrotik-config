@@ -758,7 +758,9 @@
     var r = G.generateProject(vlanCfg({ scenario: 'vlan-guest', extras: { security: { enabled: true, allowIcmp: false } } }), { now: FIXED_NOW });
     assert(r.rsc.indexOf('/interface list member add list=GUEST interface=vlan20-guest') !== -1, 'مهمان باید در GUEST باشد');
     assert(r.rsc.indexOf('/interface list member add list=LAN interface=vlan20-guest') === -1, 'مهمان نباید عضو LAN باشد');
-    assert(r.rsc.indexOf('in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:input-anchor"]') !== -1, 'دسترسی مهمان به روتر باید مسدود شود');
+    var guestDrop = r.rsc.indexOf('in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:input-anchor"]');
+    var established = r.rsc.indexOf('connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"]');
+    assert(guestDrop !== -1 && guestDrop < established, 'مسدودسازی مهمان باید قبل از established باشد');
     assert(r.rsc.indexOf('in-interface-list=GUEST protocol=udp dst-port=67 action=accept place-before=[find where comment="mikrotik-config:input-anchor"]') !== -1, 'DHCP مهمان باید مجاز باشد');
   });
 
