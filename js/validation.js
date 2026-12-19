@@ -182,7 +182,7 @@
     var vl = Array.isArray(vlans) ? vlans : [];
     var ids = {};
     vl.forEach(function (v) {
-      if (isValidVlanId(v.id)) ids[Number(v.id)] = true;
+      if (v && isValidVlanId(v.id)) ids[Number(v.id)] = true;
     });
 
     if (!Array.isArray(ports) || ports.length === 0) {
@@ -601,6 +601,10 @@
       var idSeen = {}, nameSeen = {};
       var subnetList = [];
       vlans.forEach(function (v, i) {
+        if (!v || typeof v !== 'object') {
+          out.push(err('vlans', 'ساختار VLAN شماره ' + (i + 1) + ' نامعتبر است.'));
+          return;
+        }
         var label = v.name || ('VLAN#' + (i + 1));
         if (!isValidVlanId(v.id)) {
           out.push(err('vlans', 'شناسه‌ی VLAN برای «' + label + '» (' + v.id + ') نامعتبر است (بین 1 تا 4094).'));
@@ -673,7 +677,7 @@
 
     if (scenario === 'vlan-guest') {
       var g = cfg.guest || {};
-      var vids = (cfg.vlans || []).map(function (v) { return Number(v.id); });
+      var vids = (cfg.vlans || []).map(function (v) { return v ? Number(v.id) : NaN; });
       if (!isValidVlanId(g.vlanId)) {
         out.push(err('guest.vlanId', 'VLAN شبکه‌ی مهمان نامعتبر است.'));
       } else if (vids.indexOf(Number(g.vlanId)) === -1) {
@@ -732,6 +736,10 @@
       }
       var uSeen = {};
       users.forEach(function (u, i) {
+        if (!u || typeof u !== 'object') {
+          out.push(err('hs.users', 'ساختار کاربر هات‌اسپات #' + (i + 1) + ' نامعتبر است.'));
+          return;
+        }
         var lbl = u.name || ('کاربر#' + (i + 1));
         if (!u.name || String(u.name).trim() === '') {
           out.push(err('hs.users', 'نام کاربری کاربر #' + (i + 1) + ' خالی است.'));
