@@ -680,7 +680,7 @@
       }
     }
 
-    if (scenario === 'vlan-guest') {
+    if (scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) {
       var g = cfg.guest || {};
       var vids = (cfg.vlans || []).map(function (v) { return v ? Number(v.id) : NaN; });
       if (!isValidVlanId(g.vlanId)) {
@@ -697,7 +697,7 @@
       }
     }
 
-    if (scenario === 'hotspot') {
+    if (scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) {
       var h = cfg.hotspot || {};
       if (!isValidInterfaceName(h.interface)) {
         out.push(err('hs.interface', 'اینترفیس هات‌اسپات (' + (h.interface || 'خالی') + ') نامعتبر است.'));
@@ -807,7 +807,17 @@
         if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway);
       }
     }
+    if (cfg.features && cfg.features.hotspot && isValidCIDR(cfg.hotspot && cfg.hotspot.network)) { knownSubnets.push(cfg.hotspot.network); if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway); }
     checkPortForward(extras.portForward, knownSubnets, knownGateways, out);
+    var system = cfg.system || {};
+    if (system.ntp && system.ntp.enabled) {
+      [system.ntp.primary, system.ntp.secondary].filter(Boolean).forEach(function (host) {
+        if (!/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(String(host).trim())) out.push(err('system.ntp', 'نام سرور NTP نامعتبر است: ' + host));
+      });
+      if (!system.ntp.primary) out.push(err('system.ntp', 'سرور اصلی NTP را وارد کنید.'));
+    }
+    if (system.adminUser && system.adminUser.enabled && !/^[A-Za-z0-9._-]{3,32}$/.test(String(system.adminUser.name || ''))) out.push(err('system.adminUser', 'نام کاربر مدیریتی باید ۳ تا ۳۲ نویسه معتبر باشد.'));
+
     checkSecurity(extras.security, out);
     checkBandwidth(extras.bandwidth, out);
     if (cfg.dns && cfg.dns.allowRemote !== false && !(extras.security && extras.security.enabled)) {
