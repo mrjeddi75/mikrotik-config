@@ -718,6 +718,14 @@
       if (h.addressesPerMac !== undefined && (!Number.isInteger(Number(h.addressesPerMac)) || Number(h.addressesPerMac) < 1 || Number(h.addressesPerMac) > 255)) {
         out.push(err('hs.addressesPerMac', 'Addresses per MAC باید عدد صحیح بین 1 تا 255 باشد.'));
       }
+      var garden = Array.isArray(h.walledGarden) ? h.walledGarden : [];
+      garden.forEach(function (host, i) {
+        var value = String(host || '').trim();
+        var domain = value.indexOf('*.') === 0 ? value.slice(2) : value;
+        var validDomain = domain.length <= 253 && domain.split('.').length >= 2 &&
+          domain.split('.').every(function (part) { return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(part); });
+        if (!validDomain) out.push(err('hs.walledGarden', 'دامنه‌ی Walled Garden #' + (i + 1) + ' نامعتبر است؛ نمونه: example.com یا *.example.com.'));
+      });
       var users = Array.isArray(h.users) ? h.users : [];
       if (users.length === 0) {
         out.push(warn('hs.users', 'هیچ کاربر هات‌اسپاتی تعریف نشده است؛ دست‌کم یک کاربر بسازید.'));
