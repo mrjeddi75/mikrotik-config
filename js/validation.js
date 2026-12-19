@@ -637,6 +637,38 @@
         out.push(err('bridge.name', 'نام Bridge نامعتبر است.'));
       }
       out = out.concat(checkPortConflicts(cfg.ports, vlans));
+      var vlanIfNames = {};
+      vlans.forEach(function (item) {
+        if (!item || !isValidVlanId(item.id) || !isValidInterfaceName(item.name)) return;
+        var generatedName = 'vlan' + item.id + '-' + item.name;
+        if (generatedName.length > 31) {
+          out.push(err('vlans', 'نام اینترفیس تولیدشده «' + generatedName + '» بیش از 31 نویسه است؛ نام VLAN را کوتاه‌تر کنید.'));
+        }
+        if (vlanIfNames[generatedName]) {
+          out.push(err('vlans', 'نام اینترفیس تولیدشده «' + generatedName + '» تکراری است.'));
+        }
+        vlanIfNames[generatedName] = true;
+        if (cfg.bridge && generatedName === cfg.bridge.name) {
+          out.push(err('vlans', 'نام اینترفیس VLAN با نام Bridge یکی شده است.'));
+        }
+        if (cfg.wan && (generatedName === cfg.wan.interface || generatedName === cfg.wan.name)) {
+          out.push(err('vlans', 'نام اینترفیس VLAN با اینترفیس WAN تداخل دارد.'));
+        }
+      });
+      if (cfg.ports && Array.isArray(cfg.ports)) {
+        cfg.ports.forEach(function (port) {
+          if (!port || !port.interface) return;
+          if (cfg.wan && (port.interface === cfg.wan.interface || port.interface === cfg.wan.name)) {
+            out.push(err('ports', 'پورت «' + port.interface + '» هم‌زمان برای WAN و VLAN انتخاب شده است.'));
+          }
+          if (cfg.bridge && port.interface === cfg.bridge.name) {
+            out.push(err('ports', 'نام پورت فیزیکی نمی‌تواند با نام Bridge یکی باشد.'));
+          }
+        });
+      }
+      if (cfg.bridge && cfg.wan && (cfg.bridge.name === cfg.wan.interface || cfg.bridge.name === cfg.wan.name)) {
+        out.push(err('bridge.name', 'نام Bridge با نام اینترفیس WAN تداخل دارد.'));
+      }
     }
 
     if (scenario === 'vlan-guest') {
@@ -646,6 +678,13 @@
         out.push(err('guest.vlanId', 'VLAN شبکه‌ی مهمان نامعتبر است.'));
       } else if (vids.indexOf(Number(g.vlanId)) === -1) {
         out.push(err('guest.vlanId', 'VLAN مهمان (' + g.vlanId + ') در فهرست VLANها تعریف نشده است.'));
+      } else {
+        var guestHasPort = (cfg.ports || []).some(function (p) {
+          if (!p) return false;
+          var tagged = Array.isArray(p.tagged) ? p.tagged.map(Number) : [];
+          return tagged.indexOf(Number(g.vlanId)) !== -1 || Number(p.untagged) === Number(g.vlanId);
+        });
+        if (!guestHasPort) out.push(err('guest.vlanId', 'هیچ پورت Trunk یا Access به VLAN مهمان متصل نشده است.'));
       }
     }
 
@@ -667,8 +706,17 @@
       if (!isValidInterfaceName(h.serverName)) {
         out.push(err('hs.server', 'نام سرور هات‌اسپات نامعتبر است.'));
       }
-      if (h.dnsName && !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(String(h.dnsName).trim())) {
+      if (h.dnsName && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/.test(String(h.dnsName).trim())) {
         out.push(err('hs.dnsName', 'نام DNS هات‌اسپات (' + h.dnsName + ') نامعتبر است. نمونه: login.local'));
+      }
+      if (cfg.wan && (h.interface === cfg.wan.interface || h.interface === cfg.wan.name)) {
+        out.push(err('hs.interface', 'اینترفیس هات‌اسپات نباید همان اینترفیس WAN باشد.'));
+      }
+      if (h.idleTimeout && !isValidLeaseTime(h.idleTimeout)) {
+        out.push(err('hs.idleTimeout', 'Idle Timeout هات‌اسپات نامعتبر است؛ نمونه: 5m یا 1h.'));
+      }
+      if (h.addressesPerMac !== undefined && (!Number.isInteger(Number(h.addressesPerMac)) || Number(h.addressesPerMac) < 1 || Number(h.addressesPerMac) > 255)) {
+        out.push(err('hs.addressesPerMac', 'Addresses per MAC باید عدد صحیح بین 1 تا 255 باشد.'));
       }
       var users = Array.isArray(h.users) ? h.users : [];
       if (users.length === 0) {
@@ -679,8 +727,8 @@
         var lbl = u.name || ('کاربر#' + (i + 1));
         if (!u.name || String(u.name).trim() === '') {
           out.push(err('hs.users', 'نام کاربری کاربر #' + (i + 1) + ' خالی است.'));
-        } else if (/\s/.test(String(u.name))) {
-          out.push(err('hs.users', 'نام کاربری «' + u.name + '» نباید فاصله داشته باشد.'));
+        } else if (!/^[A-Za-z0-9._@+-]{1,64}$/.test(String(u.name))) {
+          out.push(err('hs.users', 'نام کاربری هات‌اسپات فقط می‌تواند شامل حروف لاتین، عدد و . _ @ + - باشد.'));
         } else if (uSeen[u.name]) {
           out.push(err('hs.users', 'نام کاربری «' + u.name + '» تکراری است.'));
         } else {
@@ -691,7 +739,13 @@
         }
       });
       (Array.isArray(h.userProfiles) ? h.userProfiles : []).forEach(function (p, i) {
-        if (p.rateLimit && !isValidRateLimit(p.rateLimit)) {
+        if (!p || !isValidInterfaceName(p.name)) {
+          out.push(err('hs.users', 'نام پروفایل هات‌اسپات #' + (i + 1) + ' نامعتبر است.'));
+        }
+        if (p && p.sharedUsers !== undefined && (!Number.isInteger(Number(p.sharedUsers)) || Number(p.sharedUsers) < 1)) {
+          out.push(err('hs.users', 'Shared Users پروفایل باید عدد صحیح مثبت باشد.'));
+        }
+        if (p && p.rateLimit && !isValidRateLimit(p.rateLimit)) {
           out.push(err('hs.users', 'محدودیت سرعت پروفایل «' + (p.name || '#' + (i + 1)) + '» نامعتبر است.'));
         }
       });
@@ -728,6 +782,9 @@
     checkPortForward(extras.portForward, knownSubnets, knownGateways, out);
     checkSecurity(extras.security, out);
     checkBandwidth(extras.bandwidth, out);
+    if (cfg.dns && cfg.dns.allowRemote !== false && !(extras.security && extras.security.enabled)) {
+      out.push(warn('dns.allowRemote', 'DNS Remote Requests فعال است اما بسته امنیتی فعال نیست؛ برای جلوگیری از تبدیل روتر به DNS Resolver عمومی، دسترسی DNS از WAN را با فایروال محدود کنید.'));
+    }
 
     // هویت روتر
     if (cfg.identity !== undefined && cfg.identity !== null && String(cfg.identity).trim() === '') {
