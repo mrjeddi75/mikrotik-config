@@ -363,6 +363,18 @@
         </div>
       </section>
 
+      <section class="step hidden" id="step-features">
+        <h2>امکانات موردنیاز</h2><p class="step-intro">فقط موارد لازم را انتخاب کنید.</p>
+        <div class="feature-select-grid">
+          <label class="feature-select"><input type="checkbox" id="feature-guest"><span><strong>شبکه مهمان</strong><small>جدا از شبکه اصلی؛ نیازمند VLAN</small></span></label>
+          <label class="feature-select"><input type="checkbox" id="feature-hotspot"><span><strong>هات‌اسپات کاربران</strong><small>صفحه ورود و حساب کاربری</small></span></label>
+          <label class="feature-select"><input type="checkbox" id="feature-portforward"><span><strong>Port Forward</strong><small>دسترسی بیرونی به سرویس داخلی</small></span></label>
+          <label class="feature-select"><input type="checkbox" id="feature-security"><span><strong>امنیت اولیه روتر</strong><small>فایروال ورودی</small></span></label>
+          <label class="feature-select"><input type="checkbox" id="feature-bandwidth"><span><strong>مدیریت سرعت / PCQ</strong><small>محدودسازی کاربران</small></span></label>
+          <label class="feature-select"><input type="checkbox" id="feature-ntp"><span><strong>NTP</strong><small>همگام‌سازی ساعت</small></span></label>
+          <label class="feature-select"><input type="checkbox" id="feature-admin"><span><strong>کاربر مدیریتی جدید</strong><small>حساب غیرفعال تا تعیین رمز</small></span></label>
+        </div><div class="warning-box hidden" id="guest-needs-vlan">برای شبکه مهمان، پروفایل سازمان بزرگ را انتخاب کنید.</div>
+      </section>
       <!-- گام: امکانات بیشتر (اختیاری) -->
       <section class="step hidden" id="step-extras">
         <h2>امکانات بیشتر (اختیاری)</h2>
@@ -440,6 +452,13 @@
             </div>
           </div>
         </div>
+        <div class="feature-card"><label class="check-label feature-toggle"><input type="checkbox" id="ntp-enabled"><strong>NTP</strong></label>
+          <div class="feature-body hidden" id="ntp-fields"><div class="form-grid compact">
+          <div class="form-row"><label for="ntp-primary">سرور اول</label><input id="ntp-primary" dir="ltr" value="time.cloudflare.com"></div>
+          <div class="form-row"><label for="ntp-secondary">سرور دوم</label><input id="ntp-secondary" dir="ltr" value="pool.ntp.org"></div></div></div></div>
+        <div class="feature-card"><label class="check-label feature-toggle"><input type="checkbox" id="admin-enabled"><strong>کاربر مدیریتی جدید</strong></label>
+          <div class="feature-body hidden" id="admin-fields"><div class="form-row"><label for="admin-username">نام کاربری</label><input id="admin-username" dir="ltr" value="netadmin"></div>
+          <div class="warning-box">حساب ابتدا غیرفعال ساخته می‌شود؛ پس از تعیین رمز قوی آن را فعال کنید.</div></div></div>
       </section>
 
       <!-- گام ۶: پیش‌نمایش -->
