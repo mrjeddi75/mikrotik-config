@@ -549,9 +549,9 @@
     var r = G.generateProject(hotspotCfg(), { now: FIXED_NOW });
     assert(r.rsc.indexOf('/ip hotspot profile add name=hsprof1 hotspot-address=10.5.50.1 dns-name="login.local"') !== -1, 'profile نیست');
     assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=ether5 address-pool=hs-pool profile=hsprof1') !== -1, 'hotspot server نیست');
-    assert(r.rsc.indexOf('/ip hotspot user add name=user1 profile=up-default') !== -1, 'user نیست');
+    assert(r.rsc.indexOf('/ip hotspot user add name="user1" profile=up-default') !== -1, 'user نیست');
     assert(r.rsc.indexOf('/ip hotspot user profile add name=up-default rate-limit=2M/2M shared-users=1') !== -1, 'user profile نیست');
-    assert(r.rsc.indexOf('/ip hotspot walled-garden add dst-host=example.com') !== -1, 'walled garden نیست');
+    assert(r.rsc.indexOf('/ip hotspot walled-garden add dst-host="example.com"') !== -1, 'walled garden نیست');
     assert(r.rsc.indexOf('src-address=10.5.50.0/24 action=masquerade') !== -1, 'hs masquerade نیست');
   });
 
