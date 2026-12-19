@@ -33,7 +33,7 @@
         dhcpEnd: '192.168.1.200',
         lease: '1d',
       },
-      dns: { servers: '8.8.8.8,1.1.1.1', allowRemote: true },
+      dns: { servers: '8.8.8.8,1.1.1.1', allowRemote: false },
       nat: { masquerade: true },
       extras: {
         portForward: { enabled: false, rules: [] },
