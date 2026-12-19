@@ -663,14 +663,16 @@
 
   test('بسته‌ی امنیتی: تولید قواعد با ترتیب درست', function () {
     var r = G.generateProject(baseCfg({ extras: { security: { enabled: true, allowIcmp: true } } }), { now: FIXED_NOW });
-    var i1 = r.rsc.indexOf('connection-state=established,related action=accept');
-    var i2 = r.rsc.indexOf('connection-state=invalid action=drop');
-    var i3 = r.rsc.indexOf('in-interface-list=LAN action=accept');
-    var i4 = r.rsc.indexOf('in-interface-list=WAN protocol=icmp action=accept');
-    var i5 = r.rsc.indexOf('in-interface-list=WAN action=drop');
+    var i1 = r.rsc.indexOf('connection-state=established,related,untracked action=accept place-before=0');
+    var i2 = r.rsc.indexOf('connection-state=invalid action=drop place-before=0');
+    var i3 = r.rsc.indexOf('in-interface-list=LAN action=accept place-before=0');
+    var i4 = r.rsc.indexOf('in-interface-list=WAN protocol=icmp action=accept place-before=0');
+    var i5 = r.rsc.indexOf('in-interface-list=WAN action=drop place-before=0');
     assert(i1 !== -1 && i2 !== -1 && i3 !== -1 && i4 !== -1 && i5 !== -1, 'قاعده‌ای نیست');
     assert(i1 < i2 && i2 < i3 && i3 < i4 && i4 < i5, 'ترتیب قواعد اشتباه است');
-    assert(r.rsc.indexOf('disable کنید') !== -1, 'راهنمای رفع قفل‌شدگی نیست');
+    assert(r.rsc.indexOf('Safe Mode') !== -1, 'هشدار Safe Mode نیست');
+    assert(r.rsc.indexOf('IPv6') !== -1, 'هشدار IPv6 نیست');
+    assert(r.rsc.indexOf('place-before=0') !== -1, 'قواعد باید در ابتدای زنجیره درج شوند');
     var noIcmp = G.generateProject(baseCfg({ extras: { security: { enabled: true, allowIcmp: false } } }), { now: FIXED_NOW });
     assert(noIcmp.rsc.indexOf('protocol=icmp') === -1, 'نباید ICMP باشد');
   });
@@ -736,6 +738,34 @@
     }), { now: FIXED_NOW });
     assert(!/password\s*=/i.test(r.rsc), 'نباید password= باشد');
     assert(r.rsc.indexOf('pppoe-client') !== -1 && r.rsc.indexOf('chain=dstnat') !== -1 && r.rsc.indexOf('chain=input') !== -1 && r.rsc.indexOf('/queue') !== -1, 'همه‌ی بخش‌ها باید باشند');
+  });
+
+
+  test('فایروال: ترتیب نهایی با درج معکوس در ابتدای زنجیره حفظ می‌شود', function () {
+    var r = G.generateProject(baseCfg({ extras: { security: { enabled: true, allowIcmp: true } } }), { now: FIXED_NOW });
+    var a = r.rsc.indexOf('connection-state=established,related,untracked action=accept place-before=0');
+    var b = r.rsc.indexOf('connection-state=invalid action=drop place-before=0');
+    var c = r.rsc.indexOf('in-interface-list=LAN action=accept place-before=0');
+    var d = r.rsc.indexOf('in-interface-list=WAN protocol=icmp action=accept place-before=0');
+    var e = r.rsc.indexOf('in-interface-list=WAN action=drop place-before=0');
+    assert(a !== -1 && b !== -1 && c !== -1 && d !== -1 && e !== -1, 'همه قواعد امنیتی باید وجود داشته باشند');
+    assert(a < b && b < c && c < d && d < e, 'ترتیب اجرای نهایی قواعد اشتباه است');
+  });
+
+  test('فایروال: VLAN مهمان عضو LAN نیست و دسترسی مدیریتی ندارد', function () {
+    var r = G.generateProject(vlanCfg({ scenario: 'vlan-guest', extras: { security: { enabled: true, allowIcmp: false } } }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/interface list member add list=GUEST interface=vlan20-guest') !== -1, 'مهمان باید در GUEST باشد');
+    assert(r.rsc.indexOf('/interface list member add list=LAN interface=vlan20-guest') === -1, 'مهمان نباید عضو LAN باشد');
+    assert(r.rsc.indexOf('in-interface-list=GUEST action=drop place-before=0') !== -1, 'دسترسی مهمان به روتر باید مسدود شود');
+    assert(r.rsc.indexOf('in-interface-list=GUEST protocol=udp dst-port=67 action=accept place-before=0') !== -1, 'DHCP مهمان باید مجاز باشد');
+  });
+
+  test('فایروال: ICMP اختیاری و مستقل از نسخه RouterOS', function () {
+    ['6', '7'].forEach(function (version) {
+      var r = G.generateProject(baseCfg({ routerosVersion: version, extras: { security: { enabled: true, allowIcmp: false } } }), { now: FIXED_NOW });
+      assert(r.rsc.indexOf('in-interface-list=WAN protocol=icmp') === -1, 'ICMP نباید در نسخه ' + version + ' فعال باشد');
+      assert(r.rsc.indexOf('connection-state=established,related,untracked') !== -1, 'قواعد اتصال در نسخه ' + version + ' تولید نشد');
+    });
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
