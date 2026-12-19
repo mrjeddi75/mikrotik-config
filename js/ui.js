@@ -981,6 +981,7 @@
     updateMode();
     renderVlanRows();
     renderPortRows();
+    updateFeatureFields();
     updateOnboardingSummary();
   }
 
