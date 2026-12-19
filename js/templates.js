@@ -140,7 +140,7 @@
           dhcpEnd: '10.10.10.150',
           lease: '2h',
         };
-        c.dns = { servers: '1.1.1.1', allowRemote: true };
+        c.dns = { servers: '1.1.1.1', allowRemote: false };
         return c;
       },
     },
