@@ -990,6 +990,17 @@
     $('feature-guest').disabled = !vlan;
     if (!vlan && checked('feature-guest')) setChecked('feature-guest', false);
     if (checked('feature-ntp')) setChecked('ntp-enabled', true);
+    if (checked('feature-hotspot') && vlan) {
+      var selectedVlan = (state.cfg.vlans || []).filter(function (item) { return val('hs-interface') === 'vlan' + item.id + '-' + item.name; })[0];
+      if (!selectedVlan) {
+        selectedVlan = (state.cfg.vlans || [])[0];
+        if (selectedVlan) {
+          setVal('hs-interface', 'vlan' + selectedVlan.id + '-' + selectedVlan.name);
+          setVal('hs-network', selectedVlan.subnet); setVal('hs-gateway', selectedVlan.gateway);
+          setVal('hs-pool-start', selectedVlan.dhcpStart); setVal('hs-pool-end', selectedVlan.dhcpEnd);
+        }
+      }
+    }
     if (checked('feature-hotspot') && !vlan) {
       var hsPort = val('hs-interface');
       Array.prototype.forEach.call(document.querySelectorAll('#lan-ports input[type="checkbox"]'), function (cb) {
