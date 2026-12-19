@@ -743,7 +743,7 @@
   });
 
 
-  test('فایروال: ترتیب نهایی با درج معکوس در ابتدای زنجیره حفظ می‌شود', function () {
+  test('فایروال: ترتیب قواعد با لنگر موقت در ابتدای زنجیره حفظ می‌شود', function () {
     var r = G.generateProject(baseCfg({ extras: { security: { enabled: true, allowIcmp: true } } }), { now: FIXED_NOW });
     var a = r.rsc.indexOf('connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"]');
     var b = r.rsc.indexOf('connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:input-anchor"]');
