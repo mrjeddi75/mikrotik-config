@@ -934,6 +934,43 @@
     assert(hasIssue(bridge, 'error', 'lan.ports', 'Bridge'), 'Bridge به‌عنوان پورت فیزیکی رد نشد');
   });
 
+  test('Composite: VLAN guest and Hotspot coexist', function () {
+    var cfg = T.defaultConfig('vlan'); cfg.features = { guest: true, hotspot: true };
+    cfg.guest = { enabled: true, vlanId: 20 };
+    cfg.vlans.push({ id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' });
+    cfg.ports[0].tagged.push(20); cfg.ports.push({ interface: 'ether4', isTrunk: false, isAccess: true, tagged: [], untagged: 20 });
+    cfg.hotspot.interface = 'vlan20-guest'; cfg.hotspot.network = '192.168.20.0/24'; cfg.hotspot.gateway = '192.168.20.1'; cfg.hotspot.poolStart = '192.168.20.100'; cfg.hotspot.poolEnd = '192.168.20.200';
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=vlan20-guest') !== -1, 'Hotspot overlay missing');
+    assert(r.rsc.indexOf('address-pool=pool-vlan20 profile=hsprof1') !== -1, 'Hotspot should reuse VLAN DHCP pool');
+    assert(r.rsc.indexOf('/ip dhcp-server add name=hs-dhcp') === -1, 'Duplicate DHCP server created on VLAN');
+    assert(r.rsc.indexOf('جداسازی شبکه‌ی مهمان') !== -1, 'Guest isolation missing');
+    noErrors(V.validateProject(cfg), 'composite config');
+  });
+  test('NTP and admin user generated safely', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.system = { ntp: { enabled: true, primary: 'time.cloudflare.com', secondary: 'pool.ntp.org' }, adminUser: { enabled: true, name: 'netadmin' } };
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/system ntp client servers add address=time.cloudflare.com') !== -1, 'NTP missing');
+    assert(r.rsc.indexOf('/user add name="netadmin" group=full disabled=yes') !== -1, 'disabled admin missing');
+    noErrors(V.validateProject(cfg), 'system services');
+  });
+
+  test('RouterOS v6: NTP client uses legacy server properties', function () {
+    var cfg = T.defaultConfig('basic'); cfg.routerosVersion = '6';
+    cfg.system = { ntp: { enabled: true, primary: 'time.google.com', secondary: 'pool.ntp.org' }, adminUser: { enabled: false, name: 'netadmin' } };
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('primary-ntp=time.google.com') !== -1, 'v6 primary NTP missing');
+    assert(r.rsc.indexOf('secondary-ntp=pool.ntp.org') !== -1, 'v6 secondary NTP missing');
+  });
+  test('System validation: malformed NTP and admin names are rejected', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.system = { ntp: { enabled: true, primary: 'bad..host', secondary: '' }, adminUser: { enabled: true, name: 'bad name' } };
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'system.ntp', null), 'bad NTP server accepted');
+    assert(hasIssue(issues, 'error', 'system.adminUser', null), 'bad admin name accepted');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';

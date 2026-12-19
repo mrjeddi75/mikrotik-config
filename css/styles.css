@@ -613,3 +613,62 @@ body.hide-pro .pro-only { display: none !important; }
   .content { padding: 1.1rem 1rem 1.6rem; }
   .header-row { flex-direction: column; align-items: flex-start; }
 }
+
+
+/* --------------------- بازطراحی رابط مرحله‌ای --------------------- */
+body { background: #f5f7fb; line-height: 1.7; font-size: 15px; }
+.app-header { padding: .8rem 1.4rem; }
+.app-header h1 { font-size: 1.25rem; }
+.safety-banner { margin-top: .55rem; padding: .45rem .8rem; font-size: .78rem; }
+.layout { grid-template-columns: 205px minmax(0, 1fr); max-width: 1280px; gap: .85rem; }
+.guide-panel { display: none !important; }
+.sidebar-steps, .content { border: 1px solid #e5eaf2; box-shadow: 0 5px 22px rgba(15,23,42,.045); }
+.sidebar-steps { padding: .8rem; }
+.content { padding: 1.5rem 1.8rem 2rem; }
+.stepper li { font-size: .84rem; padding-top: .38rem; padding-bottom: .38rem; }
+.step h2 { font-size: 1.35rem; margin-bottom: .2rem; }
+.step-intro, .lead { font-size: .9rem; }
+.form-grid { gap: .9rem; margin-top: .9rem; }
+.form-row { gap: .3rem; }
+.form-row label, .label-like { font-size: .92rem; }
+.form-row .hint { font-size: .78rem; }
+.info-box, .warning-box { font-size: .82rem; padding: .6rem .8rem; }
+.wizard-heading { margin-bottom: 1.4rem; }
+.wizard-kicker { color: var(--primary); font-size: .78rem; font-weight: 700; }
+.wizard-heading h2 { margin: .15rem 0; }
+.wizard-heading p { color: var(--ink-soft); font-size: .88rem; margin: 0; }
+.onboarding-block { border-top: 1px solid var(--border); padding: 1rem 0; }
+.onboarding-block h3 { font-size: .98rem; margin: 0 0 .75rem; }
+.question-number { display: inline-flex; width: 1.55rem; height: 1.55rem; align-items: center; justify-content: center; border-radius: 50%; background: var(--primary-soft); color: var(--primary-dark); margin-left: .4rem; font-size: .8rem; }
+.onboarding-select { max-width: 340px !important; min-width: 220px; }
+.choice-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .7rem; }
+.level-grid { grid-template-columns: repeat(2,minmax(0,1fr)); max-width: 620px; }
+.choice-card { min-height: 105px; border: 1px solid var(--border); border-radius: 12px; background: #fff; padding: .8rem 1rem; text-align: right; cursor: pointer; font-family: inherit; display: flex; flex-direction: column; gap: .25rem; transition: border-color .15s,background .15s; }
+.choice-card:hover { border-color: var(--primary); }
+.choice-card.selected { border: 2px solid var(--primary); background: #f0f6ff; padding: calc(.8rem - 1px) calc(1rem - 1px); }
+.choice-card strong { font-size: .95rem; }
+.choice-card small { color: var(--ink-soft); font-size: .78rem; }
+.choice-icon { color: var(--primary); font-size: 1.35rem; line-height: 1.2; }
+.onboarding-summary { display: inline-block; margin-top: .8rem; padding: .45rem .8rem; border-radius: 8px; background: #f1f5f9; color: #475569; font-size: .82rem; }
+.legacy-config { display: none !important; }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; padding: 0 .65rem; }
+  .sidebar-steps { position: static; }
+  .choice-grid { grid-template-columns: 1fr; }
+  .choice-card { min-height: 75px; }
+  .content { padding: 1rem; }
+}
+
+/* سطح تنظیمات در شروع انتخاب می‌شود؛ کلید قدیمی سربرگ پنهان است. */
+#btn-mode { display: none !important; }
+
+
+/* Compact guided feature selection */
+.feature-select-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; margin-top:1rem; }
+.feature-select { display:flex; align-items:center; gap:.7rem; border:1px solid var(--border); border-radius:11px; background:#fff; padding:.75rem .9rem; cursor:pointer; }
+.feature-select:has(input:checked) { border-color:var(--primary); background:#f0f6ff; }
+.feature-select input { width:18px; height:18px; accent-color:var(--primary); flex:0 0 auto; }
+.feature-select span { display:flex; flex-direction:column; gap:.1rem; }
+.feature-select strong { font-size:.9rem; }
+.feature-select small { color:var(--ink-soft); font-size:.76rem; }
+@media(max-width:700px) { .feature-select-grid { grid-template-columns:1fr; } }

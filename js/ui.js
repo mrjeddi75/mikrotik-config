@@ -20,10 +20,13 @@
     mode: 'simple',
     needVlan: false, // پیش‌فرض: بدون VLAN — مناسب سازمان‌های کوچک/متوسط
     generated: null,
+    profile: 'home',
+    level: 'simple',
   };
 
   var STEP_TITLES = {
-    start: 'شروع و انتخاب سناریو',
+    start: 'شروع',
+    features: 'امکانات',
     wan: 'اینترنت (WAN)',
     lan: 'شبکه‌ی داخلی',
     vlan: 'VLAN و پورت‌ها',
@@ -104,12 +107,13 @@
   /* --------------------------- گام‌ها و ناوبری --------------------------- */
 
   function computeSteps() {
-    var sc = state.cfg.scenario;
+    var sc = state.cfg.scenario, f = state.cfg.features || {};
     var steps = ['start', 'wan'];
     if (sc === 'basic' || sc === 'beginner') steps.push('lan');
     if (sc === 'vlan' || sc === 'vlan-guest') steps.push('vlan');
-    if (sc === 'vlan-guest') steps.push('guest');
-    if (sc === 'hotspot') steps.push('hotspot');
+    steps.push('features');
+    if (f.guest || sc === 'vlan-guest') steps.push('guest');
+    if (f.hotspot || sc === 'hotspot') steps.push('hotspot');
     steps.push('extras', 'preview', 'output');
     return steps;
   }
@@ -417,13 +421,15 @@
     });
 
     // مهمان
-    if (cfg.scenario === 'vlan-guest') {
+    cfg.features = cfg.features || {};
+    cfg.features.guest = checked('feature-guest'); cfg.features.hotspot = checked('feature-hotspot');
+    if (cfg.features.guest || cfg.scenario === 'vlan-guest') {
       var gv = $('guest-vlan').value;
       cfg.guest = { enabled: true, vlanId: gv === '' ? null : Number(gv) };
     }
 
     // هات‌اسپات
-    if (cfg.scenario === 'hotspot') {
+    if (cfg.features.hotspot || cfg.scenario === 'hotspot') {
       cfg.hotspot.interface = val('hs-interface');
       cfg.hotspot.network = val('hs-network');
       cfg.hotspot.gateway = val('hs-gateway');
@@ -459,11 +465,12 @@
       });
     });
     var bwMode = document.querySelector('input[name="bw-mode"]:checked');
+    cfg.system = { ntp: { enabled: checked('ntp-enabled'), primary: val('ntp-primary'), secondary: val('ntp-secondary') }, adminUser: { enabled: checked('admin-enabled'), name: val('admin-username') } };
     cfg.extras = {
-      portForward: { enabled: checked('pf-enabled'), rules: pfRules },
-      security: { enabled: checked('sec-enabled'), allowIcmp: checked('sec-icmp') },
+      portForward: { enabled: checked('feature-portforward') || checked('pf-enabled'), rules: pfRules },
+      security: { enabled: checked('feature-security') || checked('sec-enabled'), allowIcmp: checked('sec-icmp') },
       bandwidth: {
-        enabled: checked('bw-enabled'),
+        enabled: checked('feature-bandwidth') || checked('bw-enabled'),
         mode: bwMode ? bwMode.value : 'pcq',
         downRate: val('bw-down'),
         upRate: val('bw-up'),
@@ -516,6 +523,12 @@
     updateGuestOptions();
 
     var h = state.cfg.hotspot || {};
+    state.cfg.features = state.cfg.features || {};
+    setChecked('feature-guest', !!state.cfg.features.guest || state.cfg.scenario === 'vlan-guest');
+    setChecked('feature-hotspot', !!state.cfg.features.hotspot || state.cfg.scenario === 'hotspot');
+    var sys = state.cfg.system || {}; sys.ntp = sys.ntp || {}; sys.adminUser = sys.adminUser || {};
+    setChecked('ntp-enabled', !!sys.ntp.enabled); setChecked('feature-ntp', !!sys.ntp.enabled); setVal('ntp-primary', sys.ntp.primary || 'time.cloudflare.com'); setVal('ntp-secondary', sys.ntp.secondary || 'pool.ntp.org');
+    setChecked('admin-enabled', !!sys.adminUser.enabled); setChecked('feature-admin', !!sys.adminUser.enabled); setVal('admin-username', sys.adminUser.name || 'netadmin');
     setVal('hs-interface', h.interface);
     setVal('hs-network', h.network);
     setVal('hs-gateway', h.gateway);
@@ -537,18 +550,18 @@
     state.cfg.extras.security = state.cfg.extras.security || d.extras.security;
     state.cfg.extras.bandwidth = state.cfg.extras.bandwidth || d.extras.bandwidth;
     var ex = state.cfg.extras;
-    setChecked('pf-enabled', ex.portForward.enabled);
+    setChecked('pf-enabled', ex.portForward.enabled); setChecked('feature-portforward', ex.portForward.enabled);
     renderPfRows();
-    setChecked('sec-enabled', ex.security.enabled);
+    setChecked('sec-enabled', ex.security.enabled); setChecked('feature-security', ex.security.enabled);
     setChecked('sec-icmp', ex.security.allowIcmp !== false);
-    setChecked('bw-enabled', ex.bandwidth.enabled);
+    setChecked('bw-enabled', ex.bandwidth.enabled); setChecked('feature-bandwidth', ex.bandwidth.enabled);
     if (ex.bandwidth.mode === 'simple') { $('bw-mode-simple').checked = true; }
     else { $('bw-mode-pcq').checked = true; }
     setVal('bw-down', ex.bandwidth.downRate);
     setVal('bw-up', ex.bandwidth.upRate);
     setVal('bw-user-down', ex.bandwidth.perUserDown);
     setVal('bw-user-up', ex.bandwidth.perUserUp);
-    updateExtrasFields();
+    updateExtrasFields(); updateFeatureFields();
 
     renderScenarioCards();
     renderTemplates();
@@ -934,6 +947,80 @@
     }, 'مطمئنید؟ دوباره بزنید');
   }
 
+  function updateOnboardingSummary() {
+    var profileNames = { home: 'خانه', small: 'سازمان کوچک', enterprise: 'سازمان بزرگ' };
+    var levelNames = { simple: 'تنظیمات ساده', advanced: 'تنظیمات پیشرفته' };
+    var summary = $('onboarding-summary');
+    if (summary) summary.textContent = profileNames[state.profile] + ' · ' + levelNames[state.level] + ' · RouterOS v' + $('sel-version').value;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (b) {
+      b.classList.toggle('selected', b.dataset.profile === state.profile);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-level]'), function (b) {
+      b.classList.toggle('selected', b.dataset.level === state.level);
+    });
+  }
+
+  function applyOnboardingChoices() {
+    var scenario = state.profile === 'enterprise' ? 'vlan' : 'basic';
+    state.mode = state.level === 'advanced' ? 'pro' : 'simple';
+    state.cfg.features = state.cfg.features || {};
+    if (scenario !== 'vlan') state.cfg.features.guest = false;
+    if (state.cfg.scenario !== scenario) {
+      var defaults = T.defaultConfig(scenario);
+      state.cfg.scenario = scenario;
+      if (scenario === 'vlan') {
+        state.cfg.vlans = defaults.vlans;
+        state.cfg.ports = defaults.ports;
+        state.cfg.bridge = defaults.bridge;
+      }
+    }
+    if (scenario === 'vlan' && state.cfg.features.hotspot && state.cfg.vlans && state.cfg.vlans[0]) {
+      var firstVlan = state.cfg.vlans[0];
+      state.cfg.hotspot.interface = 'vlan' + firstVlan.id + '-' + firstVlan.name;
+      state.cfg.hotspot.network = firstVlan.subnet; state.cfg.hotspot.gateway = firstVlan.gateway;
+      state.cfg.hotspot.poolStart = firstVlan.dhcpStart; state.cfg.hotspot.poolEnd = firstVlan.dhcpEnd;
+    }
+    state.needVlan = scenario === 'vlan';
+    state.steps = computeSteps();
+    renderScenarioCards();
+    updateMode();
+    renderVlanRows();
+    renderPortRows();
+    updateFeatureFields();
+    updateOnboardingSummary();
+  }
+
+  function updateFeatureFields() {
+    var vlan = state.cfg.scenario === 'vlan' || state.cfg.scenario === 'vlan-guest';
+    hide($('guest-needs-vlan'));
+    $('feature-guest').disabled = !vlan;
+    if (!vlan && checked('feature-guest')) setChecked('feature-guest', false);
+    if (checked('feature-ntp')) setChecked('ntp-enabled', true);
+    if (checked('feature-hotspot') && vlan) {
+      var selectedVlan = (state.cfg.vlans || []).filter(function (item) { return val('hs-interface') === 'vlan' + item.id + '-' + item.name; })[0];
+      if (!selectedVlan) {
+        selectedVlan = (state.cfg.vlans || [])[0];
+        if (selectedVlan) {
+          setVal('hs-interface', 'vlan' + selectedVlan.id + '-' + selectedVlan.name);
+          setVal('hs-network', selectedVlan.subnet); setVal('hs-gateway', selectedVlan.gateway);
+          setVal('hs-pool-start', selectedVlan.dhcpStart); setVal('hs-pool-end', selectedVlan.dhcpEnd);
+        }
+      }
+    }
+    if (checked('feature-hotspot') && !vlan) {
+      var hsPort = val('hs-interface');
+      Array.prototype.forEach.call(document.querySelectorAll('#lan-ports input[type="checkbox"]'), function (cb) {
+        if (cb.value === hsPort) cb.checked = false;
+      });
+    }
+    if (checked('feature-admin')) setChecked('admin-enabled', true);
+    if (checked('feature-portforward')) setChecked('pf-enabled', true);
+    if (checked('feature-security')) setChecked('sec-enabled', true);
+    if (checked('feature-bandwidth')) setChecked('bw-enabled', true);
+    if (checked('ntp-enabled')) show($('ntp-fields')); else hide($('ntp-fields'));
+    if (checked('admin-enabled')) show($('admin-fields')); else hide($('admin-fields'));
+  }
+
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
@@ -953,6 +1040,31 @@
     });
 
     $('sel-version').addEventListener('change', onFormChanged);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (button) {
+      button.addEventListener('click', function () {
+        state.profile = button.dataset.profile;
+        applyOnboardingChoices();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-level]'), function (button) {
+      button.addEventListener('click', function () {
+        state.level = button.dataset.level;
+        applyOnboardingChoices();
+      });
+    });
+    $('sel-version').addEventListener('change', updateOnboardingSummary);
+    ['feature-guest','feature-hotspot','feature-portforward','feature-security','feature-bandwidth','feature-ntp','feature-admin'].forEach(function (id) {
+      $(id).addEventListener('change', function () {
+        if (id === 'feature-guest' && checked(id) && state.cfg.scenario !== 'vlan' && state.cfg.scenario !== 'vlan-guest') { setChecked(id, false); status('برای شبکه مهمان، پروفایل سازمان بزرگ را انتخاب کنید.'); return; }
+        if (id === 'feature-ntp') setChecked('ntp-enabled', checked(id));
+        if (id === 'feature-admin') setChecked('admin-enabled', checked(id));
+        if (id === 'feature-portforward') setChecked('pf-enabled', checked(id));
+        if (id === 'feature-security') setChecked('sec-enabled', checked(id));
+        if (id === 'feature-bandwidth') setChecked('bw-enabled', checked(id));
+        state.cfg.features = state.cfg.features || {}; state.cfg.features.guest = checked('feature-guest'); state.cfg.features.hotspot = checked('feature-hotspot');
+        updateExtrasFields(); updateFeatureFields(); state.steps = computeSteps(); renderStepper();
+      });
+    });
 
     // کارت‌های سناریو
     Array.prototype.forEach.call(document.querySelectorAll('.scenario-card[data-scenario]'), function (card) {
@@ -1072,6 +1184,9 @@
     bindToolbar();
     bindEvents();
     applyConfig(cfg);
+    state.profile = cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest' ? 'enterprise' : 'home';
+    state.level = state.mode === 'pro' ? 'advanced' : 'simple';
+    updateOnboardingSummary();
     refreshSavedList();
     if (autosave) status('آخرین وضعیت فرم بازیابی شد (ذخیره‌ی خودکار مرورگر).');
   }

@@ -680,7 +680,7 @@
       }
     }
 
-    if (scenario === 'vlan-guest') {
+    if (scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) {
       var g = cfg.guest || {};
       var vids = (cfg.vlans || []).map(function (v) { return v ? Number(v.id) : NaN; });
       if (!isValidVlanId(g.vlanId)) {
@@ -697,7 +697,7 @@
       }
     }
 
-    if (scenario === 'hotspot') {
+    if (scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) {
       var h = cfg.hotspot || {};
       if (!isValidInterfaceName(h.interface)) {
         out.push(err('hs.interface', 'اینترفیس هات‌اسپات (' + (h.interface || 'خالی') + ') نامعتبر است.'));
@@ -720,6 +720,19 @@
       }
       if (cfg.wan && (h.interface === cfg.wan.interface || h.interface === cfg.wan.name)) {
         out.push(err('hs.interface', 'اینترفیس هات‌اسپات نباید همان اینترفیس WAN باشد.'));
+      }
+      if ((scenario === 'basic' || scenario === 'beginner') && cfg.lan && (h.interface === cfg.lan.name || (Array.isArray(cfg.lan.ports) && cfg.lan.ports.indexOf(h.interface) !== -1))) {
+        out.push(err('hs.interface', 'Hotspot باید روی یک پورت مستقل از Bridge شبکه داخلی باشد؛ پورت انتخاب‌شده را از LAN خارج کنید.'));
+      }
+      if ((scenario === 'vlan' || scenario === 'vlan-guest') && (cfg.vlans || []).length) {
+        var validVlanInterfaces = (cfg.vlans || []).map(function (item) { return 'vlan' + item.id + '-' + item.name; });
+        if (validVlanInterfaces.indexOf(h.interface) === -1) out.push(err('hs.interface', 'در پروفایل VLAN، Hotspot را روی اینترفیس VLAN کاربران قرار دهید تا DHCP تکراری ساخته نشود.'));
+        var hotspotVlan = (cfg.vlans || []).filter(function (item) { return h.interface === 'vlan' + item.id + '-' + item.name; })[0];
+        if (hotspotVlan) {
+          if (hotspotVlan.dhcpEnabled === false) out.push(err('hs.interface', 'برای Hotspot روی VLAN انتخاب‌شده، DHCP همان VLAN باید فعال باشد.'));
+          if (h.network !== hotspotVlan.subnet) out.push(err('hs.network', 'شبکه Hotspot باید با subnet همان VLAN یکسان باشد.'));
+          if (h.gateway !== hotspotVlan.gateway) out.push(err('hs.gateway', 'Gateway هات‌اسپات باید با Gateway همان VLAN یکسان باشد.'));
+        }
       }
       if (h.idleTimeout && !isValidLeaseTime(h.idleTimeout)) {
         out.push(err('hs.idleTimeout', 'Idle Timeout هات‌اسپات نامعتبر است؛ نمونه: 5m یا 1h.'));
@@ -807,7 +820,17 @@
         if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway);
       }
     }
+    if (cfg.features && cfg.features.hotspot && isValidCIDR(cfg.hotspot && cfg.hotspot.network)) { knownSubnets.push(cfg.hotspot.network); if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway); }
     checkPortForward(extras.portForward, knownSubnets, knownGateways, out);
+    var system = cfg.system || {};
+    if (system.ntp && system.ntp.enabled) {
+      [system.ntp.primary, system.ntp.secondary].filter(Boolean).forEach(function (host) {
+        if (String(host).length > 253 || !String(host).trim().split('.').every(function (label) { return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label); })) out.push(err('system.ntp', 'نام سرور NTP نامعتبر است: ' + host));
+      });
+      if (!system.ntp.primary) out.push(err('system.ntp', 'سرور اصلی NTP را وارد کنید.'));
+    }
+    if (system.adminUser && system.adminUser.enabled && !/^[A-Za-z0-9._-]{3,32}$/.test(String(system.adminUser.name || ''))) out.push(err('system.adminUser', 'نام کاربر مدیریتی باید ۳ تا ۳۲ نویسه معتبر باشد.'));
+
     checkSecurity(extras.security, out);
     checkBandwidth(extras.bandwidth, out);
     if (cfg.dns && cfg.dns.allowRemote !== false && !(extras.security && extras.security.enabled)) {
