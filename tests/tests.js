@@ -10,6 +10,7 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   var V = isNode ? require('../js/validation.js') : window.MikroTikValidation;
   var G = isNode ? require('../js/generator.js') : window.MikroTikGenerator;
+  var T = isNode ? require('../js/templates.js') : window.MikroTikTemplates;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -385,29 +386,30 @@
     assert(hasIssue(issues, 'error', 'dns.servers', 'نامعتبر'), 'dns bad');
   });
 
-  test('validateProject: هشدار تداخل با مودم ایرانی 192.168.1.1', function () {
+  test('validateProject: بازه‌ی استاندارد 192.168.1.x بدون هشدار مودم', function () {
     var issues = V.validateProject(baseCfg({
       lan: { ip: '192.168.1.1/24', dhcpStart: '192.168.1.100', dhcpEnd: '192.168.1.200' },
     }));
-    assert(hasIssue(issues, 'warning', 'lan.ip', '192.168.1.1'), 'modem warning missing');
+    assert(!hasIssue(issues, 'warning', 'lan.ip', 'مودم'), 'بازه‌ی 192.168.1.x نباید هشدار مودم بدهد');
+    assert(!hasIssue(issues, 'error', 'lan.ip', null), 'بازه‌ی استاندارد نباید خطا داشته باشد');
   });
 
-  test('validateProject: بدون هشدار مودم برای زیرشبکه‌ی امن 192.168.88', function () {
+  test('validateProject: بدون هشدار مودم برای زیرشبکه‌ی سفارشی 192.168.88', function () {
     var issues = V.validateProject(baseCfg());
     assert(!hasIssue(issues, 'warning', 'lan.ip', 'مودم'), 'unexpected modem warning');
   });
 
-  test('validateProject: هشدار مودم برای VLAN با زیرشبکه‌ی 192.168.1.0/24', function () {
+  test('validateProject: VLAN با زیرشبکه‌ی 192.168.1.0/24 بدون هشدار مودم', function () {
     var cfg = vlanCfg();
     cfg.vlans = [
       { id: 10, name: 'office', subnet: '192.168.1.0/24', gateway: '192.168.1.2', dhcpEnabled: true, dhcpStart: '192.168.1.100', dhcpEnd: '192.168.1.200', lease: '1d' },
     ];
     cfg.ports = [{ interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10], untagged: null }];
     var issues = V.validateProject(cfg);
-    assert(hasIssue(issues, 'warning', 'vlans', '192.168.1.1'), 'vlan modem warning missing');
+    assert(!hasIssue(issues, 'warning', 'vlans', 'مودم'), 'vlan با 192.168.1.x نباید هشدار مودم بدهد');
   });
 
-  test('validateProject: خطای هم‌پوشانی WAN جای هشدار مودم را می‌گیرد', function () {
+  test('validateProject: هم‌پوشانی WAN و LAN (مودم 192.168.1.1) خطا می‌دهد', function () {
     var issues = V.validateProject(baseCfg({
       wan: { type: 'static', ip: '192.168.1.2/24', gateway: '192.168.1.1' },
       lan: { ip: '192.168.1.50/24', dhcpStart: '192.168.1.100', dhcpEnd: '192.168.1.200' },
@@ -419,6 +421,18 @@
   test('validateProject: مدت اجاره‌ی نامعتبر', function () {
     var issues = V.validateProject(baseCfg({ lan: { lease: 'دو روز' } }));
     assert(hasIssue(issues, 'error', 'lan.dhcp.lease', 'اجاره'), 'lease bad');
+  });
+
+  test('defaultConfig: بازه‌ی پیش‌فرض ایرانی 192.168.1.x', function () {
+    var c = T.defaultConfig();
+    assertEq(c.lan.ip, '192.168.1.1/24', 'lan.ip');
+    assertEq(c.lan.dhcpStart, '192.168.1.100', 'dhcpStart');
+    assertEq(c.lan.dhcpEnd, '192.168.1.200', 'dhcpEnd');
+    var r = G.generateProject(c, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('ranges=192.168.1.100-192.168.1.200') !== -1, 'pool بازه‌ی 192.168.1.x نیست');
+    assert(r.rsc.indexOf('address=192.168.1.0/24 gateway=192.168.1.1') !== -1, 'dhcp network بازه‌ی 192.168.1.x نیست');
+    assert(V.errorsOf(V.validateProject(c)).length === 0, 'پیکربندی پیش‌فرض نباید خطا داشته باشد');
+    assert(V.warningsOf(V.validateProject(c)).length === 0, 'پیکربندی پیش‌فرض نباید هشدار داشته باشد');
   });
 
   test('validateProject: سناریوی VLAN سالم', function () {
