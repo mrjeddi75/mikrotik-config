@@ -47,7 +47,7 @@
       ports: [],
       guest: { enabled: false, vlanId: null },
       hotspot: {
-        interface: 'ether5',
+        interface: 'bridge-lan',
         network: '10.5.50.0/24',
         gateway: '10.5.50.1',
         poolStart: '10.5.50.10',
