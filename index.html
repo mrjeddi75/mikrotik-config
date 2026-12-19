@@ -164,8 +164,19 @@
             <span class="label-like">اینترنت شما چطور IP می‌گیرد؟</span>
             <div class="radio-row">
               <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> خودکار — مودم/اپراتور IP می‌دهد (رایج‌ترین حالت)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-pppoe" value="pppoe"> PPPoE — نام کاربری و رمز از اپراتور دارم (رایج در ایران)</label>
               <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> دستی — IP ثابت از اپراتور گرفته‌ام</label>
             </div>
+          </div>
+          <div class="form-row hidden" id="wan-pppoe-fields">
+            <label for="wan-pppoe-user">نام کاربری PPPoE (از اپراتور)</label>
+            <input id="wan-pppoe-user" dir="ltr" placeholder="02112345678">
+            <small class="hint">
+              🔒 امنیت: این ابزار <strong>رمز عبور نمی‌گیرد</strong>؛ رمز را پس از ساخت کانفیگ، خودتان در
+              WinBox (مسیر PPP &gt; Interfaces &gt; pppoe-out1 &gt; فیلد Password) وارد کنید.
+            </small>
+            <label class="pro-only" for="wan-pppoe-service">نام سرویس PPPoE (اختیاری — معمولاً خالی)</label>
+            <input class="pro-only" id="wan-pppoe-service" dir="ltr" placeholder="service">
           </div>
           <div class="form-row hidden" id="wan-static-fields">
             <label for="wan-ip">آدرس IP اینترنت (CIDR)</label>
@@ -359,6 +370,85 @@
         <div class="form-row pro-only">
           <label for="hs-garden">Walled Garden — دامنه‌های بدون نیاز به ورود (هر خط یک دامنه)</label>
           <textarea id="hs-garden" dir="ltr" rows="3" placeholder="example.com"></textarea>
+        </div>
+      </section>
+
+      <!-- گام: امکانات بیشتر (اختیاری) -->
+      <section class="step hidden" id="step-extras">
+        <h2>امکانات بیشتر (اختیاری)</h2>
+        <p class="step-intro">
+          هر سه بخش زیر <strong>اختیاری</strong>‌اند؛ فقط اگر واقعاً نیاز دارید فعالشان کنید. توضیحات و هشدارهای هر بخش را بخوانید.
+        </p>
+
+        <div class="feature-card">
+          <label class="check-label feature-toggle">
+            <input type="checkbox" id="pf-enabled">
+            <strong>① پورت فوروارد — دسترسی از اینترنت به DVR، دوربین یا سرور داخلی</strong>
+          </label>
+          <div class="feature-body hidden" id="pf-fields">
+            <p class="hint">
+              مثلاً برای دیدن تصویر دوربین یا وصل‌شدن به یک سرور داخلی از بیرون از خانه/دفتر.
+              هر قاعده یعنی: «پورتی از اینترنت را به دستگاهی داخلی وصل کن».
+            </p>
+            <div class="warning-box">
+              ⚠️ برای این کار معمولاً به <strong>IP عمومی ثابت</strong> نیاز دارید (از اپراتور بگیرید).
+              هر سرویس منتشرشده در معرض اینترنت است — پورت غیرپیش‌فرض و رمز قوی انتخاب کنید.
+            </div>
+            <div class="table-wrap">
+              <div class="dyn-table" id="pf-container"></div>
+              <button type="button" id="btn-add-pf" class="btn btn-small">＋ افزودن قاعده</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <label class="check-label feature-toggle">
+            <input type="checkbox" id="sec-enabled">
+            <strong>② بسته‌ی امنیت پایه — بستن دسترسی WinBox/SSH از سمت اینترنت</strong>
+          </label>
+          <div class="feature-body hidden" id="sec-fields">
+            <p class="hint">
+              یکی از رایج‌ترین مشکلات امنیتی، بازماندن پورت‌های مدیریتی روی اینترنت است.
+              این بسته فقط به شبکه‌ی داخلی اجازه‌ی مدیریت می‌دهد و دسترسی از اینترنت را می‌بندد.
+            </p>
+            <div class="warning-box">
+              ⚠️ <strong>بسیار مهم:</strong> اگر شما از سمت مودم/اینترنت به روتر وصل می‌شوید (نه از شبکه‌ی داخلی)،
+              با فعال‌کردن این بسته دسترسی‌تان قطع می‌شود. مطمئن شوید از LAN وصل می‌شوید یا دسترسی فیزیکی/کنسول دارید.
+            </div>
+            <label class="check-label pro-only"><input type="checkbox" id="sec-icmp" checked> اجازه‌ی پینگ (ICMP) از اینترنت برای عیب‌یابی</label>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <label class="check-label feature-toggle">
+            <input type="checkbox" id="bw-enabled">
+            <strong>③ محدودسازی سرعت کاربران (مناسب اینترنت مشترک)</strong>
+          </label>
+          <div class="feature-body hidden" id="bw-fields">
+            <div class="radio-row">
+              <label><input type="radio" name="bw-mode" id="bw-mode-pcq" value="pcq" checked> عادلانه — هر کاربر سقف مشخص دارد (پیشنهادی)</label>
+              <label><input type="radio" name="bw-mode" id="bw-mode-simple" value="simple"> ساده — فقط یک سقف کلی برای کل شبکه</label>
+            </div>
+            <div class="form-grid compact">
+              <div class="form-row">
+                <label for="bw-down">سقف کل دانلود (مثلاً 20M)</label>
+                <input id="bw-down" dir="ltr" placeholder="20M">
+                <label for="bw-up">سقف کل آپلود (مثلاً 5M)</label>
+                <input id="bw-up" dir="ltr" placeholder="5M">
+              </div>
+              <div class="form-row" id="bw-pcq-fields">
+                <label for="bw-user-down">سقف دانلود هر کاربر (مثلاً 4M)</label>
+                <input id="bw-user-down" dir="ltr" placeholder="4M">
+                <label for="bw-user-up">سقف آپلود هر کاربر (مثلاً 1M)</label>
+                <input id="bw-user-up" dir="ltr" placeholder="1M">
+                <small class="hint">در حالت عادلانه، هر کاربر تا این سقف استفاده می‌کند و ظرفیت آزاد بین کاربران فعال تقسیم می‌شود.</small>
+              </div>
+            </div>
+            <div class="warning-box">
+              ⚠️ اگر در فایروال خود قاعده‌ی <code dir="ltr">fasttrack-connection</code> دارید، محدودیت Queue روی آن ترافیک اعمال نمی‌شود؛
+              آن قاعده را حذف یا محدود کنید. (این ابزار fasttrack نمی‌سازد.)
+            </div>
+          </div>
         </div>
       </section>
 

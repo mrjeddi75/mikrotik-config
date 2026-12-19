@@ -34,6 +34,11 @@
     return '# [تفاوت نسخه] ' + (v === '6' ? fa6 : fa7);
   }
 
+  /** اینترفیس خروجی به اینترنت — برای PPPoE اینترفیس pppoe است نه پورت فیزیکی */
+  function outIface(cfg) {
+    return cfg.wan && cfg.wan.type === 'pppoe' ? 'pppoe-out1' : cfg.wan.name;
+  }
+
   function identCmd(cfg) {
     var out = [];
     out.push('# --- هویت روتر ---');
@@ -72,6 +77,15 @@
           'در RouterOS v6 نیز همین دستور کار می‌کند؛ اگر نسخه‌ی شما قدیمی‌تر از 6.41 است، بخش VLAN بریج متفاوت خواهد بود.',
           ''));
       }
+    } else if (wan.type === 'pppoe') {
+      out.push('# اتصال PPPoE — رایج‌ترین نوع اتصال در اکثر ISPهای ایران.');
+      out.push('# این دستور در هر دو نسخه‌ی v6 و v7 یکسان است.');
+      var svc = wan.pppoeService ? ' service-name=' + q(wan.pppoeService) : '';
+      out.push('/interface pppoe-client add name=pppoe-out1 interface=' + wan.name + ' user=' + q(wan.pppoeUser) + svc + ' add-default-route=yes disabled=no comment=' + q('PPPoE - پیش از اتصال، رمز را تنظیم کنید'));
+      out.push('# ⚠️ امنیت: این ابزار هیچ رمز عبوری دریافت یا تولید نمی‌کند.');
+      out.push('#    پیش از اتصال، رمز اپراتور را وارد کنید:');
+      out.push('#    در WinBox: منوی PPP > تب Interfaces > pppoe-out1 > فیلد Password');
+      out.push('#    یا در خط فرمان، همین اینترفیس را با دستور set و پارامتر password تنظیم کنید.');
     } else {
       out.push('# آدرس IP اینترنت به‌صورت ایستا (Static).');
       out.push('/ip address add address=' + wan.ip + ' interface=' + wan.name + ' comment=' + q('آدرس IP اینترنت (ایستا)'));
@@ -140,7 +154,7 @@
     } else if (extraSrc) {
       out.push('/ip firewall nat add chain=srcnat src-address=' + extraSrc + ' action=masquerade comment=' + q('NAT شبکه داخلی'));
     } else {
-      out.push('/ip firewall nat add chain=srcnat out-interface=' + cfg.wan.name + ' action=masquerade comment=' + q('NAT: اینترنت برای شبکه داخلی'));
+      out.push('/ip firewall nat add chain=srcnat out-interface=' + outIface(cfg) + ' action=masquerade comment=' + q('NAT: اینترنت برای شبکه داخلی'));
     }
     return out;
   }
@@ -151,7 +165,7 @@
     out.push('# ساخت فهرست‌های LAN/WAN برای نظم بیشتر؛ در هر دو نسخه یکسان.');
     out.push('/interface list add name=WAN');
     out.push('/interface list add name=LAN');
-    out.push('/interface list member add list=WAN interface=' + cfg.wan.name);
+    out.push('/interface list member add list=WAN interface=' + outIface(cfg));
     lanIfaces.forEach(function (i) {
       out.push('/interface list member add list=LAN interface=' + i);
     });
@@ -308,7 +322,7 @@
       fr.push('# مهمان فقط به اینترنت دسترسی دارد و نمی‌تواند به دیگر شبکه‌های داخلی سر بزند.');
       fr.push('# ترتیب قواعد مهم است؛ این دستورها در هر دو نسخه یکسان‌اند.');
       fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface-list=LAN action=drop comment=' + q('مهمان: ممنوعیت دسترسی به شبکه داخلی'));
-      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface=' + cfg.wan.name + ' action=accept comment=' + q('مهمان: اجازه‌ی دسترسی به اینترنت'));
+      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface=' + outIface(cfg) + ' action=accept comment=' + q('مهمان: اجازه‌ی دسترسی به اینترنت'));
       fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' action=drop comment=' + q('مهمان: عدم دسترسی به سایر مقصدها'));
       fr.push('# نکته: برای جلوگیری از دسترسی مهمان به خود روتر (WinBox/SSH) می‌توانید قواعد chain=input اضافه کنید');
       fr.push('# (فایروال پیشرفته خارج از محدوده‌ی نسخه اول است).');
@@ -399,6 +413,10 @@
     }
     sections.push({ title: 'NAT', lines: nat });
 
+    // فهرست اینترفیس‌ها — برای قواعد امنیتی/فایروال (اگر از قبل ساخته‌اند، این بخش را حذف کنید)
+    var hsLans = [h.interface];
+    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, hsLans) });
+
     sections.push({ title: 'یادآوری ایمنی', lines: safetyTail(cfg) });
 
     if (v === '6') {
@@ -432,22 +450,127 @@
     return { prefix: prefix, network: toIp(network), broadcast: toIp(broadcast), ip: m[1] };
   }
 
+  /* --------------------- امکانات افزوده (اختیاری) ------------------------- */
+
+  /** شبکه‌های هدف برای Queueها بر اساس سناریو */
+  function bandwidthTargets(cfg) {
+    var targets = [];
+    if (cfg.scenario === 'basic' || cfg.scenario === 'beginner') {
+      var c = require_cidr(cfg.lan.ip);
+      if (c) targets.push({ name: 'lan', cidr: c.network + '/' + c.prefix, label: 'شبکه‌ی داخلی' });
+    } else if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') {
+      (cfg.vlans || []).forEach(function (v) {
+        var cv = require_cidr(v.subnet);
+        if (cv) targets.push({ name: 'vlan' + v.id, cidr: cv.network + '/' + cv.prefix, label: 'VLAN ' + v.id + ' «' + v.name + '»' });
+      });
+    } else if (cfg.scenario === 'hotspot') {
+      var ch = require_cidr(cfg.hotspot.network);
+      if (ch) targets.push({ name: 'hotspot', cidr: ch.network + '/' + ch.prefix, label: 'هات‌اسپات' });
+    }
+    return targets;
+  }
+
+  function buildExtras(cfg) {
+    var out = [];
+    var ex = cfg.extras || {};
+
+    // ۱) پورت فوروارد
+    var pf = ex.portForward;
+    if (pf && pf.enabled && pf.rules && pf.rules.length) {
+      var l = [];
+      l.push('# --- پورت فوروارد: دسترسی از اینترنت به سرویس‌های داخلی (DVR، دوربین، سرور…) ---');
+      l.push('# ⚠️ هشدارها:');
+      l.push('#  * برای دسترسی پایدار معمولاً به IP عمومی ثابت نیاز دارید؛ با تغییر IP اینترنت، دسترسی قطع می‌شود.');
+      l.push('#  * هر سرویس منتشرشده در معرض اینترنت است: پورت‌های غیرپیش‌فرض و رمز قوی انتخاب کنید.');
+      l.push('# این دستورها در هر دو نسخه‌ی v6 و v7 یکسان‌اند.');
+      pf.rules.forEach(function (r) {
+        var protos = (r.protocol === 'tcp,udp' || r.protocol === 'both') ? ['tcp', 'udp'] : [r.protocol];
+        protos.forEach(function (pr) {
+          l.push('/ip firewall nat add chain=dstnat protocol=' + pr + ' dst-port=' + r.dstPort +
+            ' in-interface=' + outIface(cfg) + ' action=dst-nat to-addresses=' + r.toIp +
+            ' to-ports=' + (r.toPort || r.dstPort) + ' comment=' + q('فوروارد ' + (r.name || 'سرویس داخلی')));
+        });
+      });
+      out.push({ title: 'پورت فوروارد', lines: l });
+    }
+
+    // ۲) بسته‌ی امنیت پایه
+    var sec = ex.security;
+    if (sec && sec.enabled) {
+      var s = [];
+      s.push('# --- بسته‌ی امنیت پایه (فایروال ورودی — محافظت از WinBox/SSH) ---');
+      s.push('# ⚠️ بسیار مهم: این بسته دسترسی مدیریتی (WinBox/SSH/وب) را از سمت WAN می‌بندد.');
+      s.push('#    اگر از سمت مودم/اینترنت به روتر وصل می‌شوید، دسترسی‌تان قطع می‌شود؛');
+      s.push('#    در صورت قفل‌شدگی، با دسترسی فیزیکی/کنسول یا از LAN، قواعد این بخش را disable کنید.');
+      s.push('#    ترتیب قواعد مهم است؛ این دستورها در هر دو نسخه‌ی v6 و v7 یکسان‌اند.');
+      s.push('/ip firewall filter add chain=input connection-state=established,related action=accept comment=' + q('اتصالات برقرار'));
+      s.push('/ip firewall filter add chain=input connection-state=invalid action=drop comment=' + q('پکت‌های نامعتبر'));
+      s.push('/ip firewall filter add chain=input in-interface-list=LAN action=accept comment=' + q('مدیریت از شبکه‌ی داخلی'));
+      if (sec.allowIcmp !== false) {
+        s.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=icmp action=accept comment=' + q('پینگ برای عیب‌یابی'));
+      }
+      s.push('/ip firewall filter add chain=input in-interface-list=WAN action=drop comment=' + q('مسدودسازی دسترسی از اینترنت'));
+      out.push({ title: 'بسته‌ی امنیت پایه', lines: s });
+    }
+
+    // ۳) محدودسازی سرعت
+    var bw = ex.bandwidth;
+    if (bw && bw.enabled) {
+      var b = [];
+      b.push('# --- محدودسازی سرعت (Queue) ---');
+      b.push('# ⚠️ اگر قاعده‌ی fasttrack-connection در فایروال دارید، ترافیک fasttrack از Queue عبور می‌کند');
+      b.push('#    و محدودیت اعمال نمی‌شود؛ آن قاعده را حذف یا محدود کنید (این ابزار fasttrack نمی‌سازد).');
+      b.push('#    ترتیب سقف‌ها: max-limit=آپلود/دانلود — نمونه: 5M/20M یعنی آپلود 5 و دانلود 20.');
+      b.push('# این دستورها در هر دو نسخه‌ی v6 و v7 یکسان‌اند.');
+      var targets = bandwidthTargets(cfg);
+      if (bw.mode === 'pcq') {
+        b.push('# حالت عادلانه (PCQ): هر کاربر تا سقف مشخص‌شده استفاده می‌کند و ظرفیت آزاد بین کاربران فعال تقسیم می‌شود.');
+        b.push('/queue type add name=pcq-download kind=pcq pcq-rate=' + bw.perUserDown + ' pcq-classifier=dst-address comment=' + q('سقف دانلود هر کاربر'));
+        b.push('/queue type add name=pcq-upload kind=pcq pcq-rate=' + bw.perUserUp + ' pcq-classifier=src-address comment=' + q('سقف آپلود هر کاربر'));
+        targets.forEach(function (t) {
+          b.push('/queue simple add name=limit-' + t.name + ' target=' + t.cidr +
+            ' max-limit=' + bw.upRate + '/' + bw.downRate + ' queue=pcq-upload/pcq-download comment=' + q('سرعت ' + t.label));
+        });
+      } else {
+        b.push('# حالت ساده: فقط سقف کلی برای هر شبکه (بدون تقسیم خودکار بین کاربران).');
+        targets.forEach(function (t) {
+          b.push('/queue simple add name=limit-' + t.name + ' target=' + t.cidr +
+            ' max-limit=' + bw.upRate + '/' + bw.downRate + ' comment=' + q('سرعت ' + t.label));
+        });
+      }
+      out.push({ title: 'محدودسازی سرعت', lines: b });
+    }
+
+    return out;
+  }
+
   /* ------------------------------- خروجی کل ------------------------------ */
 
   function buildSections(cfg) {
+    var sections;
     switch (cfg.scenario) {
       case 'basic':
       case 'beginner':
-        return buildBasic(cfg);
+        sections = buildBasic(cfg);
+        break;
       case 'vlan':
-        return buildVlan(cfg, false);
+        sections = buildVlan(cfg, false);
+        break;
       case 'vlan-guest':
-        return buildVlan(cfg, true);
+        sections = buildVlan(cfg, true);
+        break;
       case 'hotspot':
-        return buildHotspot(cfg);
+        sections = buildHotspot(cfg);
+        break;
       default:
         return [{ title: 'خطا', lines: ['# سناریوی نامعتبر'] }];
     }
+    // امکانات افزوده، پیش از «یادآوری ایمنی» (آخرین بخش) درج می‌شوند
+    var extras = buildExtras(cfg);
+    if (extras.length) {
+      sections.splice(sections.length - 1, 0, ...extras);
+    }
+    return sections;
   }
 
   function headerLines(cfg, now) {
@@ -529,7 +652,11 @@
       items = g('اینترنت (WAN)');
       items.push({ label: 'پورت فیزیکی', value: cfg.wan.interface });
       items.push({ label: 'نام اینترفیس', value: cfg.wan.name });
-      items.push({ label: 'نوع اتصال', value: cfg.wan.type === 'dhcp' ? 'دریافت خودکار (DHCP)' : 'ایستا (Static)' });
+      items.push({ label: 'نوع اتصال', value: cfg.wan.type === 'dhcp' ? 'دریافت خودکار (DHCP)' : cfg.wan.type === 'pppoe' ? 'PPPoE' : 'ایستا (Static)' });
+      if (cfg.wan.type === 'pppoe') {
+        items.push({ label: 'نام کاربری PPPoE', value: cfg.wan.pppoeUser || '—' });
+        items.push({ label: 'رمز PPPoE', value: 'وارد نشده — خودتان در روتر تنظیم می‌کنید' });
+      }
       if (cfg.wan.type === 'static') {
         items.push({ label: 'آدرس IP اینترنت', value: cfg.wan.ip });
         items.push({ label: 'دروازه‌ی اینترنت', value: cfg.wan.gateway });
@@ -580,6 +707,29 @@
       items.push({ label: 'کاربران', value: (h.users || []).map(function (u) { return u.name + (u.rateLimit ? ' (' + u.rateLimit + ')' : ''); }).join('، ') || '—' });
     }
 
+    var ex = cfg.extras || {};
+    if (ex.portForward && ex.portForward.enabled) {
+      items = g('پورت فوروارد');
+      (ex.portForward.rules || []).forEach(function (r) {
+        items.push({
+          label: r.name || 'قاعده',
+          value: (r.protocol === 'tcp,udp' ? 'tcp+udp' : r.protocol) + ' :' + r.dstPort + ' ← ' + r.toIp + ':' + (r.toPort || r.dstPort),
+        });
+      });
+    }
+    if (ex.security && ex.security.enabled) {
+      items = g('امنیت');
+      items.push({ label: 'بسته‌ی امنیت پایه', value: 'فعال — دسترسی مدیریتی فقط از LAN' + (ex.security.allowIcmp !== false ? ' + پینگ از اینترنت' : '') });
+    }
+    if (ex.bandwidth && ex.bandwidth.enabled) {
+      items = g('محدودسازی سرعت');
+      items.push({ label: 'حالت', value: ex.bandwidth.mode === 'pcq' ? 'عادلانه (PCQ)' : 'ساده' });
+      items.push({ label: 'سقف کل (آپلود/دانلود)', value: ex.bandwidth.upRate + ' / ' + ex.bandwidth.downRate });
+      if (ex.bandwidth.mode === 'pcq') {
+        items.push({ label: 'سقف هر کاربر (آپلود/دانلود)', value: ex.bandwidth.perUserUp + ' / ' + ex.bandwidth.perUserDown });
+      }
+    }
+
     items = g('خدمات مشترک');
     items.push({ label: 'DNS', value: (cfg.dns && cfg.dns.servers) || 'از WAN دریافت می‌شود' });
     items.push({ label: 'NAT (masquerade)', value: (cfg.nat && cfg.nat.masquerade === false) ? 'غیرفعال' : 'فعال' });
@@ -598,10 +748,12 @@
     if (cfg.wan) {
       eff.push({ choice: 'WAN روی ' + cfg.wan.interface + ' با نام ' + cfg.wan.name, effect: 'تغییر نام اینترفیس و راه‌اندازی درگاه اینترنت اضافه می‌شود.' });
       eff.push({
-        choice: 'نوع اتصال اینترنت: ' + (cfg.wan.type === 'dhcp' ? 'خودکار (DHCP)' : 'ایستا'),
+        choice: 'نوع اتصال اینترنت: ' + (cfg.wan.type === 'dhcp' ? 'خودکار (DHCP)' : cfg.wan.type === 'pppoe' ? 'PPPoE' : 'ایستا'),
         effect: cfg.wan.type === 'dhcp'
           ? 'دستور /ip dhcp-client برای دریافت IP از اپراتور اضافه می‌شود.'
-          : 'آدرس IP ایستا و مسیر پیش‌فرض (0.0.0.0/0) اضافه می‌شود.',
+          : cfg.wan.type === 'pppoe'
+            ? 'اینترفیس pppoe-out1 با نام کاربری شما ساخته می‌شود؛ رمز را خودتان در WinBox تنظیم می‌کنید (این ابزار رمز نمی‌گیرد).'
+            : 'آدرس IP ایستا و مسیر پیش‌فرض (0.0.0.0/0) اضافه می‌شود.',
       });
     }
     if (cfg.scenario === 'basic' || cfg.scenario === 'beginner') {
@@ -629,6 +781,27 @@
     if (cfg.scenario === 'hotspot') {
       eff.push({ choice: 'هات‌اسپات روی ' + cfg.hotspot.interface + ' (' + cfg.hotspot.network + ')', effect: 'پروفایل، سرور هات‌اسپات، استخر IP، DHCP و کاربران ساخته می‌شوند.' });
       eff.push({ choice: 'کاربران بدون رمز عبور', effect: 'طبق سیاست امنیتی، ابزار رمز تولید نمی‌کند؛ پیش از استفاده باید رمز تعیین کنید.' });
+    }
+    var ex = cfg.extras || {};
+    if (ex.portForward && ex.portForward.enabled && ex.portForward.rules && ex.portForward.rules.length) {
+      eff.push({
+        choice: 'پورت فوروارد: ' + ex.portForward.rules.length + ' قاعده',
+        effect: 'قاعده‌های dstnat برای دسترسی از اینترنت به سرویس‌های داخلی ساخته می‌شود (معمولاً نیازمند IP عمومی ثابت و رعایت امنیت).',
+      });
+    }
+    if (ex.security && ex.security.enabled) {
+      eff.push({
+        choice: 'بسته‌ی امنیت پایه',
+        effect: 'فایروال ورودی: اتصالات برقرار پذیرفته، دسترسی مدیریتی فقط از LAN مجاز و دسترسی از WAN بسته می‌شود — اگر از سمت مودم وصل می‌شوید، هشدار قفل‌شدگی را جدی بگیرید.',
+      });
+    }
+    if (ex.bandwidth && ex.bandwidth.enabled) {
+      eff.push({
+        choice: 'محدودسازی سرعت (' + (ex.bandwidth.mode === 'pcq' ? 'عادلانه PCQ' : 'ساده') + ') — سقف ' + ex.bandwidth.upRate + '/' + ex.bandwidth.downRate,
+        effect: ex.bandwidth.mode === 'pcq'
+          ? 'Queue با تقسیم عادلانه ساخته می‌شود؛ هر کاربر تا سقف خودش استفاده می‌کند. توجه: fasttrack مانع اعمال Queue می‌شود.'
+          : 'یک سقف کلی برای هر شبکه ساخته می‌شود. توجه: fasttrack مانع اعمال Queue می‌شود.',
+      });
     }
     eff.push({ choice: 'DNS: ' + ((cfg.dns && cfg.dns.servers) || 'خودکار از WAN'), effect: 'تنظیم /ip dns اضافه می‌شود و در صورت فعال بودن، روتر DNS کلاینت‌ها را پاسخ می‌دهد.' });
     eff.push({ choice: 'NAT masquerade: ' + ((cfg.nat && cfg.nat.masquerade === false) ? 'غیرفعال' : 'فعال'), effect: (cfg.nat && cfg.nat.masquerade === false) ? 'قاعده‌ی NAT ساخته نمی‌شود.' : 'قاعده‌ی srcnat/masquerade برای خروج به اینترنت اضافه می‌شود.' });

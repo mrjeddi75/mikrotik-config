@@ -29,6 +29,7 @@
     vlan: 'VLAN و پورت‌ها',
     guest: 'شبکه‌ی مهمان',
     hotspot: 'هات‌اسپات',
+    extras: 'امکانات بیشتر',
     preview: 'پیش‌نمایش',
     output: 'خروجی',
   };
@@ -62,6 +63,11 @@
       'هات‌اسپات صفحه‌ی ورود (Captive Portal) می‌سازد؛ کاربران پس از لاگین به اینترنت می‌رسند.',
       'طبق سیاست امنیتی، این ابزار رمز عبور تولید نمی‌کند؛ پیش از استفاده برای هر کاربر رمز بگذارید.',
       'Walled Garden فهرست دامنه‌هایی است که بدون ورود قابل دسترسی‌اند.',
+    ],
+    extras: [
+      'هر سه بخش این گام اختیاری‌اند؛ فقط در صورت نیاز فعالشان کنید.',
+      'پورت فوروارد معمولاً به IP عمومی ثابت نیاز دارد و سرویس‌ها را در معرض اینترنت قرار می‌دهد.',
+      'بسته‌ی امنیتی WinBox/SSH را از اینترنت می‌بندد؛ اگر از سمت مودم وصل می‌شوید، هشدار قفل‌شدگی را جدی بگیرید.',
     ],
     preview: [
       'خطاهای قرمز مانع ساخت خروجی می‌شوند؛ با «مرحله‌ی قبل» به فرم برگردید و اصلاح کنید.',
@@ -104,7 +110,7 @@
     if (sc === 'vlan' || sc === 'vlan-guest') steps.push('vlan');
     if (sc === 'vlan-guest') steps.push('guest');
     if (sc === 'hotspot') steps.push('hotspot');
-    steps.push('preview', 'output');
+    steps.push('extras', 'preview', 'output');
     return steps;
   }
 
@@ -261,6 +267,30 @@
     });
   }
 
+  function renderPfRows() {
+    var box = $('pf-container');
+    if (!box) return;
+    box.innerHTML = '';
+    ((state.cfg.extras && state.cfg.extras.portForward && state.cfg.extras.portForward.rules) || []).forEach(function (r, i) {
+      var row = document.createElement('div');
+      row.className = 'dyn-row pf-row';
+      row.dataset.idx = i;
+      var protoOpts = ['tcp', 'udp', 'tcp,udp'].map(function (p) {
+        var lbl = p === 'tcp,udp' ? 'هر دو (TCP+UDP)' : p.toUpperCase();
+        return '<option value="' + p + '"' + (r.protocol === p ? ' selected' : '') + '>' + lbl + '</option>';
+      }).join('');
+      row.innerHTML =
+        '<span class="row-title">قاعده</span>' +
+        '<label>نام <input class="pf-name short" value="' + escapeAttr(r.name) + '" placeholder="DVR"></label>' +
+        '<label>پروتکل <select class="pf-proto">' + protoOpts + '</select></label>' +
+        '<label>پورت خارجی <input class="pf-dst short" dir="ltr" value="' + escapeAttr(r.dstPort) + '" placeholder="8008"></label>' +
+        '<label>آدرس داخلی <input class="pf-ip mid" dir="ltr" value="' + escapeAttr(r.toIp) + '" placeholder="192.168.88.100"></label>' +
+        '<label>پورت داخلی <input class="pf-toport short" dir="ltr" value="' + escapeAttr(r.toPort) + '" placeholder="80"></label>' +
+        '<button type="button" class="btn-remove" title="حذف">✕</button>';
+      box.appendChild(row);
+    });
+  }
+
   function escapeAttr(s) {
     return String(s === undefined || s === null ? '' : s)
       .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -291,14 +321,33 @@
   }
 
   function updateWanFields() {
-    var isStatic = document.querySelector('input[name="wan-type"]:checked') &&
-      document.querySelector('input[name="wan-type"]:checked').value === 'static';
-    var box = $('wan-static-fields');
-    if (isStatic) show(box); else hide(box);
+    var wt = document.querySelector('input[name="wan-type"]:checked');
+    var type = wt ? wt.value : 'dhcp';
+    var staticBox = $('wan-static-fields');
+    if (type === 'static') show(staticBox); else hide(staticBox);
+    var pppoeBox = $('wan-pppoe-fields');
+    if (pppoeBox) { if (type === 'pppoe') show(pppoeBox); else hide(pppoeBox); }
 
     var dhcpOn = checked('lan-dhcp-enabled');
     var dhcpBox = $('lan-dhcp-fields');
     if (dhcpBox) { if (dhcpOn) show(dhcpBox); else hide(dhcpBox); }
+  }
+
+  function updateExtrasFields() {
+    var pairs = [
+      ['pf-enabled', 'pf-fields'],
+      ['sec-enabled', 'sec-fields'],
+      ['bw-enabled', 'bw-fields'],
+    ];
+    pairs.forEach(function (p) {
+      var body = $(p[1]);
+      if (body) { if (checked(p[0])) show(body); else hide(body); }
+    });
+    var pcqBox = $('bw-pcq-fields');
+    if (pcqBox) {
+      var bm = document.querySelector('input[name="bw-mode"]:checked');
+      if (bm && bm.value === 'pcq') show(pcqBox); else hide(pcqBox);
+    }
   }
 
   /* ------------------------- خواندن فرم به cfg --------------------------- */
@@ -315,6 +364,8 @@
     cfg.wan.ip = val('wan-ip');
     cfg.wan.gateway = val('wan-gateway');
     cfg.wan.usePeerDns = checked('wan-peer-dns');
+    cfg.wan.pppoeUser = val('wan-pppoe-user');
+    cfg.wan.pppoeService = val('wan-pppoe-service');
 
     cfg.lan.name = val('lan-name');
     cfg.lan.ip = val('lan-ip');
@@ -396,6 +447,31 @@
       });
     }
 
+    // امکانات بیشتر (اختیاری)
+    var pfRules = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#pf-container .pf-row'), function (row) {
+      pfRules.push({
+        name: row.querySelector('.pf-name').value.trim(),
+        protocol: row.querySelector('.pf-proto').value,
+        dstPort: row.querySelector('.pf-dst').value.trim(),
+        toIp: row.querySelector('.pf-ip').value.trim(),
+        toPort: row.querySelector('.pf-toport').value.trim(),
+      });
+    });
+    var bwMode = document.querySelector('input[name="bw-mode"]:checked');
+    cfg.extras = {
+      portForward: { enabled: checked('pf-enabled'), rules: pfRules },
+      security: { enabled: checked('sec-enabled'), allowIcmp: checked('sec-icmp') },
+      bandwidth: {
+        enabled: checked('bw-enabled'),
+        mode: bwMode ? bwMode.value : 'pcq',
+        downRate: val('bw-down'),
+        upRate: val('bw-up'),
+        perUserDown: val('bw-user-down'),
+        perUserUp: val('bw-user-up'),
+      },
+    };
+
     state.generated = null; // هر تغییری خروجی قبلی را باطل می‌کند
     return cfg;
   }
@@ -414,10 +490,13 @@
     setVal('wan-interface', state.cfg.wan.interface);
     setVal('wan-name', state.cfg.wan.name);
     if (state.cfg.wan.type === 'static') { $('wan-type-static').checked = true; }
+    else if (state.cfg.wan.type === 'pppoe') { $('wan-type-pppoe').checked = true; }
     else { $('wan-type-dhcp').checked = true; }
     setVal('wan-ip', state.cfg.wan.ip);
     setVal('wan-gateway', state.cfg.wan.gateway);
     setChecked('wan-peer-dns', state.cfg.wan.usePeerDns !== false);
+    setVal('wan-pppoe-user', state.cfg.wan.pppoeUser);
+    setVal('wan-pppoe-service', state.cfg.wan.pppoeService);
 
     setVal('lan-name', state.cfg.lan.name);
     setVal('lan-ip', state.cfg.lan.ip);
@@ -450,6 +529,26 @@
     setVal('hs-per-mac', h.addressesPerMac);
     setVal('hs-garden', (h.walledGarden || []).join('\n'));
     renderHsUserRows();
+
+    // امکانات بیشتر — نرمال‌سازی پروژه‌های قدیمی که extras ندارند
+    var d = T.defaultConfig();
+    state.cfg.extras = state.cfg.extras || {};
+    state.cfg.extras.portForward = state.cfg.extras.portForward || d.extras.portForward;
+    state.cfg.extras.security = state.cfg.extras.security || d.extras.security;
+    state.cfg.extras.bandwidth = state.cfg.extras.bandwidth || d.extras.bandwidth;
+    var ex = state.cfg.extras;
+    setChecked('pf-enabled', ex.portForward.enabled);
+    renderPfRows();
+    setChecked('sec-enabled', ex.security.enabled);
+    setChecked('sec-icmp', ex.security.allowIcmp !== false);
+    setChecked('bw-enabled', ex.bandwidth.enabled);
+    if (ex.bandwidth.mode === 'simple') { $('bw-mode-simple').checked = true; }
+    else { $('bw-mode-pcq').checked = true; }
+    setVal('bw-down', ex.bandwidth.downRate);
+    setVal('bw-up', ex.bandwidth.upRate);
+    setVal('bw-user-down', ex.bandwidth.perUserDown);
+    setVal('bw-user-up', ex.bandwidth.perUserUp);
+    updateExtrasFields();
 
     renderScenarioCards();
     renderTemplates();
@@ -874,6 +973,20 @@
     $('content').addEventListener('change', function (e) {
       if (e.target.name === 'wan-type') updateWanFields();
       if (e.target.id === 'lan-dhcp-enabled') updateWanFields();
+      if (e.target.name === 'bw-mode') updateExtrasFields();
+      if (e.target.id === 'pf-enabled' || e.target.id === 'sec-enabled' || e.target.id === 'bw-enabled') updateExtrasFields();
+      onFormChanged();
+    });
+
+    // افزودن قاعده‌ی پورت فوروارد
+    $('btn-add-pf').addEventListener('click', function () {
+      collectConfig();
+      if (!state.cfg.extras.portForward.rules.length) {
+        state.cfg.extras.portForward.rules.push({ name: 'DVR', protocol: 'tcp', dstPort: '8008', toIp: '', toPort: '80' });
+      } else {
+        state.cfg.extras.portForward.rules.push({ name: '', protocol: 'tcp', dstPort: '', toIp: '', toPort: '' });
+      }
+      renderPfRows();
       onFormChanged();
     });
 
@@ -927,6 +1040,10 @@
         collectConfig();
         state.cfg.hotspot.users.splice(Number(row.dataset.idx), 1);
         renderHsUserRows();
+      } else if (row.classList.contains('pf-row')) {
+        collectConfig();
+        state.cfg.extras.portForward.rules.splice(Number(row.dataset.idx), 1);
+        renderPfRows();
       }
       onFormChanged();
     });

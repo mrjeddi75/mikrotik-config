@@ -23,7 +23,7 @@
       routerosVersion: '7',
       scenario: scenario || 'basic',
       identity: 'MikroTik',
-      wan: { interface: 'ether1', name: 'wan', type: 'dhcp', ip: '', gateway: '', usePeerDns: true },
+      wan: { interface: 'ether1', name: 'wan', type: 'dhcp', ip: '', gateway: '', usePeerDns: true, pppoeUser: '', pppoeService: '' },
       lan: {
         name: 'bridge-lan',
         ports: ['ether2', 'ether3', 'ether4', 'ether5'],
@@ -35,6 +35,11 @@
       },
       dns: { servers: '8.8.8.8,1.1.1.1', allowRemote: true },
       nat: { masquerade: true },
+      extras: {
+        portForward: { enabled: false, rules: [] },
+        security: { enabled: false, allowIcmp: true },
+        bandwidth: { enabled: false, mode: 'pcq', downRate: '20M', upRate: '5M', perUserDown: '4M', perUserUp: '1M' },
+      },
       bridge: { name: 'bridge1', protocolMode: 'rstp' },
       vlans: [],
       ports: [],

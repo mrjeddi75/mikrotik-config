@@ -581,6 +581,149 @@
     assert(e.some(function (x) { return x.choice.indexOf('مهمان') !== -1; }), 'اثر مهمان نیست');
   });
 
+  /* ===================== تست‌های ویژگی‌های جدید (MVP-2) ===================== */
+
+  test('isValidPort / isValidRate', function () {
+    assert(V.isValidPort(1) && V.isValidPort('80') && V.isValidPort(65535));
+    assert(!V.isValidPort(0) && !V.isValidPort(65536) && !V.isValidPort('abc') && !V.isValidPort(''));
+    assert(V.isValidRate('20M') && V.isValidRate('512k') && V.isValidRate('1G'));
+    assert(!V.isValidRate('20') && !V.isValidRate('M20') && !V.isValidRate('') && !V.isValidRate('20Mbps'));
+  });
+
+  test('PPPoE: تولید دستور pppoe-client بدون رمز عبور', function () {
+    var r = G.generateProject(baseCfg({ wan: { type: 'pppoe', pppoeUser: '02112345678' } }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/interface pppoe-client add name=pppoe-out1 interface=wan user="02112345678"') !== -1, 'pppoe-client نیست');
+    assert(r.rsc.indexOf('add-default-route=yes') !== -1, 'default route نیست');
+    assert(!/password\s*=/i.test(r.rsc), 'نباید password= باشد');
+    assert(r.rsc.indexOf('out-interface=pppoe-out1 action=masquerade') !== -1, 'masquerade باید روی pppoe-out1 باشد');
+    assert(r.rsc.indexOf('/interface list member add list=WAN interface=pppoe-out1') !== -1, 'WAN list member باید pppoe-out1 باشد');
+  });
+
+  test('PPPoE: اعتبارسنجی نام کاربری خالی', function () {
+    var issues = V.validateProject(baseCfg({ wan: { type: 'pppoe', pppoeUser: '' } }));
+    assert(hasIssue(issues, 'error', 'wan.pppoeUser', 'خالی'), 'pppoe user خالی');
+  });
+
+  test('پورت فوروارد: تولید قاعده‌ی dstnat و گسترش tcp,udp', function () {
+    var r = G.generateProject(baseCfg({
+      extras: { portForward: { enabled: true, rules: [
+        { name: 'DVR', protocol: 'tcp', dstPort: '8008', toIp: '192.168.88.100', toPort: '80' },
+        { name: 'Cam', protocol: 'tcp,udp', dstPort: '554', toIp: '192.168.88.101', toPort: '554' },
+      ] } },
+    }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('chain=dstnat protocol=tcp dst-port=8008 in-interface=wan action=dst-nat to-addresses=192.168.88.100 to-ports=80') !== -1, 'قاعده‌ی DVR نیست');
+    assert(r.rsc.indexOf('chain=dstnat protocol=tcp dst-port=554') !== -1, 'tcp از هر دو نیست');
+    assert(r.rsc.indexOf('chain=dstnat protocol=udp dst-port=554') !== -1, 'udp از هر دو نیست');
+    assert(r.rsc.indexOf('IP عمومی ثابت') !== -1, 'هشدار IP ثابت نیست');
+  });
+
+  test('پورت فوروارد: اعتبارسنجی تکرار پورت و ورودی نامعتبر', function () {
+    var dup = V.validateProject(baseCfg({
+      extras: { portForward: { enabled: true, rules: [
+        { name: 'A', protocol: 'tcp', dstPort: '8080', toIp: '192.168.88.10', toPort: '80' },
+        { name: 'B', protocol: 'tcp', dstPort: '8080', toIp: '192.168.88.11', toPort: '80' },
+      ] } },
+    }));
+    assert(hasIssue(dup, 'error', 'pf.rules', 'تکراری'), 'پورت تکراری');
+    var bad = V.validateProject(baseCfg({
+      extras: { portForward: { enabled: true, rules: [
+        { name: 'A', protocol: 'tcp', dstPort: '99999', toIp: 'x.y.z', toPort: '0' },
+      ] } },
+    }));
+    assert(hasIssue(bad, 'error', 'pf.rules', 'پورت خارجی'), 'پورت نامعتبر');
+    assert(hasIssue(bad, 'error', 'pf.rules', 'آدرس داخلی'), 'IP نامعتبر');
+    var empty = V.validateProject(baseCfg({ extras: { portForward: { enabled: true, rules: [] } } }));
+    assert(hasIssue(empty, 'error', 'pf.rules', 'تعریف نشده'), 'بدون قاعده');
+    var gw = V.validateProject(baseCfg({
+      extras: { portForward: { enabled: true, rules: [{ name: 'X', protocol: 'tcp', dstPort: '80', toIp: '192.168.88.1', toPort: '80' }] } },
+    }));
+    assert(hasIssue(gw, 'warning', 'pf.rules', 'با IP روتر یکی'), 'هشدار IP روتر');
+  });
+
+  test('پورت فوروارد: هشدار نیاز به IP ثابت هنگام فعال بودن', function () {
+    var issues = V.validateProject(baseCfg({
+      extras: { portForward: { enabled: true, rules: [{ name: 'X', protocol: 'tcp', dstPort: '80', toIp: '192.168.88.10', toPort: '80' }] } },
+    }));
+    assert(hasIssue(issues, 'warning', 'portForward', 'IP عمومی ثابت'), 'هشدار IP ثابت');
+  });
+
+  test('بسته‌ی امنیتی: تولید قواعد با ترتیب درست', function () {
+    var r = G.generateProject(baseCfg({ extras: { security: { enabled: true, allowIcmp: true } } }), { now: FIXED_NOW });
+    var i1 = r.rsc.indexOf('connection-state=established,related action=accept');
+    var i2 = r.rsc.indexOf('connection-state=invalid action=drop');
+    var i3 = r.rsc.indexOf('in-interface-list=LAN action=accept');
+    var i4 = r.rsc.indexOf('in-interface-list=WAN protocol=icmp action=accept');
+    var i5 = r.rsc.indexOf('in-interface-list=WAN action=drop');
+    assert(i1 !== -1 && i2 !== -1 && i3 !== -1 && i4 !== -1 && i5 !== -1, 'قاعده‌ای نیست');
+    assert(i1 < i2 && i2 < i3 && i3 < i4 && i4 < i5, 'ترتیب قواعد اشتباه است');
+    assert(r.rsc.indexOf('disable کنید') !== -1, 'راهنمای رفع قفل‌شدگی نیست');
+    var noIcmp = G.generateProject(baseCfg({ extras: { security: { enabled: true, allowIcmp: false } } }), { now: FIXED_NOW });
+    assert(noIcmp.rsc.indexOf('protocol=icmp') === -1, 'نباید ICMP باشد');
+  });
+
+  test('بسته‌ی امنیتی: هشدار قفل‌شدگی در اعتبارسنجی', function () {
+    var issues = V.validateProject(baseCfg({ extras: { security: { enabled: true, allowIcmp: true } } }));
+    assert(hasIssue(issues, 'warning', 'security', 'WinBox'), 'هشدار قفل‌شدگی');
+  });
+
+  test('محدودسازی سرعت: حالت ساده — Queue با max-limit', function () {
+    var r = G.generateProject(baseCfg({
+      extras: { bandwidth: { enabled: true, mode: 'simple', upRate: '5M', downRate: '20M' } },
+    }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/queue simple add name=limit-lan target=192.168.88.0/24 max-limit=5M/20M') !== -1, 'queue ساده نیست');
+    assert(r.rsc.indexOf('fasttrack') !== -1, 'هشدار fasttrack نیست');
+  });
+
+  test('محدودسازی سرعت: حالت عادلانه PCQ', function () {
+    var r = G.generateProject(baseCfg({
+      extras: { bandwidth: { enabled: true, mode: 'pcq', upRate: '5M', downRate: '20M', perUserDown: '4M', perUserUp: '1M' } },
+    }), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/queue type add name=pcq-download kind=pcq pcq-rate=4M pcq-classifier=dst-address') !== -1, 'pcq-download نیست');
+    assert(r.rsc.indexOf('/queue type add name=pcq-upload kind=pcq pcq-rate=1M pcq-classifier=src-address') !== -1, 'pcq-upload نیست');
+    assert(r.rsc.indexOf('queue=pcq-upload/pcq-download') !== -1, 'اتصال pcq به queue نیست');
+  });
+
+  test('محدودسازی سرعت: Queue برای هر VLAN در سناریوی VLAN', function () {
+    var cfg = vlanCfg();
+    cfg.extras = { bandwidth: { enabled: true, mode: 'simple', upRate: '5M', downRate: '20M' } };
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('name=limit-vlan10 target=192.168.10.0/24') !== -1, 'queue vlan10 نیست');
+    assert(r.rsc.indexOf('name=limit-vlan20 target=192.168.20.0/24') !== -1, 'queue vlan20 نیست');
+  });
+
+  test('محدودسازی سرعت: اعتبارسنجی سرعت نامعتبر', function () {
+    var issues = V.validateProject(baseCfg({
+      extras: { bandwidth: { enabled: true, mode: 'simple', upRate: '5', downRate: '20Mbps' } },
+    }));
+    assert(hasIssue(issues, 'error', 'bandwidth.downRate', 'نامعتبر'), 'downRate نامعتبر');
+    assert(hasIssue(issues, 'error', 'bandwidth.upRate', 'نامعتبر'), 'upRate نامعتبر');
+    var pcq = V.validateProject(baseCfg({
+      extras: { bandwidth: { enabled: true, mode: 'pcq', upRate: '5M', downRate: '20M', perUserDown: '', perUserUp: '' } },
+    }));
+    assert(hasIssue(pcq, 'error', 'bandwidth.perUserDown', 'نامعتبر'), 'perUserDown نامعتبر');
+  });
+
+  test('امکانات غیرفعال: خروجی پایه نباید queue/forward/filter ورودی داشته باشد', function () {
+    var r = G.generateProject(baseCfg(), { now: FIXED_NOW });
+    assert(r.rsc.indexOf('/queue simple') === -1, 'نباید queue باشد');
+    assert(r.rsc.indexOf('chain=dstnat') === -1, 'نباید dstnat فوروارد باشد');
+    assert(r.rsc.indexOf('chain=input') === -1, 'نباید فایروال ورودی باشد');
+    assert(r.rsc.indexOf('pppoe-client') === -1, 'نباید pppoe باشد');
+  });
+
+  test('امنیت: با همه‌ی امکانات + PPPoE باز هم password= تولید نمی‌شود', function () {
+    var r = G.generateProject(baseCfg({
+      wan: { type: 'pppoe', pppoeUser: 'user1' },
+      extras: {
+        portForward: { enabled: true, rules: [{ name: 'X', protocol: 'tcp', dstPort: '80', toIp: '192.168.88.10', toPort: '80' }] },
+        security: { enabled: true, allowIcmp: true },
+        bandwidth: { enabled: true, mode: 'pcq', upRate: '5M', downRate: '20M', perUserDown: '4M', perUserUp: '1M' },
+      },
+    }), { now: FIXED_NOW });
+    assert(!/password\s*=/i.test(r.rsc), 'نباید password= باشد');
+    assert(r.rsc.indexOf('pppoe-client') !== -1 && r.rsc.indexOf('chain=dstnat') !== -1 && r.rsc.indexOf('chain=input') !== -1 && r.rsc.indexOf('/queue') !== -1, 'همه‌ی بخش‌ها باید باشند');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';

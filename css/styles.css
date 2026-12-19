@@ -378,6 +378,26 @@ body.hide-pro .pro-only { display: none !important; }
 .sc-desc, .tpl-desc { font-size: .88rem; color: var(--ink-soft); line-height: 1.8; }
 .tpl-title { font-weight: 700; font-size: 1.02rem; }
 
+/* ------------------------ کارت‌های امکانات بیشتر --------------------- */
+
+.feature-card {
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.25rem;
+  margin: 1.15rem 0;
+  background: #fbfcfe;
+}
+.feature-card .feature-toggle {
+  font-size: 1.02rem;
+  gap: .75rem;
+}
+.feature-card .feature-body {
+  margin-top: .95rem;
+  padding-top: .85rem;
+  border-top: 1px dashed var(--border);
+}
+.form-grid.compact { gap: .85rem; margin-top: .65rem; }
+
 /* ---------------------------- جداول پویا --------------------------- */
 
 .table-wrap { margin: .6rem 0 1.2rem; overflow-x: auto; }
