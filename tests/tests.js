@@ -894,6 +894,46 @@
     assert(hasIssue(V.validateProject(hs), 'error', 'hs.users', 'ساختار کاربر'), 'ردیف null در کاربران Hotspot رد نشد');
   });
 
+
+  test('RouterOS v6 و v7: VLAN، PPPoE، Port Forward، PCQ و فایروال تولید می‌شوند', function () {
+    ['6', '7'].forEach(function (version) {
+      var cfg = vlanCfg({ scenario: 'vlan-guest', routerosVersion: version });
+      cfg.wan = { interface: 'ether1', name: 'wan', type: 'pppoe', pppoeUser: 'user@example.com', pppoeService: 'internet' };
+      cfg.extras = {
+        security: { enabled: true, allowIcmp: false },
+        portForward: { enabled: true, rules: [
+          { name: 'NVR', protocol: 'tcp', dstPort: '8443', toIp: '192.168.10.100', toPort: '443' },
+        ] },
+        bandwidth: { enabled: true, mode: 'pcq', upRate: '5M', downRate: '20M', perUserUp: '1M', perUserDown: '4M' },
+      };
+      noErrors(V.validateProject(cfg), 'RouterOS v' + version);
+      var r = G.generateProject(cfg, { now: FIXED_NOW });
+      assert(r.rsc.indexOf('pppoe-client add name=pppoe-out1') !== -1, 'PPPoE در v' + version + ' تولید نشد');
+      assert(r.rsc.indexOf('dst-address-type=local dst-port=8443 in-interface=pppoe-out1') !== -1, 'Port Forward در v' + version + ' تولید نشد');
+      assert(r.rsc.indexOf('pcq-classifier=dst-address') !== -1 && r.rsc.indexOf('pcq-classifier=src-address') !== -1, 'PCQ در v' + version + ' تولید نشد');
+      assert(r.rsc.indexOf('vlan-filtering=yes') !== -1 && r.rsc.indexOf('mikrotik-config:input-anchor') !== -1, 'VLAN/Firewall در v' + version + ' تولید نشد');
+    });
+  });
+
+  test('Hotspot: ارجاع به پروفایل تعریف‌نشده رد می‌شود', function () {
+    var cfg = hotspotCfg();
+    cfg.hotspot.users[0].profile = 'unknown-profile';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'hs.users', 'تعریف نشده'), 'پروفایل ناشناخته باید رد شود');
+  });
+
+  test('LAN: پورت فیزیکی تکراری یا برابر نام Bridge رد می‌شود', function () {
+    var duplicate = V.validateProject(baseCfg({ lan: {
+      name: 'bridge-lan', ports: ['ether2', 'ether2'], ip: '192.168.88.1/24',
+      dhcpEnabled: true, dhcpStart: '192.168.88.100', dhcpEnd: '192.168.88.200', lease: '1d',
+    } }));
+    assert(hasIssue(duplicate, 'error', 'lan.ports', 'تکراری'), 'پورت LAN تکراری رد نشد');
+    var bridge = V.validateProject(baseCfg({ lan: {
+      name: 'bridge-lan', ports: ['bridge-lan'], ip: '192.168.88.1/24',
+      dhcpEnabled: true, dhcpStart: '192.168.88.100', dhcpEnd: '192.168.88.200', lease: '1d',
+    } }));
+    assert(hasIssue(bridge, 'error', 'lan.ports', 'Bridge'), 'Bridge به‌عنوان پورت فیزیکی رد نشد');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
