@@ -819,7 +819,7 @@
     var system = cfg.system || {};
     if (system.ntp && system.ntp.enabled) {
       [system.ntp.primary, system.ntp.secondary].filter(Boolean).forEach(function (host) {
-        if (!/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(String(host).trim())) out.push(err('system.ntp', 'نام سرور NTP نامعتبر است: ' + host));
+        if (String(host).length > 253 || !String(host).trim().split('.').every(function (label) { return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label); })) out.push(err('system.ntp', 'نام سرور NTP نامعتبر است: ' + host));
       });
       if (!system.ntp.primary) out.push(err('system.ntp', 'سرور اصلی NTP را وارد کنید.'));
     }
