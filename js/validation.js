@@ -721,12 +721,12 @@
       if (cfg.wan && (h.interface === cfg.wan.interface || h.interface === cfg.wan.name)) {
         out.push(err('hs.interface', 'اینترفیس هات‌اسپات نباید همان اینترفیس WAN باشد.'));
       }
-      if ((scenario === 'basic' || scenario === 'beginner') && cfg.lan && Array.isArray(cfg.lan.ports) && cfg.lan.ports.indexOf(h.interface) !== -1) {
-        out.push(err('hs.interface', 'این پورت عضو Bridge شبکه داخلی است؛ برای Hotspot از نام Bridge استفاده کنید.'));
+      if ((scenario === 'basic' || scenario === 'beginner') && cfg.lan && (h.interface === cfg.lan.name || (Array.isArray(cfg.lan.ports) && cfg.lan.ports.indexOf(h.interface) !== -1))) {
+        out.push(err('hs.interface', 'Hotspot باید روی یک پورت مستقل از Bridge شبکه داخلی باشد؛ پورت انتخاب‌شده را از LAN خارج کنید.'));
       }
       if ((scenario === 'vlan' || scenario === 'vlan-guest') && (cfg.vlans || []).length) {
         var validVlanInterfaces = (cfg.vlans || []).map(function (item) { return 'vlan' + item.id + '-' + item.name; });
-        if (validVlanInterfaces.indexOf(h.interface) === -1) out.push(warn('hs.interface', 'در پروفایل VLAN بهتر است Hotspot روی اینترفیس VLAN مربوط به کاربران قرار گیرد.'));
+        if (validVlanInterfaces.indexOf(h.interface) === -1) out.push(err('hs.interface', 'در پروفایل VLAN، Hotspot را روی اینترفیس VLAN کاربران قرار دهید تا DHCP تکراری ساخته نشود.'));
       }
       if (h.idleTimeout && !isValidLeaseTime(h.idleTimeout)) {
         out.push(err('hs.idleTimeout', 'Idle Timeout هات‌اسپات نامعتبر است؛ نمونه: 5m یا 1h.'));
