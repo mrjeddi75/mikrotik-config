@@ -20,6 +20,8 @@
     mode: 'simple',
     needVlan: false, // پیش‌فرض: بدون VLAN — مناسب سازمان‌های کوچک/متوسط
     generated: null,
+    profile: 'home',
+    level: 'simple',
   };
 
   var STEP_TITLES = {
@@ -934,6 +936,40 @@
     }, 'مطمئنید؟ دوباره بزنید');
   }
 
+  function updateOnboardingSummary() {
+    var profileNames = { home: 'خانه', small: 'سازمان کوچک', enterprise: 'سازمان بزرگ' };
+    var levelNames = { simple: 'تنظیمات ساده', advanced: 'تنظیمات پیشرفته' };
+    var summary = $('onboarding-summary');
+    if (summary) summary.textContent = profileNames[state.profile] + ' · ' + levelNames[state.level] + ' · RouterOS v' + $('sel-version').value;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (b) {
+      b.classList.toggle('selected', b.dataset.profile === state.profile);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-level]'), function (b) {
+      b.classList.toggle('selected', b.dataset.level === state.level);
+    });
+  }
+
+  function applyOnboardingChoices() {
+    var scenario = state.profile === 'enterprise' ? 'vlan' : 'basic';
+    state.mode = state.level === 'advanced' ? 'pro' : 'simple';
+    if (state.cfg.scenario !== scenario) {
+      var defaults = T.defaultConfig(scenario);
+      state.cfg.scenario = scenario;
+      if (scenario === 'vlan') {
+        state.cfg.vlans = defaults.vlans;
+        state.cfg.ports = defaults.ports;
+        state.cfg.bridge = defaults.bridge;
+      }
+    }
+    state.needVlan = scenario === 'vlan';
+    state.steps = computeSteps();
+    renderScenarioCards();
+    updateMode();
+    renderVlanRows();
+    renderPortRows();
+    updateOnboardingSummary();
+  }
+
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
@@ -953,6 +989,19 @@
     });
 
     $('sel-version').addEventListener('change', onFormChanged);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (button) {
+      button.addEventListener('click', function () {
+        state.profile = button.dataset.profile;
+        applyOnboardingChoices();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-level]'), function (button) {
+      button.addEventListener('click', function () {
+        state.level = button.dataset.level;
+        applyOnboardingChoices();
+      });
+    });
+    $('sel-version').addEventListener('change', updateOnboardingSummary);
 
     // کارت‌های سناریو
     Array.prototype.forEach.call(document.querySelectorAll('.scenario-card[data-scenario]'), function (card) {
@@ -1072,6 +1121,9 @@
     bindToolbar();
     bindEvents();
     applyConfig(cfg);
+    state.profile = cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest' ? 'enterprise' : 'home';
+    state.level = state.mode === 'pro' ? 'advanced' : 'simple';
+    updateOnboardingSummary();
     refreshSavedList();
     if (autosave) status('آخرین وضعیت فرم بازیابی شد (ذخیره‌ی خودکار مرورگر).');
   }
