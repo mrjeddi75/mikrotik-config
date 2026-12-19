@@ -886,6 +886,14 @@
     assert(r.rsc.indexOf('name="Office\n/system reboot') === -1, 'newline نباید دستور جدید بسازد');
   });
 
+  test('اعتبارسنجی: ورودی‌های واردشده با ردیف null خطا می‌دهند و باعث crash نمی‌شوند', function () {
+    var vlanIssues = V.validateProject(vlanCfg({ vlans: [null, { id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' }] }));
+    assert(hasIssue(vlanIssues, 'error', 'vlans', 'ساختار VLAN'), 'ردیف null در VLAN رد نشد');
+    var hs = hotspotCfg();
+    hs.hotspot.users = [null, { name: 'valid_user', profile: 'up-default', rateLimit: '', comment: '' }];
+    assert(hasIssue(V.validateProject(hs), 'error', 'hs.users', 'ساختار کاربر'), 'ردیف null در کاربران Hotspot رد نشد');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
