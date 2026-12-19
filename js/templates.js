@@ -27,10 +27,10 @@
       lan: {
         name: 'bridge-lan',
         ports: ['ether2', 'ether3', 'ether4', 'ether5'],
-        ip: '192.168.88.1/24',
+        ip: '192.168.1.1/24',
         dhcpEnabled: true,
-        dhcpStart: '192.168.88.100',
-        dhcpEnd: '192.168.88.200',
+        dhcpStart: '192.168.1.100',
+        dhcpEnd: '192.168.1.200',
         lease: '1d',
       },
       dns: { servers: '8.8.8.8,1.1.1.1', allowRemote: true },

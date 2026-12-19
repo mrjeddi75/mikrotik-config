@@ -47,7 +47,7 @@
     ],
     lan: [
       'آدرس IP روتر، دروازه‌ی (Gateway) دستگاه‌های داخلی می‌شود.',
-      'رنج DHCP نباید شامل IP روتر باشد؛ مثلاً برای روتر 192.168.88.1 رنج 100 تا 200 مناسب است.',
+      'رنج DHCP نباید شامل IP روتر باشد؛ مثلاً برای روتر 192.168.1.1 رنج 100 تا 200 مناسب است.',
       'در حالت مبتدی، مقادیر پیش‌فرض امن و استاندارد‌اند.',
     ],
     vlan: [
@@ -284,7 +284,7 @@
         '<label>نام <input class="pf-name short" value="' + escapeAttr(r.name) + '" placeholder="DVR"></label>' +
         '<label>پروتکل <select class="pf-proto">' + protoOpts + '</select></label>' +
         '<label>پورت خارجی <input class="pf-dst short" dir="ltr" value="' + escapeAttr(r.dstPort) + '" placeholder="8008"></label>' +
-        '<label>آدرس داخلی <input class="pf-ip mid" dir="ltr" value="' + escapeAttr(r.toIp) + '" placeholder="192.168.88.100"></label>' +
+        '<label>آدرس داخلی <input class="pf-ip mid" dir="ltr" value="' + escapeAttr(r.toIp) + '" placeholder="192.168.1.100"></label>' +
         '<label>پورت داخلی <input class="pf-toport short" dir="ltr" value="' + escapeAttr(r.toPort) + '" placeholder="80"></label>' +
         '<button type="button" class="btn-remove" title="حذف">✕</button>';
       box.appendChild(row);

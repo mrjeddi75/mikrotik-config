@@ -53,9 +53,9 @@
   }
 
   /**
-   * parseCIDR('192.168.88.0/24') ->
+   * parseCIDR('192.168.1.0/24') ->
    *   { input, ip, prefix, mask, network, broadcast, firstHost, lastHost }
-   * آدرس‌هایی مثل 192.168.88.7/24 هم پذیرفته و به شبکه نرمال می‌شوند.
+   * آدرس‌هایی مثل 192.168.1.7/24 هم پذیرفته و به شبکه نرمال می‌شوند.
    */
   function parseCIDR(cidr) {
     if (typeof cidr !== 'string') return null;
@@ -429,18 +429,10 @@
   }
 
   /**
-   * هشدار تداخل زیرشبکه با آدرس پیش‌فرض مودم‌های اینترنت ایران (192.168.1.1).
-   * بسیاری از مودم‌ها روی 192.168.1.1 هستند؛ اگر شبکه‌ی داخلی همان محدوده باشد، تداخل پیش می‌آید.
+   * بازه‌ی 192.168.1.x اکنون بازه‌ی استاندارد و پیش‌فرض این ابزار است (همان بازه‌ی مودم‌های ایران).
+   * تداخل واقعی با مودم فقط وقتی پیش می‌آید که WAN و LAN هم‌پوشانی داشته باشند؛
+   * آن حالت با خطای هم‌پوشانی (cidrsOverlap) پوشش داده می‌شود و نیازی به هشدار جدا نیست.
    */
-  function checkModemDefaultIp(fieldKey, subnetCidr, out, label, isAlreadyError) {
-    if (!isValidCIDR(subnetCidr)) return;
-    if (!cidrContainsIp(subnetCidr, '192.168.1.1')) return;
-    if (isAlreadyError) return; // اگر خطای هم‌پوشانی با WAN ثبت شده، هشدار تکراری لازم نیست
-    out.push(warn(
-      fieldKey,
-      'زیرشبکه‌ی «' + label + '» شامل آدرس 192.168.1.1 است؛ آدرس پیش‌فرض اکثر مودم‌های اینترنت ایران 192.168.1.1 است و ممکن است با مودم تداخل کنید. بهتر است محدوده‌ی دیگری مثل 192.168.88.0/24 انتخاب کنید.'
-    ));
-  }
 
   function checkGatewayIp(fieldKey, subnetCidr, gatewayIp, out, label) {
     if (!gatewayIp || String(gatewayIp).trim() === '') {
@@ -544,20 +536,16 @@
         }
       });
       if (!isValidCIDR(lan.ip)) {
-        out.push(err('lan.ip', 'آدرس IP داخلی (' + (lan.ip || 'خالی') + ') نامعتبر است. نمونه: 192.168.88.1/24'));
+        out.push(err('lan.ip', 'آدرس IP داخلی (' + (lan.ip || 'خالی') + ') نامعتبر است. نمونه: 192.168.1.1/24'));
       } else {
         checkGatewayIp('lan.ip', lan.ip, parseCIDR(lan.ip).ip, out, 'شبکه‌ی داخلی');
       }
-      // همپوشانی LAN با WAN ایستا
-      var lanWanOverlap = false;
+      // همپوشانی LAN با WAN ایستا (تداخل واقعی با مودم/شبکه‌ی WAN)
       if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(lan.ip)) {
         if (cidrsOverlap(cfg.wan.ip, lan.ip)) {
-          lanWanOverlap = true;
           out.push(err('lan.ip', 'زیرشبکه‌ی داخلی (' + lan.ip + ') با زیرشبکه‌ی WAN (' + cfg.wan.ip + ') همپوشانی دارد.'));
         }
       }
-      // هشدار تداخل با آدرس پیش‌فرض مودم‌های ایران (192.168.1.1)
-      checkModemDefaultIp('lan.ip', lan.ip, out, 'شبکه‌ی داخلی', lanWanOverlap);
       checkDhcpBlock('lan.dhcp', lan.ip, parseCIDR(lan.ip) ? parseCIDR(lan.ip).ip : null,
         { enabled: lan.dhcpEnabled, start: lan.dhcpStart, end: lan.dhcpEnd, lease: lan.lease }, out, 'DHCP');
     }
@@ -596,13 +584,9 @@
             { enabled: v.dhcpEnabled, start: v.dhcpStart, end: v.dhcpEnd, lease: v.lease }, out, 'DHCP «' + label + '»');
         }
         // همپوشانی VLAN با WAN ایستا
-        var vlanWanOverlap = false;
         if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(v.subnet) && cidrsOverlap(cfg.wan.ip, v.subnet)) {
-          vlanWanOverlap = true;
           out.push(err('vlans', 'زیرشبکه‌ی «' + label + '» (' + v.subnet + ') با زیرشبکه‌ی WAN همپوشانی دارد.'));
         }
-        // هشدار تداخل با آدرس پیش‌فرض مودم‌های ایران (192.168.1.1)
-        checkModemDefaultIp('vlans', v.subnet, out, label, vlanWanOverlap);
       });
       out = out.concat(checkSubnetConflicts(subnetList));
 
@@ -669,13 +653,9 @@
         }
       });
       // همپوشانی شبکه‌ی هات‌اسپات با WAN ایستا
-      var hsWanOverlap = false;
       if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(h.network) && cidrsOverlap(cfg.wan.ip, h.network)) {
-        hsWanOverlap = true;
         out.push(err('hs.network', 'شبکه‌ی هات‌اسپات با زیرشبکه‌ی WAN همپوشانی دارد.'));
       }
-      // هشدار تداخل با آدرس پیش‌فرض مودم‌های ایران (192.168.1.1)
-      checkModemDefaultIp('hs.network', h.network, out, 'هات‌اسپات', hsWanOverlap);
     }
 
     /* ------------------- امکانات افزوده (اختیاری) ------------------- */
@@ -738,7 +718,6 @@
     checkPortConflicts: checkPortConflicts,
     checkSubnetConflicts: checkSubnetConflicts,
     dhcpRangeConflictsWithGateway: dhcpRangeConflictsWithGateway,
-    checkModemDefaultIp: checkModemDefaultIp,
     isValidPort: isValidPort,
     isValidRate: isValidRate,
     checkPortForward: checkPortForward,
