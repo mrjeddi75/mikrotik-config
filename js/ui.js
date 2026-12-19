@@ -527,8 +527,8 @@
     setChecked('feature-guest', !!state.cfg.features.guest || state.cfg.scenario === 'vlan-guest');
     setChecked('feature-hotspot', !!state.cfg.features.hotspot || state.cfg.scenario === 'hotspot');
     var sys = state.cfg.system || {}; sys.ntp = sys.ntp || {}; sys.adminUser = sys.adminUser || {};
-    setChecked('ntp-enabled', !!sys.ntp.enabled); setVal('ntp-primary', sys.ntp.primary || 'time.cloudflare.com'); setVal('ntp-secondary', sys.ntp.secondary || 'pool.ntp.org');
-    setChecked('admin-enabled', !!sys.adminUser.enabled); setVal('admin-username', sys.adminUser.name || 'netadmin');
+    setChecked('ntp-enabled', !!sys.ntp.enabled); setChecked('feature-ntp', !!sys.ntp.enabled); setVal('ntp-primary', sys.ntp.primary || 'time.cloudflare.com'); setVal('ntp-secondary', sys.ntp.secondary || 'pool.ntp.org');
+    setChecked('admin-enabled', !!sys.adminUser.enabled); setChecked('feature-admin', !!sys.adminUser.enabled); setVal('admin-username', sys.adminUser.name || 'netadmin');
     setVal('hs-interface', h.interface);
     setVal('hs-network', h.network);
     setVal('hs-gateway', h.gateway);
