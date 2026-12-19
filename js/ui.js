@@ -965,6 +965,7 @@
     state.mode = state.level === 'advanced' ? 'pro' : 'simple';
     state.cfg.features = state.cfg.features || {};
     if (scenario !== 'vlan') state.cfg.features.guest = false;
+    if (scenario === 'vlan' && state.cfg.features.hotspot) state.cfg.hotspot.interface = 'vlan10-lan';
     if (state.cfg.scenario !== scenario) {
       var defaults = T.defaultConfig(scenario);
       state.cfg.scenario = scenario;
@@ -989,6 +990,12 @@
     $('feature-guest').disabled = !vlan;
     if (!vlan && checked('feature-guest')) setChecked('feature-guest', false);
     if (checked('feature-ntp')) setChecked('ntp-enabled', true);
+    if (checked('feature-hotspot') && !vlan) {
+      var hsPort = val('hs-interface');
+      Array.prototype.forEach.call(document.querySelectorAll('#lan-ports input[type="checkbox"]'), function (cb) {
+        if (cb.value === hsPort) cb.checked = false;
+      });
+    }
     if (checked('feature-admin')) setChecked('admin-enabled', true);
     if (checked('feature-portforward')) setChecked('pf-enabled', true);
     if (checked('feature-security')) setChecked('sec-enabled', true);
