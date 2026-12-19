@@ -456,6 +456,12 @@
       if (!isValidRate(bw.perUserUp)) {
         out.push(err('bandwidth.perUserUp', 'سقف آپلود هر کاربر (' + (bw.perUserUp || 'خالی') + ') نامعتبر است؛ نمونه: 1M.'));
       }
+      if (isValidRate(bw.downRate) && isValidRate(bw.perUserDown) && parseRateBps(bw.perUserDown) > parseRateBps(bw.downRate)) {
+        out.push(warn('bandwidth.perUserDown', 'سقف دانلود هر کاربر از سقف کل شبکه بیشتر است؛ مقدار PCQ را بازبینی کنید.'));
+      }
+      if (isValidRate(bw.upRate) && isValidRate(bw.perUserUp) && parseRateBps(bw.perUserUp) > parseRateBps(bw.upRate)) {
+        out.push(warn('bandwidth.perUserUp', 'سقف آپلود هر کاربر از سقف کل شبکه بیشتر است؛ مقدار PCQ را بازبینی کنید.'));
+      }
     }
   }
 
