@@ -383,6 +383,7 @@
       return;
     }
     out.push(warn('portForward', 'پورت فوروارد معمولاً به IP عمومی ثابت نیاز دارد و سرویس داخلی را در معرض اینترنت قرار می‌دهد؛ حتماً پورت‌ها را غیرپیش‌فرض و رمزها را قوی انتخاب کنید.'));
+    out.push(warn('portForward.filter', 'این بخش فقط NAT را می‌سازد؛ اگر در chain=forward قاعده Drop دارید، باید ترافیک connection-nat-state=dstnat را از WAN به‌صورت محدود و آگاهانه مجاز کنید.'));
     var used = {};
     rules.forEach(function (r, i) {
       if (!r || typeof r !== 'object') {
