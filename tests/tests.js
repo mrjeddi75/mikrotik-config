@@ -954,6 +954,21 @@
     noErrors(V.validateProject(cfg), 'system services');
   });
 
+  test('RouterOS v6: NTP client uses legacy server properties', function () {
+    var cfg = T.defaultConfig('basic'); cfg.routerosVersion = '6';
+    cfg.system = { ntp: { enabled: true, primary: 'time.google.com', secondary: 'pool.ntp.org' }, adminUser: { enabled: false, name: 'netadmin' } };
+    var r = G.generateProject(cfg, { now: FIXED_NOW });
+    assert(r.rsc.indexOf('primary-ntp=time.google.com') !== -1, 'v6 primary NTP missing');
+    assert(r.rsc.indexOf('secondary-ntp=pool.ntp.org') !== -1, 'v6 secondary NTP missing');
+  });
+  test('System validation: malformed NTP and admin names are rejected', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.system = { ntp: { enabled: true, primary: 'bad..host', secondary: '' }, adminUser: { enabled: true, name: 'bad name' } };
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'system.ntp'), 'bad NTP server accepted');
+    assert(hasIssue(issues, 'error', 'system.adminUser'), 'bad admin name accepted');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
