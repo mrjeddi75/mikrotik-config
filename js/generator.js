@@ -370,19 +370,26 @@
     sections.push({ title: 'اینترفیس WAN', lines: wanSection(cfg) });
 
     var core = [];
+    var existingVlan = (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest')
+      ? (cfg.vlans || []).filter(function (vn) { return h.interface === 'vlan' + vn.id + '-' + vn.name; })[0] : null;
+    var hotspotPool = existingVlan ? ('pool-vlan' + existingVlan.id) : 'hs-pool';
     core.push('# --- زیرساخت هات‌اسپات (بر اساس خروجی /ip hotspot setup) ---');
     core.push('# این بخش معادل دستی «Setup Wizard» هات‌اسپات است؛ در هر دو نسخه یکسان.');
-    core.push('/ip address add address=' + h.gateway + '/' + (netCidr ? netCidr.prefix : 24) + ' interface=' + h.interface + ' comment=' + q('دروازه‌ی هات‌اسپات'));
-    core.push('/ip pool add name=hs-pool ranges=' + h.poolStart + '-' + h.poolEnd);
-    core.push('/ip dhcp-server network add address=' + (netCidr ? netCidr.network + '/' + netCidr.prefix : h.network) + ' gateway=' + h.gateway + ' dns-server=' + h.gateway);
-    core.push('/ip dhcp-server add name=hs-dhcp address-pool=hs-pool interface=' + h.interface + ' lease-time=' + (h.lease || '1h') + ' disabled=no');
+    if (existingVlan) {
+      core.push('# IP و DHCP از قبل روی این VLAN ساخته شده‌اند؛ از ساخت IP/DHCP تکراری خودداری شد.');
+    } else {
+      core.push('/ip address add address=' + h.gateway + '/' + (netCidr ? netCidr.prefix : 24) + ' interface=' + h.interface + ' comment=' + q('دروازه‌ی هات‌اسپات'));
+      core.push('/ip pool add name=hs-pool ranges=' + h.poolStart + '-' + h.poolEnd);
+      core.push('/ip dhcp-server network add address=' + (netCidr ? netCidr.network + '/' + netCidr.prefix : h.network) + ' gateway=' + h.gateway + ' dns-server=' + h.gateway);
+      core.push('/ip dhcp-server add name=hs-dhcp address-pool=hs-pool interface=' + h.interface + ' lease-time=' + (h.lease || '1h') + ' disabled=no');
+    }
     sections.push({ title: 'آدرس IP، استخر و DHCP هات‌اسپات', lines: core });
 
     var prof = [];
     prof.push('# --- پروفایل و سرور هات‌اسپات ---');
     prof.push('# dns-name آدرس صفحه‌ی ورود (captive portal) است.');
     prof.push('/ip hotspot profile add name=' + h.profileName + ' hotspot-address=' + h.gateway + ' dns-name=' + q(h.dnsName || 'login.local') + ' html-directory=hotspot login-by=http-chap,cookie http-cookie-lifetime=3d');
-    prof.push('/ip hotspot add name=' + h.serverName + ' interface=' + h.interface + ' address-pool=hs-pool profile=' + h.profileName + ' idle-timeout=' + (h.idleTimeout || '5m') + ' addresses-per-mac=' + (h.addressesPerMac || 2) + ' disabled=no');
+    prof.push('/ip hotspot add name=' + h.serverName + ' interface=' + h.interface + ' address-pool=' + hotspotPool + ' profile=' + h.profileName + ' idle-timeout=' + (h.idleTimeout || '5m') + ' addresses-per-mac=' + (h.addressesPerMac || 2) + ' disabled=no');
     prof.push('# برای فعال‌سازی HTTPS ورود، گواهی SSL تعیین کنید (پیشرفته — خارج از محدوده‌ی MVP).');
     sections.push({ title: 'پروفایل و سرور هات‌اسپات', lines: prof });
 
