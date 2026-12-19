@@ -547,7 +547,7 @@
 
   test('generateProject: هات‌اسپات — پروفایل، سرور و کاربران', function () {
     var r = G.generateProject(hotspotCfg(), { now: FIXED_NOW });
-    assert(r.rsc.indexOf('/ip hotspot profile add name=hsprof1 hotspot-address=10.5.50.1 dns-name=login.local') !== -1, 'profile نیست');
+    assert(r.rsc.indexOf('/ip hotspot profile add name=hsprof1 hotspot-address=10.5.50.1 dns-name="login.local"') !== -1, 'profile نیست');
     assert(r.rsc.indexOf('/ip hotspot add name=hotspot1 interface=ether5 address-pool=hs-pool profile=hsprof1') !== -1, 'hotspot server نیست');
     assert(r.rsc.indexOf('/ip hotspot user add name=user1 profile=up-default') !== -1, 'user نیست');
     assert(r.rsc.indexOf('/ip hotspot user profile add name=up-default rate-limit=2M/2M shared-users=1') !== -1, 'user profile نیست');
@@ -815,7 +815,7 @@
     wanCollision.ports[0].interface = 'ether1';
     assert(hasIssue(V.validateProject(wanCollision), 'error', 'ports', 'WAN و VLAN'), 'تداخل WAN با VLAN رد نشد');
     var longName = vlanCfg();
-    longName.vlans[0].name = 'this_vlan_interface_name_is_way_too_long';
+    longName.vlans[0].name = 'abcdefghijklmnopqrstuvwxy';
     assert(hasIssue(V.validateProject(longName), 'error', 'vlans', 'بیش از 31'), 'نام interface طولانی رد نشد');
   });
 
@@ -830,7 +830,7 @@
 
   test('PPPoE: نام کاربری دارای نویسه‌های کنترلی/اجرایی رد می‌شود', function () {
     var issues = V.validateProject(baseCfg({ wan: { type: 'pppoe', pppoeUser: 'user";/system reboot' } }));
-    assert(hasIssue(issues, 'error', 'wan.pppoeUser', 'نویسه'), 'نام کاربری PPPoE ناامن رد نشد');
+    assert(hasIssue(issues, 'error', 'wan.pppoeUser', 'حروف لاتین'), 'نام کاربری PPPoE ناامن رد نشد');
   });
 
   test('Port Forward: dst-address-type=local و پورت داخلی پیش‌فرض', function () {
@@ -869,7 +869,7 @@
       walledGarden: ['example.com";/system reboot'],
     } });
     var issues = V.validateProject(bad);
-    assert(hasIssue(issues, 'error', 'hs.users', 'نویسه'), 'نام کاربر ناامن رد نشد');
+    assert(hasIssue(issues, 'error', 'hs.users', 'حروف لاتین'), 'نام کاربر ناامن رد نشد');
     assert(hasIssue(issues, 'error', 'hs.walledGarden', 'دامنه'), 'Walled Garden ناامن رد نشد');
   });
 
