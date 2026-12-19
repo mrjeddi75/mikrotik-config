@@ -569,7 +569,11 @@
       if (lanPorts.length === 0) {
         out.push(err('lan.ports', 'دست‌کم یک پورت برای شبکه‌ی داخلی انتخاب کنید.'));
       }
+      var lanPortSeen = {};
       lanPorts.forEach(function (p) {
+        if (lanPortSeen[p]) out.push(err('lan.ports', 'پورت LAN «' + p + '» تکراری است.'));
+        lanPortSeen[p] = true;
+        if (p === lan.name) out.push(err('lan.ports', 'نام Bridge نباید به‌عنوان پورت فیزیکی LAN انتخاب شود.'));
         if (!isValidInterfaceName(p)) out.push(err('lan.ports', 'نام پورت LAN «' + p + '» نامعتبر است.'));
         if (cfg.wan && p === cfg.wan.interface) {
           out.push(err('lan.ports', 'پورت «' + p + '» هم‌زمان برای WAN و LAN انتخاب شده است؛ یک پورت نمی‌تواند هر دو باشد.'));
@@ -730,6 +734,10 @@
           domain.split('.').every(function (part) { return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(part); });
         if (!validDomain) out.push(err('hs.walledGarden', 'دامنه‌ی Walled Garden #' + (i + 1) + ' نامعتبر است؛ نمونه: example.com یا *.example.com.'));
       });
+      var profileNames = { 'default': true };
+      (Array.isArray(h.userProfiles) ? h.userProfiles : []).forEach(function (p) {
+        if (p && isValidInterfaceName(p.name)) profileNames[p.name] = true;
+      });
       var users = Array.isArray(h.users) ? h.users : [];
       if (users.length === 0) {
         out.push(warn('hs.users', 'هیچ کاربر هات‌اسپاتی تعریف نشده است؛ دست‌کم یک کاربر بسازید.'));
@@ -741,6 +749,9 @@
           return;
         }
         var lbl = u.name || ('کاربر#' + (i + 1));
+        if (u.profile && (!isValidInterfaceName(u.profile) || !profileNames[u.profile])) {
+          out.push(err('hs.users', 'پروفایل کاربر «' + u.name + '» معتبر نیست یا تعریف نشده است.'));
+        }
         if (!u.name || String(u.name).trim() === '') {
           out.push(err('hs.users', 'نام کاربری کاربر #' + (i + 1) + ' خالی است.'));
         } else if (!/^[A-Za-z0-9._@+-]{1,64}$/.test(String(u.name))) {
@@ -783,7 +794,7 @@
     }
     if (scenario === 'vlan' || scenario === 'vlan-guest') {
       (cfg.vlans || []).forEach(function (v) {
-        if (isValidCIDR(v.subnet)) {
+        if (v && isValidCIDR(v.subnet)) {
           knownSubnets.push(v.subnet);
           if (isValidIPv4(v.gateway)) knownGateways.push(v.gateway);
         }
