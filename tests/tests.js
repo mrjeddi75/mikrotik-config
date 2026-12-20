@@ -1297,11 +1297,21 @@
 
   test('RouterOS v6: NTP client uses legacy server properties', function () {
     var cfg = T.defaultConfig('basic'); cfg.routerosVersion = '6';
-    cfg.system = { ntp: { enabled: true, primary: 'time.google.com', secondary: 'pool.ntp.org' }, adminUser: { enabled: false, name: 'netadmin' } };
+    cfg.system = { ntp: { enabled: true, primary: '162.159.200.1', secondary: '162.159.200.123' }, adminUser: { enabled: false, name: 'netadmin' } };
     var r = G.generateProject(cfg, { now: FIXED_NOW });
-    assert(r.rsc.indexOf('primary-ntp=time.google.com') !== -1, 'v6 primary NTP missing');
-    assert(r.rsc.indexOf('secondary-ntp=pool.ntp.org') !== -1, 'v6 secondary NTP missing');
+    assert(r.rsc.indexOf('primary-ntp=162.159.200.1') !== -1, 'v6 primary NTP missing');
+    assert(r.rsc.indexOf('secondary-ntp=162.159.200.123') !== -1, 'v6 secondary NTP missing');
   });
+  test('RouterOS v6: نام دامنه برای NTP رد و آدرس IPv4 پذیرفته می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.routerosVersion = '6';
+    cfg.system = { ntp: { enabled: true, primary: 'time.cloudflare.com', secondary: 'pool.ntp.org' }, adminUser: { enabled: false, name: 'netadmin' } };
+    assert(hasIssue(V.validateProject(cfg), 'error', 'system.ntp', 'IPv4'), 'RouterOS v6 must reject NTP hostnames');
+    cfg.system.ntp.primary = '162.159.200.1';
+    cfg.system.ntp.secondary = '162.159.200.123';
+    noErrors(V.validateProject(cfg), 'RouterOS v6 NTP IPv4 addresses');
+  });
+
   test('System validation: malformed NTP and admin names are rejected', function () {
     var cfg = T.defaultConfig('basic');
     cfg.system = { ntp: { enabled: true, primary: 'bad..host', secondary: '' }, adminUser: { enabled: true, name: 'bad name' } };
