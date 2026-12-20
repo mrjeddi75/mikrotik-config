@@ -222,6 +222,10 @@
     var layout = document.querySelector('input[name="lan-layout"]:checked');
     var segmented = !!(layout && layout.value === 'segmented');
     panel.classList.toggle('hidden', !segmented);
+    ['lan-basic-name-row','lan-basic-ports-row','lan-assistant-summary','lan-basic-address-row','lan-basic-dhcp-toggle','lan-dhcp-fields','lan-basic-lease-row'].forEach(function(id){
+      var el = $(id);
+      if (el) el.classList.toggle('hidden', segmented);
+    });
     if (!segmented) {
       summary.textContent = 'دستیار: همه دستگاه‌ها در یک شبکه هستند؛ برای خانه و دفتر کوچک معمولاً همین کافی است.';
       return;
