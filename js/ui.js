@@ -1182,7 +1182,7 @@
     });
 
     $('sel-version').addEventListener('change', onFormChanged);
-    $('lan-nvr-ip').addEventListener('input', onFormChanged);
+    $('lan-nvr-ip').addEventListener('input', function () { onFormChanged(); updateLanPlanSummary(); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (button) {
       button.addEventListener('click', function () {
         state.profile = button.dataset.profile;
