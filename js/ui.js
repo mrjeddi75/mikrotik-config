@@ -242,6 +242,12 @@
     summary.textContent = 'دستیار: شبکه‌های ' + groups.join('، ') + ' با آدرس و DHCP جدا ساخته می‌شوند. ' +
       (method && method.value === 'managed' ? 'یک پورت برای اتصال سوییچ VLANدار استفاده می‌شود.' : 'برای هر شبکه یک پورت فیزیکی جدا در نظر گرفته می‌شود.') +
       (map.length ? ' نگاشت فعلی پورت‌ها: ' + map.join('؛ ') + '.' : '');
+    if (checked('lan-segment-cameras')) {
+      var nvrIp = val('lan-nvr-ip').trim();
+      summary.textContent += nvrIp
+        ? ' شبکه دوربین‌ها از شبکه‌های دیگر جداست؛ فقط NVR با آدرس ' + nvrIp + ' اجازه اتصال به دوربین‌ها را دارد.'
+        : ' شبکه دوربین‌ها از شبکه‌های دیگر جداست؛ تا زمان معرفی IP دستگاه ضبط (NVR)، دسترسی بین شبکه کارکنان و دوربین‌ها بسته می‌ماند.';
+    }
   }
 
   function updateLanAssistantSummary() {
