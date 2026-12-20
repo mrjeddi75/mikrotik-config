@@ -673,6 +673,30 @@
             out.push(err('lan.networkPlan.nvrIp', 'آدرس NVR باید یک آدرس آزاد در شبکه کارکنان باشد؛ آدرس Gateway، Network یا Broadcast قابل استفاده نیست.'));
           }
         }
+        if (lanPlan.nvrRestrictPorts === true) {
+          if (!nvrIp) out.push(err('lan.networkPlan.nvrRestrictPorts', 'برای محدودسازی پورت‌ها، ابتدا IP دستگاه NVR را وارد کنید.'));
+          var portLists = [
+            { key: 'lan.networkPlan.nvrTcpPorts', value: String(lanPlan.nvrTcpPorts || '').trim(), label: 'TCP' },
+            { key: 'lan.networkPlan.nvrUdpPorts', value: String(lanPlan.nvrUdpPorts || '').trim(), label: 'UDP' }
+          ];
+          var anyNvrPort = false;
+          portLists.forEach(function (entry) {
+            if (!entry.value) return;
+            var seenPorts = {};
+            entry.value.split(',').forEach(function (rawPort) {
+              var port = rawPort.trim();
+              if (!isValidPort(port)) {
+                out.push(err(entry.key, 'فهرست پورت‌های ' + entry.label + ' NVR نامعتبر است؛ فقط شماره پورت‌های 1 تا 65535 را با کاما جدا کنید.'));
+              } else if (seenPorts[port]) {
+                out.push(err(entry.key, 'پورت ' + port + ' در فهرست ' + entry.label + ' NVR تکراری است.'));
+              } else {
+                seenPorts[port] = true;
+                anyNvrPort = true;
+              }
+            });
+          });
+          if (!anyNvrPort) out.push(err('lan.networkPlan.nvrTcpPorts', 'برای محدودسازی، دست‌کم یک پورت TCP یا UDP وارد کنید.'));
+        }
         if (!cameraVlan) out.push(err('lan.networkPlan.cameras', 'شبکه دوربین‌ها انتخاب شده اما VLAN مربوط به دوربین‌ها پیدا نشد.'));
       }
 
