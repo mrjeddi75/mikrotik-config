@@ -67,6 +67,32 @@
     assert(errs.length === 0, (label || 'noErrors') + ' — خطاهای غیرمنتظره: ' + errs.map(function (e) { return e.message; }).join(' | '));
   }
 
+  test('دستیار LAN: پورت WAN از فهرست پورت‌های LAN حذف می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.interface = 'ether2';
+    cfg.lan.ports = ['ether2', 'ether3', 'ether4'];
+    A.normalizeLanPorts(cfg);
+    assertEq(cfg.lan.ports.join(','), 'ether3,ether4', 'WAN port must not remain in LAN');
+  });
+
+  test('دستیار LAN: نام فعلی و نام جدید WAN هر دو رزرو می‌شوند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.interface = 'ether1';
+    cfg.wan.name = 'internet';
+    cfg.lan.ports = ['ether1', 'ether2', 'internet', 'ether3'];
+    A.normalizeLanPorts(cfg);
+    assertEq(cfg.lan.ports.join(','), 'ether2,ether3', 'WAN interface aliases must be excluded');
+  });
+
+  test('دستیار LAN: اگر همه‌ی پورت‌ها با WAN تداخل داشته باشند، یک پورت آزاد پیشنهاد می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.interface = 'ether2';
+    cfg.wan.name = 'ether2';
+    cfg.lan.ports = ['ether2'];
+    A.normalizeLanPorts(cfg);
+    assertEq(cfg.lan.ports.join(','), 'ether3', 'assistant should choose first free LAN port');
+  });
+
   test('دستیار: پروفایل خانه و سازمان کوچک هر دو سناریوی پایه دارند اما هویتشان حفظ می‌شود', function () {
     assertEq(A.resolveScenario('home', { guest: false }), 'basic', 'سناریوی خانه');
     assertEq(A.resolveScenario('small', { guest: false }), 'basic', 'سناریوی سازمان کوچک');
