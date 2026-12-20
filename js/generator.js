@@ -160,19 +160,23 @@
     return out;
   }
 
-  function ifaceListSection(cfg, lanIfaces, guestIfaces) {
+  function ifaceListSection(cfg, lanIfaces, guestIfaces, cameraIfaces) {
     var out = [];
     out.push('# --- فهرست اینترفیس‌ها ---');
     out.push('# اگر فهرست WAN یا LAN از قبل وجود داشته باشد، خطای تکراری‌بودن ممکن است نمایش داده شود؛ اعضا را بررسی کنید.');
     out.push('/interface list add name=WAN');
     out.push('/interface list add name=LAN');
     if (guestIfaces && guestIfaces.length) out.push('/interface list add name=GUEST');
+    if (cameraIfaces && cameraIfaces.length) out.push('/interface list add name=CAMERAS');
     out.push('/interface list member add list=WAN interface=' + outIface(cfg));
     lanIfaces.forEach(function (i) {
       out.push('/interface list member add list=LAN interface=' + i);
     });
     (guestIfaces || []).forEach(function (i) {
       out.push('/interface list member add list=GUEST interface=' + i);
+    });
+    (cameraIfaces || []).forEach(function (i) {
+      out.push('/interface list member add list=CAMERAS interface=' + i);
     });
     return out;
   }
@@ -323,14 +327,20 @@
 
     // فهرست‌ها باید پیش از قواعد فایروال ساخته شوند تا ارجاع به LAN/GUEST معتبر باشد.
     var guestIfaces = [];
+    var cameraIfaces = [];
     var lanIfaces = vlans.filter(function (vn) {
+      var ifaceName = 'vlan' + vn.id + '-' + vn.name;
       if (withGuest && Number(vn.id) === Number(cfg.guest && cfg.guest.vlanId)) {
-        guestIfaces.push('vlan' + vn.id + '-' + vn.name);
+        guestIfaces.push(ifaceName);
+        return false;
+      }
+      if (vn.name === 'cameras' || (cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras && vn.name === 'cameras')) {
+        cameraIfaces.push(ifaceName);
         return false;
       }
       return true;
     }).map(function (vn) { return 'vlan' + vn.id + '-' + vn.name; });
-    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, lanIfaces, guestIfaces) });
+    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, lanIfaces, guestIfaces, cameraIfaces) });
 
     // مهمان
     if (withGuest) {
@@ -350,6 +360,30 @@
       fr.push('/ip firewall filter remove [find where comment="mikrotik-config:guest-forward-anchor"]');
       fr.push('# شبکه مهمان از فهرست LAN جداست؛ در بسته امنیتی فقط DHCP و DNS (در صورت فعال بودن DNS روتر) مجاز می‌شوند.');
       sections.push({ title: 'شبکه‌ی مهمان', lines: fr });
+    }
+
+    // جداسازی شبکه دوربین‌ها؛ فقط NVR مشخص‌شده از شبکه کارکنان می‌تواند به دوربین‌ها متصل شود.
+    if (cameraIfaces.length) {
+      var cameraIf = cameraIfaces[0];
+      var staffVlan = vlans.filter(function (vn) { return vn.name === 'staff'; })[0] ||
+        vlans.filter(function (vn) { return vn.name !== 'guest' && vn.name !== 'cameras'; })[0];
+      var nvrIp = String(cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.nvrIp || '').trim();
+      var cameraRules = [];
+      cameraRules.push('# --- جداسازی شبکه دوربین‌ها ---');
+      cameraRules.push('# دسترسی دوربین‌ها به شبکه کارکنان، مهمان و سایر شبکه‌های داخلی مسدود است.');
+      cameraRules.push('# فقط NVR با IP مشخص‌شده می‌تواند از شبکه کارکنان به VLAN دوربین‌ها متصل شود.');
+      cameraRules.push('# قواعد با لنگر در ابتدای زنجیره forward قرار می‌گیرند تا پیش از قواعد عمومی بررسی شوند.');
+      cameraRules.push(':local cameraForwardRules [/ip firewall filter find where chain=forward]');
+      cameraRules.push(':if ([:len $cameraForwardRules] > 0) do={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:camera-forward-anchor" place-before=[:pick $cameraForwardRules 0] } else={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:camera-forward-anchor" }');
+      if (nvrIp && staffVlan) {
+        var staffIf = 'vlan' + staffVlan.id + '-' + staffVlan.name;
+        cameraRules.push('/ip firewall filter add chain=forward in-interface=' + staffIf + ' out-interface=' + cameraIf + ' src-address=' + nvrIp + ' action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه NVR مشخص‌شده به شبکه دوربین‌ها'));
+      }
+      cameraRules.push('/ip firewall filter add chain=forward out-interface=' + cameraIf + ' in-interface-list=LAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('ممنوعیت دسترسی سایر دستگاه‌های شبکه کارکنان به دوربین‌ها'));
+      cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=!WAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: ممنوعیت دسترسی به شبکه‌های داخلی'));
+      cameraRules.push('/ip firewall filter remove [find where comment="mikrotik-config:camera-forward-anchor"]');
+      cameraRules.push(nvrIp ? '# NVR مجاز: ' + nvrIp + ' — سایر دستگاه‌های شبکه کارکنان به دوربین‌ها دسترسی ندارند.' : '# آدرس NVR تعریف نشده است؛ دسترسی بین شبکه کارکنان و دوربین‌ها به‌صورت پیش‌فرض مسدود می‌ماند.');
+      sections.push({ title: 'جداسازی شبکه دوربین‌ها', lines: cameraRules });
     }
 
     sections.push({ title: 'DNS', lines: dnsSection(cfg) });
