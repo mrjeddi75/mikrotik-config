@@ -793,6 +793,14 @@
       items.push({ label: 'VLAN Filtering', value: 'فعال (در انتهای پیکربندی)' });
     }
 
+    var cameraNetwork = (cfg.vlans || []).filter(function (v) { return v && v.name === 'cameras'; })[0];
+    if (cameraNetwork) {
+      items = g('شبکه دوربین‌ها');
+      items.push({ label: 'دسترسی شبکه', value: 'از شبکه کارکنان و مهمان جدا؛ ارتباط به سایر شبکه‌های داخلی مسدود است.' });
+      var nvr = String(cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.nvrIp || '').trim();
+      items.push({ label: 'دستگاه ضبط (NVR)', value: nvr ? ('فقط این IP از شبکه کارکنان مجاز است: ' + nvr) : 'IP مشخص نشده؛ دسترسی کارکنان به دوربین‌ها مسدود است.' });
+    }
+
     if ((cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest) {
       items = g('شبکه‌ی مهمان');
       items.push({ label: 'VLAN مهمان', value: String(cfg.guest.vlanId) });
