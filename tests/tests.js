@@ -333,6 +333,10 @@
     assert(r.indexOf('/ipv6 firewall filter add chain=input protocol=icmpv6 action=accept') !== -1, 'ICMPv6 input rule missing');
     assert(r.indexOf('/ipv6 firewall filter add chain=input action=drop') !== -1, 'IPv6 input default drop missing');
     assert(r.indexOf('chain=forward in-interface-list=LAN out-interface-list=WAN action=accept') !== -1, 'IPv6 LAN to WAN rule missing');
+    assert(r.indexOf('chain=forward in-interface-list=WAN out-interface-list=LAN protocol=icmpv6 action=accept') === -1, 'Unrestricted WAN to LAN ICMPv6 must not be accepted');
+    var relatedForwardIndex = r.indexOf('chain=forward connection-state=established,related,untracked action=accept');
+    var unsolicitedDropIndex = r.indexOf('chain=forward in-interface-list=WAN out-interface-list=LAN connection-state=new action=drop');
+    assert(relatedForwardIndex !== -1 && unsolicitedDropIndex !== -1 && relatedForwardIndex < unsolicitedDropIndex, 'Related ICMPv6 errors must be handled before unsolicited WAN traffic is dropped');
     assert(r.indexOf('chain=forward in-interface-list=WAN out-interface-list=LAN connection-state=new action=drop') !== -1, 'IPv6 unsolicited WAN to LAN drop missing');
   });
 
