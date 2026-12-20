@@ -375,7 +375,7 @@
     return Number(m[1]) * multiplier;
   }
 
-  function checkPortForward(pf, knownSubnets, knownGateways, out) {
+  function checkPortForward(pf, knownSubnets, knownGateways, out, wan) {
     if (!pf || !pf.enabled) return;
     var rules = Array.isArray(pf.rules) ? pf.rules : [];
     if (!rules.length) {
@@ -384,7 +384,7 @@
     }
     out.push(warn('portForward', 'پورت فوروارد معمولاً به IP عمومی ثابت نیاز دارد و سرویس داخلی را در معرض اینترنت قرار می‌دهد؛ حتماً پورت‌ها را غیرپیش‌فرض و رمزها را قوی انتخاب کنید.'));
     out.push(warn('portForward.filter', 'این بخش فقط NAT را می‌سازد؛ اگر در chain=forward قاعده Drop دارید، باید ترافیک connection-nat-state=dstnat را از WAN به‌صورت محدود و آگاهانه مجاز کنید.'));
-    if (pf.hairpin === true && (!cfg.wan || cfg.wan.connectionMode !== 'bridge')) out.push(err('pf.hairpin', 'Hairpin NAT فقط زمانی قابل استفاده است که مودم در حالت Bridge باشد و آدرس عمومی روی خود MikroTik قرار بگیرد.'));
+    if (pf.hairpin === true && (!wan || wan.connectionMode !== 'bridge')) out.push(err('pf.hairpin', 'Hairpin NAT فقط زمانی قابل استفاده است که مودم در حالت Bridge باشد و آدرس عمومی روی خود MikroTik قرار بگیرد.'));
     if (pf.hairpin === true) out.push(warn('pf.hairpin', 'Hairpin NAT فقط برای کلاینت‌های عضو فهرست LAN ساخته می‌شود؛ شبکه مهمان و دوربین‌ها شامل آن نیستند. قواعد Drop سفارشی در chain=forward را بررسی کنید.'));
     var used = {};
     rules.forEach(function (r, i) {
@@ -882,7 +882,7 @@
       }
     }
     if (cfg.features && cfg.features.hotspot && isValidCIDR(cfg.hotspot && cfg.hotspot.network)) { knownSubnets.push(cfg.hotspot.network); if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway); }
-    checkPortForward(extras.portForward, knownSubnets, knownGateways, out);
+    checkPortForward(extras.portForward, knownSubnets, knownGateways, out, cfg.wan);
     var system = cfg.system || {};
     if (system.ntp && system.ntp.enabled) {
       [system.ntp.primary, system.ntp.secondary].filter(Boolean).forEach(function (host) {
