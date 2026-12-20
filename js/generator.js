@@ -379,7 +379,17 @@
       cameraRules.push(':if ([:len $cameraForwardRules] > 0) do={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:camera-forward-anchor" place-before=[:pick $cameraForwardRules 0] } else={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:camera-forward-anchor" }');
       if (nvrIp && staffVlan) {
         var staffIf = 'vlan' + staffVlan.id + '-' + staffVlan.name;
-        cameraRules.push('/ip firewall filter add chain=forward in-interface=' + staffIf + ' out-interface=' + cameraIf + ' src-address=' + nvrIp + ' action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه NVR مشخص‌شده به شبکه دوربین‌ها'));
+        var nvrPlan = cfg.lan && cfg.lan.networkPlan || {};
+        if (nvrPlan.nvrRestrictPorts === true) {
+          String(nvrPlan.nvrTcpPorts || '').split(',').map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (port) {
+            cameraRules.push('/ip firewall filter add chain=forward in-interface=' + staffIf + ' out-interface=' + cameraIf + ' src-address=' + nvrIp + ' protocol=tcp dst-port=' + port + ' connection-state=new action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه NVR به دوربین‌ها TCP/' + port));
+          });
+          String(nvrPlan.nvrUdpPorts || '').split(',').map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (port) {
+            cameraRules.push('/ip firewall filter add chain=forward in-interface=' + staffIf + ' out-interface=' + cameraIf + ' src-address=' + nvrIp + ' protocol=udp dst-port=' + port + ' connection-state=new action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه NVR به دوربین‌ها UDP/' + port));
+          });
+        } else {
+          cameraRules.push('/ip firewall filter add chain=forward in-interface=' + staffIf + ' out-interface=' + cameraIf + ' src-address=' + nvrIp + ' action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه NVR مشخص‌شده به شبکه دوربین‌ها'));
+        }
         cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface=' + staffIf + ' dst-address=' + nvrIp + ' connection-state=established,related action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه پاسخ دوربین‌ها به ارتباط آغازشده توسط NVR'));
       }
       var cameraInternet = !(cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameraInternet === false);
