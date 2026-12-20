@@ -1007,6 +1007,7 @@
     updateMode();
     renderVlanRows();
     renderPortRows();
+    updateGuestOptions();
     updateFeatureFields();
     updateOnboardingSummary();
   }
@@ -1211,18 +1212,15 @@
     var autosave = S.loadAutosave();
     var cfg = autosave && autosave.cfg ? autosave.cfg : T.defaultConfig('basic');
     if (settings.routerosVersion && (!cfg.routerosVersion)) cfg.routerosVersion = settings.routerosVersion;
+    var onboarding = A.resolveOnboarding(cfg, settings);
+    state.profile = onboarding.profile;
+    state.level = onboarding.level;
+    state.mode = state.level === 'advanced' ? 'pro' : 'simple';
 
     renderTemplates();
     bindToolbar();
     bindEvents();
     applyConfig(cfg);
-    var onboarding = A.resolveOnboarding(cfg, settings);
-    state.profile = onboarding.profile;
-    state.level = onboarding.level;
-    state.mode = state.level === 'advanced' ? 'pro' : 'simple';
-    state.cfg.profile = state.profile;
-    state.cfg.level = state.level;
-    updateMode();
     updateOnboardingSummary();
     refreshSavedList();
     if (autosave) status('آخرین وضعیت فرم بازیابی شد (ذخیره‌ی خودکار مرورگر).');
