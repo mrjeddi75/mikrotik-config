@@ -93,6 +93,46 @@
     assertEq(cfg.lan.ports.join(','), 'ether3', 'assistant should choose first free LAN port');
   });
 
+  test('دستیار شبکه: شبکه‌های کارکنان، مهمان و دوربین‌ها را با پورت‌های مستقل می‌سازد', function () {
+    var cfg = T.defaultConfig('basic');
+    var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    assert(result.ok, 'segmented plan should be accepted');
+    assertEq(cfg.scenario, 'vlan', 'segmentation must use VLAN scenario');
+    assertEq(cfg.vlans.map(function(v){return v.name;}).join(','), 'staff,guest,cameras', 'expected network groups');
+    assertEq(cfg.ports.map(function(p){return p.interface + ':' + p.untagged;}).join(','), 'ether2:10,ether3:20,ether4:30', 'each network gets a separate access port');
+    assertEq(cfg.features.guest, true, 'guest isolation feature should be enabled');
+    noErrors(V.validateProject(cfg), 'segmented direct-port plan');
+    var output = G.generateProject(cfg, { now: '2026-01-01T00:00:00Z' }).rsc;
+    assert(output.indexOf('vlan-ids=10') !== -1 && output.indexOf('vlan-ids=20') !== -1 && output.indexOf('vlan-ids=30') !== -1, 'output must include each VLAN');
+  });
+
+  test('دستیار شبکه: برای سوییچ مدیریتی یک Trunk با همه VLANها می‌سازد', function () {
+    var cfg = T.defaultConfig('basic');
+    var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: false, managedSwitch: true });
+    assert(result.ok, 'managed-switch plan should be accepted');
+    assertEq(cfg.ports.length, 1, 'one uplink only');
+    assertEq(cfg.ports[0].interface, 'ether2', 'first free port is uplink');
+    assertEq(cfg.ports[0].isTrunk, true, 'uplink must be trunk');
+    assertEq(cfg.ports[0].tagged.join(','), '10,20', 'trunk must carry selected VLANs');
+    noErrors(V.validateProject(cfg), 'managed switch plan');
+  });
+
+  test('دستیار شبکه: پورت WAN و نام آن از انتخاب پورت‌های شبکه جدا حذف می‌شوند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.interface = 'ether2';
+    cfg.wan.name = 'ether3';
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: false, managedSwitch: false });
+    assertEq(cfg.ports.map(function(p){return p.interface;}).join(','), 'ether4,ether5', 'WAN physical and alias must not be used by LAN');
+  });
+
+  test('دستیار شبکه: انتخاب یک شبکه، سناریوی پایه را حفظ می‌کند', function () {
+    var cfg = T.defaultConfig('vlan');
+    var result = A.configureLanPlan(cfg, { layout: 'single', guest: false, cameras: false, managedSwitch: false });
+    assert(result.ok, 'single plan should be accepted');
+    assertEq(cfg.scenario, 'basic', 'single network should use basic generator');
+    assertEq(cfg.features.guest, false, 'guest feature should be disabled');
+  });
+
   test('دستیار: پروفایل خانه و سازمان کوچک هر دو سناریوی پایه دارند اما هویتشان حفظ می‌شود', function () {
     assertEq(A.resolveScenario('home', { guest: false }), 'basic', 'سناریوی خانه');
     assertEq(A.resolveScenario('small', { guest: false }), 'basic', 'سناریوی سازمان کوچک');
