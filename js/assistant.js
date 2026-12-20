@@ -100,6 +100,25 @@
     }return c;
   }
 
+  function normalizeLanPorts(cfg) {
+    var c = cfg || {};
+    c.wan = c.wan || {};
+    c.lan = c.lan || {};
+    var wanPorts = [String(c.wan.interface || '').trim(), String(c.wan.name || '').trim()].filter(Boolean);
+    var ports = Array.isArray(c.lan.ports) ? c.lan.ports : [];
+    c.lan.ports = ports.filter(function (name, index) {
+      return name && wanPorts.indexOf(String(name).trim()) === -1 &&
+        ports.indexOf(name) === index;
+    });
+    if (c.lan.ports.length === 0) {
+      var fallback = ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (name) {
+        return wanPorts.indexOf(name) === -1;
+      })[0];
+      if (fallback) c.lan.ports = [fallback];
+    }
+    return c;
+  }
+
   function resolveOnboarding(cfg, settings) {
     var c = cfg || {};
     var s = settings || {};
@@ -112,5 +131,5 @@
     return { profile: profile, level: level };
   }
 
-  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology };
+  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts };
 });
