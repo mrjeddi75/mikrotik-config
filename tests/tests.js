@@ -125,6 +125,12 @@
     assertEq(cfg.ports.map(function(p){return p.interface;}).join(','), 'ether4,ether5', 'WAN physical and alias must not be used by LAN');
   });
 
+  test('دستیار شبکه: بدون انتخاب بخش دوم، طرح چندشبکه‌ای را نمی‌پذیرد', function () {
+    var cfg = T.defaultConfig('basic');
+    var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: false, cameras: false, managedSwitch: false });
+    assertEq(result.ok, false, 'a segmented plan needs at least two network groups');
+  });
+
   test('دستیار شبکه: انتخاب یک شبکه، سناریوی پایه را حفظ می‌کند', function () {
     var cfg = T.defaultConfig('vlan');
     var result = A.configureLanPlan(cfg, { layout: 'single', guest: false, cameras: false, managedSwitch: false });
