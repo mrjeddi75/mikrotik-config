@@ -382,6 +382,12 @@
         cameraRules.push('/ip firewall filter add chain=forward in-interface=' + staffIf + ' out-interface=' + cameraIf + ' src-address=' + nvrIp + ' action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه NVR مشخص‌شده به شبکه دوربین‌ها'));
         cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface=' + staffIf + ' dst-address=' + nvrIp + ' connection-state=established,related action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('اجازه پاسخ دوربین‌ها به ارتباط آغازشده توسط NVR'));
       }
+      var cameraInternet = !(cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameraInternet === false);
+      if (cameraInternet) {
+        cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: اجازه دسترسی به اینترنت'));
+      } else {
+        cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=WAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: مسدودسازی دسترسی به اینترنت'));
+      }
       cameraRules.push('/ip firewall filter add chain=forward out-interface=' + cameraIf + ' in-interface-list=LAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('ممنوعیت دسترسی سایر دستگاه‌های شبکه کارکنان به دوربین‌ها'));
       cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=!WAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: ممنوعیت دسترسی به شبکه‌های داخلی'));
       cameraRules.push('/ip firewall filter remove [find where comment="mikrotik-config:camera-forward-anchor"]');
