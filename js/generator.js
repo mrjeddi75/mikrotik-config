@@ -281,7 +281,6 @@
     b.push('');
     b.push('# ⚠️ فقط پس از بررسی جدول بالا، VLAN Filtering را روشن کنید.');
     b.push('# اگر پورت trunk یا دسترسی را اشتباه ببندید، ارتباط شما با روتر قطع می‌شود.');
-    b.push('/interface bridge set ' + bridgeName + ' vlan-filtering=yes');
     if (v === '6') {
       b.push('');
       b.push(verNote(v,
@@ -750,6 +749,13 @@
     }
     var extras = buildExtras(cfg).concat(buildSystemSections(cfg));
     if (extras.length) sections.splice(sections.length - 1, 0, ...extras);
+    if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') {
+      sections.push({ title: 'فعال‌سازی نهایی VLAN Filtering', lines: [
+        '# این مرحله عمداً آخرین مرحله است: ابتدا VLAN interface، IP، DHCP و قواعد امنیتی ساخته می‌شوند.',
+        '# پیش از اعمال، مطمئن شوید پورت مدیریت در VLAN صحیح قرار دارد و مسیر دسترسی به CPU/Bridge در جدول VLAN مجاز است.',
+        '/interface bridge set ' + cfg.bridge.name + ' vlan-filtering=yes'
+      ] });
+    }
     return sections;
   }
 

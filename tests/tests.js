@@ -869,8 +869,12 @@
     assert(r.rsc.indexOf('vlan-ids=20 tagged=bridge1,ether2 untagged=ether4') !== -1, 'bridge vlan entry 2 نیست');
     assert(r.rsc.indexOf('/interface vlan add name=vlan10-office vlan-id=10 interface=bridge1') !== -1, 'vlan iface نیست');
     assert(r.rsc.indexOf('/interface bridge set bridge1 vlan-filtering=yes') !== -1, 'vlan-filtering نیست');
-    // فعال‌سازی vlan-filtering باید بعد از جدول VLAN باشد
-    assert(r.rsc.indexOf('/interface bridge set bridge1 vlan-filtering=yes') > r.rsc.indexOf('vlan-ids=20'), 'ترتیب vlan-filtering اشتباه');
+    // فیلتر VLAN باید پس از جدول VLAN، اینترفیس‌های VLAN، IP و DHCP فعال شود.
+    var filteringIndex = r.rsc.indexOf('/interface bridge set bridge1 vlan-filtering=yes');
+    assert(filteringIndex > r.rsc.indexOf('vlan-ids=20'), 'filtering must follow the VLAN table');
+    assert(filteringIndex > r.rsc.indexOf('/interface vlan add name=vlan20-guest'), 'filtering must follow VLAN interface creation');
+    assert(filteringIndex > r.rsc.indexOf('/ip dhcp-server add name=dhcp-vlan20'), 'filtering must follow DHCP configuration');
+    assert(filteringIndex > r.rsc.indexOf('# بخش: یادآوری ایمنی'), 'filtering must be the final configuration section');
   });
 
   test('generateProject: شبکه‌ی مهمان — قواعد جداسازی', function () {
