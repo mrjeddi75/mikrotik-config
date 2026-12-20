@@ -886,7 +886,15 @@
     var system = cfg.system || {};
     if (system.ntp && system.ntp.enabled) {
       [system.ntp.primary, system.ntp.secondary].filter(Boolean).forEach(function (host) {
-        if (String(host).length > 253 || !String(host).trim().split('.').every(function (label) { return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label); })) out.push(err('system.ntp', 'نام سرور NTP نامعتبر است: ' + host));
+        var value = String(host).trim();
+        var validHostname = value.length <= 253 && value.split('.').every(function (label) {
+          return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label);
+        });
+        if (String(cfg.routerosVersion) === '6' ? !isValidIPv4(value) : !(isValidIPv4(value) || validHostname)) {
+          out.push(err('system.ntp', String(cfg.routerosVersion) === '6'
+            ? 'RouterOS v6 فقط آدرس IPv4 برای NTP می‌پذیرد؛ به‌جای نام دامنه، IP سرور را وارد کنید: ' + host
+            : 'نام یا آدرس سرور NTP نامعتبر است: ' + host));
+        }
       });
       if (!system.ntp.primary) out.push(err('system.ntp', 'سرور اصلی NTP را وارد کنید.'));
     }

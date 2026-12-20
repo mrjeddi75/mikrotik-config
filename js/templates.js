@@ -36,7 +36,7 @@
       dns: { servers: '8.8.8.8,1.1.1.1', allowRemote: false },
       nat: { masquerade: true },
       features: { guest: false, hotspot: false },
-      system: { ntp: { enabled: false, primary: 'time.cloudflare.com', secondary: 'pool.ntp.org' }, adminUser: { enabled: false, name: 'netadmin' } },
+      system: { ntp: { enabled: false, primary: '162.159.200.1', secondary: '162.159.200.123' }, adminUser: { enabled: false, name: 'netadmin' } },
       extras: {
         portForward: { enabled: false, rules: [] },
         security: { enabled: false, allowIcmp: true, ipv6Enabled: false },
