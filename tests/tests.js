@@ -1172,6 +1172,8 @@
   test('فایروال VLAN دوربین: DHCP و DNS لازم به روتر مجاز و دسترسی مدیریتی مسدود است', function () {
     var cfg = T.defaultConfig('basic');
     A.configureLanPlan(cfg, { layout: 'segmented', cameras: true });
+    cfg.dns = cfg.dns || {};
+    cfg.dns.allowRemote = true;
     cfg.extras = { security: { enabled: true, allowIcmp: false } };
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     var dhcp = r.indexOf('in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept');
