@@ -185,22 +185,42 @@
 
   /* --------------------------- خواندن/نوشتن فرم -------------------------- */
 
+  function updateLanAssistantSummary() {
+    var summary = $('lan-assistant-summary');
+    if (!summary) return;
+    var wanPort = val('wan-interface') || 'ether1';
+    var selected = Array.prototype.map.call(
+      document.querySelectorAll('#lan-ports input[type="checkbox"]:checked'),
+      function (cb) { return cb.value; }
+    );
+    var network = val('lan-ip') || '192.168.1.1/24';
+    var dhcpText = checked('lan-dhcp-enabled') ? 'آدرس‌دهی خودکار روشن است' : 'آدرس‌دهی خودکار خاموش است';
+    summary.textContent = 'دستیار: ' +
+      (selected.length ? 'پورت‌های داخلی ' + selected.join('، ') : 'هنوز پورتی برای شبکه‌ی داخلی انتخاب نشده') +
+      '؛ پورت ' + wanPort + ' فقط برای اینترنت رزرو است. شبکه‌ی داخلی: ' + network + '؛ ' + dhcpText + '.';
+  }
+
   function renderLanPortChecks() {
     var box = $('lan-ports');
     if (!box) return;
+    A.normalizeLanPorts(state.cfg);
     var selected = state.cfg.lan.ports || [];
+    var wanPorts = [val('wan-interface') || state.cfg.wan.interface, val('wan-name') || state.cfg.wan.name];
     box.innerHTML = '';
     IFACE_CHOICES.forEach(function (name) {
+      var isWan = wanPorts.indexOf(name) !== -1;
       var label = document.createElement('label');
       var cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.value = name;
-      cb.checked = selected.indexOf(name) !== -1;
+      cb.checked = !isWan && selected.indexOf(name) !== -1;
+      cb.disabled = isWan;
       cb.addEventListener('change', onFormChanged);
       label.appendChild(cb);
-      label.appendChild(document.createTextNode(' ' + name));
+      label.appendChild(document.createTextNode(isWan ? ' ' + name + ' — پورت اینترنت (رزرو)' : ' ' + name));
       box.appendChild(label);
     });
+    updateLanAssistantSummary();
   }
 
   function renderVlanRows() {
@@ -733,6 +753,7 @@
 
   function onFormChanged() {
     state.generated = null;
+    updateLanAssistantSummary();
     liveValidationDebounced();
   }
 
@@ -1132,8 +1153,9 @@
     // تغییرات فرم
     $('content').addEventListener('input', onFormChanged);
     $('content').addEventListener('change', function (e) {
-      if(e.target.name==='wan-topology'){collectConfig();A.applyWanTopology(state.cfg,e.target.value,val('wan-modem-ip'));applyConfig(state.cfg);}
-      if(e.target.id==='wan-modem-ip'&&document.querySelector('input[name="wan-topology"]:checked').value==='router'){collectConfig();A.applyWanTopology(state.cfg,'router',val('wan-modem-ip'));applyConfig(state.cfg);}
+      if(e.target.name==='wan-topology'){collectConfig();A.applyWanTopology(state.cfg,e.target.value,val('wan-modem-ip'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
+      if(e.target.id==='wan-modem-ip'&&document.querySelector('input[name="wan-topology"]:checked').value==='router'){collectConfig();A.applyWanTopology(state.cfg,'router',val('wan-modem-ip'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
+      if(e.target.id==='wan-interface'||e.target.id==='wan-name'){collectConfig();A.normalizeLanPorts(state.cfg);renderLanPortChecks();}
       if (e.target.name === 'wan-type') updateWanFields();
       if (e.target.id === 'lan-dhcp-enabled') updateWanFields();
       if (e.target.name === 'bw-mode') updateExtrasFields();

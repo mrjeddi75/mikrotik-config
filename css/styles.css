@@ -676,3 +676,9 @@ body { background: #f5f7fb; line-height: 1.7; font-size: 15px; }
 /* Guided WAN topology: hide manual uplink choices when the modem routes. */
 body.wan-router-mode .wan-manual-type { display: none !important; }
 .assistant-recommendation { margin: .55rem 0 0; padding: .65rem .8rem; border-inline-start: 3px solid var(--primary); background: var(--primary-soft); border-radius: 6px; font-size: .88rem; line-height: 1.8; }
+
+
+/* LAN assistant: clear defaults and prevent WAN/LAN port reuse. */
+#lan-assistant-summary { margin: .25rem 0 1rem; }
+#lan-ports label:has(input:disabled) { opacity: .58; cursor: not-allowed; }
+#lan-ports input:disabled { cursor: not-allowed; }
