@@ -73,6 +73,33 @@
     return c;
   }
 
+  function ipv4Number(ip) {
+    var p=String(ip||'').split('.'); if(p.length!==4)return null; var v=0;
+    for(var i=0;i<4;i++){if(!/^\d+$/.test(p[i])||Number(p[i])>255)return null;v=v*256+Number(p[i]);}
+    return v>>>0;
+  }
+  function networkRange(cidr,def){var p=String(cidr||'').split('/'),ip=ipv4Number(p[0]),n=p.length>1?Number(p[1]):def;if(ip===null||!Number.isInteger(n)||n<1||n>32)return null;var mask=(0xffffffff<<(32-n))>>>0,start=(ip&mask)>>>0;return{start:start,end:start+Math.pow(2,32-n)-1};}
+  function overlaps(a,b){return !!(a&&b&&a.start<=b.end&&b.start<=a.end);}
+  function chooseLanAddress(modemIp,currentLanIp){
+    var modem=networkRange(modemIp,24),current=networkRange(currentLanIp,24);
+    if(current&&modem&&!overlaps(current,modem))return currentLanIp;
+    if(!modem)return current?currentLanIp:'192.168.2.1/24';
+    for(var n=1;n<=254;n++){var candidate='192.168.'+n+'.1/24';if(!overlaps(networkRange(candidate,24),modem))return candidate;}
+    return '10.254.0.1/24';
+  }
+  function applyWanTopology(cfg,topology,modemIp){
+    var c=cfg||{};c.wan=c.wan||{};c.lan=c.lan||{};
+    c.wan.connectionMode=topology==='router'?'router':'bridge';c.wan.modemIp=String(modemIp||'192.168.1.1').trim();
+    if(topology==='router'){
+      c.wan.type='dhcp';c.wan.ip='';c.wan.gateway='';
+      c.lan.ip=chooseLanAddress(c.wan.modemIp,c.lan.ip||'192.168.1.1/24');
+      var o=c.lan.ip.split('/')[0].split('.'),base=o[0]+'.'+o[1]+'.'+o[2]+'.';
+      if(!c.lan.dhcpStart||String(c.lan.dhcpStart).indexOf(base)!==0)c.lan.dhcpStart=base+'100';
+      if(!c.lan.dhcpEnd||String(c.lan.dhcpEnd).indexOf(base)!==0)c.lan.dhcpEnd=base+'200';
+      c.lan.lease=c.lan.lease||'1d';c.wan.usePeerDns=true;
+    }return c;
+  }
+
   function resolveOnboarding(cfg, settings) {
     var c = cfg || {};
     var s = settings || {};
@@ -85,5 +112,5 @@
     return { profile: profile, level: level };
   }
 
-  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork };
+  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology };
 });

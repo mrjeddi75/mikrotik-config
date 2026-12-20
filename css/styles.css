@@ -672,3 +672,7 @@ body { background: #f5f7fb; line-height: 1.7; font-size: 15px; }
 .feature-select strong { font-size:.9rem; }
 .feature-select small { color:var(--ink-soft); font-size:.76rem; }
 @media(max-width:700px) { .feature-select-grid { grid-template-columns:1fr; } }
+
+/* Guided WAN topology: hide manual uplink choices when the modem routes. */
+body.wan-router-mode .wan-manual-type { display: none !important; }
+.assistant-recommendation { margin: .55rem 0 0; padding: .65rem .8rem; border-inline-start: 3px solid var(--primary); background: var(--primary-soft); border-radius: 6px; font-size: .88rem; line-height: 1.8; }

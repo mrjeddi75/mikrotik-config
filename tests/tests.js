@@ -105,6 +105,30 @@
     assertEq(enterprise.vlans.length, 2, 'VLAN مهمان باید به پروفایل موجود افزوده شود');
   });
 
+  test('WAN assistant chooses a non-overlapping LAN subnet behind a router modem', function () {
+    var cfg=T.defaultConfig('basic'); A.applyWanTopology(cfg,'router','192.168.1.1');
+    assertEq(cfg.wan.type,'dhcp','WAN should use DHCP');
+    assertEq(cfg.lan.ip,'192.168.2.1/24','LAN should avoid modem subnet');
+    assertEq(cfg.lan.dhcpStart,'192.168.2.100','DHCP start should follow LAN subnet');
+    assertEq(cfg.lan.dhcpEnd,'192.168.2.200','DHCP end should follow LAN subnet');
+  });
+  test('WAN assistant preserves a non-overlapping custom LAN subnet', function () {
+    var cfg=T.defaultConfig('basic');cfg.lan.ip='10.20.30.1/24';cfg.lan.dhcpStart='10.20.30.100';cfg.lan.dhcpEnd='10.20.30.200';
+    A.applyWanTopology(cfg,'router','192.168.1.1');assertEq(cfg.lan.ip,'10.20.30.1/24','custom LAN should be preserved');
+  });
+  test('WAN assistant moves an overlapping custom LAN subnet', function () {
+    var cfg=T.defaultConfig('basic');cfg.lan.ip='192.168.1.10/24';
+    A.applyWanTopology(cfg,'router','192.168.1.1');assertEq(cfg.lan.ip,'192.168.2.1/24','overlap should be resolved');
+  });
+  test('WAN assistant keeps the selected uplink type in bridge mode', function () {
+    var cfg=T.defaultConfig('basic');cfg.wan.type='pppoe';
+    A.applyWanTopology(cfg,'bridge','192.168.1.1');assertEq(cfg.wan.type,'pppoe','bridge should preserve PPPoE choice');
+  });
+  test('WAN validation rejects an invalid modem address in router mode', function () {
+    var cfg=T.defaultConfig('basic');cfg.wan.connectionMode='router';cfg.wan.modemIp='192.168.1.999';
+    assert(hasIssue(V.validateProject(cfg),'error','wan.modemIp',null),'invalid modem IP should be rejected');
+  });
+
   /* --------------------------- داده‌های نمونه ---------------------------- */
 
   function baseCfg(overrides) {
