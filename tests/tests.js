@@ -86,6 +86,18 @@
     assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'enterprise', level: 'simple' }).profile, 'home', 'پروفایل سازمان بزرگ نباید روی سناریوی پایه باقی بماند');
   });
 
+  test('دستیار: افزودن مهمان به پروفایل VLAN موجود، VLAN و پورت مستقل می‌سازد', function () {
+    var cfg = T.defaultConfig('vlan');
+    cfg.features.guest = true;
+    A.ensureGuestNetwork(cfg, T.defaultConfig);
+    assertEq(cfg.vlans.length, 2, 'باید یک VLAN مهمان اضافه شود');
+    assertEq(cfg.guest.vlanId, 20, 'شناسه VLAN مهمان');
+    assert(cfg.ports[0].tagged.indexOf(20) !== -1, 'پورت Trunk باید VLAN مهمان را حمل کند');
+    assert(cfg.ports.some(function (p) { return p.isAccess && Number(p.untagged) === 20; }), 'باید پورت دسترسی مهمان ساخته شود');
+    A.ensureGuestNetwork(cfg, T.defaultConfig);
+    assertEq(cfg.vlans.length, 2, 'اجرای دوباره نباید VLAN تکراری بسازد');
+  });
+
   /* --------------------------- داده‌های نمونه ---------------------------- */
 
   function baseCfg(overrides) {

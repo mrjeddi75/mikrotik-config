@@ -995,6 +995,7 @@
     }
     state.cfg.profile = state.profile;
     state.cfg.level = state.level;
+    if (scenario === 'vlan' && state.cfg.features.guest) A.ensureGuestNetwork(state.cfg, T.defaultConfig);
     if (scenario === 'vlan' && state.cfg.features.hotspot && state.cfg.vlans && state.cfg.vlans[0]) {
       var firstVlan = state.cfg.vlans[0];
       state.cfg.hotspot.interface = 'vlan' + firstVlan.id + '-' + firstVlan.name;
