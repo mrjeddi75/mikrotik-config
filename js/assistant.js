@@ -194,8 +194,8 @@
     var layout = o.layout === 'segmented' ? 'segmented' : 'single';
     var includeGuest = layout === 'segmented' && o.guest === true;
     var includeCameras = layout === 'segmented' && o.cameras === true;
-    var nvrIp = String(o.nvrIp || '').trim();
     var previousPlan = c.lan.networkPlan || {};
+    var nvrIp = String(o.nvrIp !== undefined ? o.nvrIp : previousPlan.nvrIp || '').trim();
     var nvrRestrictPorts = o.nvrRestrictPorts !== undefined ? o.nvrRestrictPorts === true : previousPlan.nvrRestrictPorts === true;
     var nvrTcpPorts = String(o.nvrTcpPorts !== undefined ? o.nvrTcpPorts : previousPlan.nvrTcpPorts || '').trim();
     var nvrUdpPorts = String(o.nvrUdpPorts !== undefined ? o.nvrUdpPorts : previousPlan.nvrUdpPorts || '').trim();
