@@ -110,7 +110,7 @@
   function computeSteps() {
     var sc = state.cfg.scenario, f = state.cfg.features || {};
     var steps = ['start', 'wan'];
-    steps.push('lan');
+    if (sc !== 'hotspot') steps.push('lan');
     // VLAN details are generated from safe defaults in Simple mode.
     // Only Advanced users need the low-level port/VLAN editor.
     if ((sc === 'vlan' || sc === 'vlan-guest') && state.mode === 'pro') steps.push('vlan');
