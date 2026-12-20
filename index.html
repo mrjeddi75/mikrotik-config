@@ -220,11 +220,15 @@
             <input id="lan-name" dir="ltr" placeholder="bridge-lan">
           </div>
           <div class="form-row">
-            <span class="label-like">کدام پورت‌ها به شبکه‌ی داخلی (کامپیوتر/سوییچ) وصل‌اند؟</span>
+            <span class="label-like">کدام پورت‌ها به دستگاه‌های داخلی وصل هستند؟</span>
+            <p class="hint" data-beginner-note>مثلاً کابل کامپیوتر، سوییچ یا اکسس‌پوینت را به این پورت‌ها وصل می‌کنید. پورت اینترنت به‌صورت خودکار از انتخاب خارج می‌شود.</p>
             <div class="checkbox-grid" id="lan-ports"></div>
-            <small class="hint">پورت‌هایی که دستگاه‌های داخلی به آن‌ها وصل می‌شوند (پورت مودم را انتخاب نکنید).</small>
+            <small class="hint pro-only">پورت‌های انتخاب‌شده عضو Bridge داخلی می‌شوند. هر پورت فقط می‌تواند نقش WAN یا LAN داشته باشد.</small>
           </div>
-          <div class="form-row">
+          <div class="assistant-recommendation" id="lan-assistant-summary" aria-live="polite">
+            دستیار: پورت‌های داخلی را انتخاب کنید؛ آدرس‌دهی و DHCP با مقادیر پیشنهادی انجام می‌شود.
+          </div>
+          <div class="form-row pro-only">
             <label for="lan-ip">آدرس روتر در شبکه‌ی داخلی (CIDR)</label>
             <input id="lan-ip" dir="ltr" placeholder="192.168.1.1/24">
             <small class="hint">
@@ -233,9 +237,9 @@
             </small>
           </div>
           <div class="form-row">
-            <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> به دستگاه‌ها به‌صورت خودکار IP بده (DHCP)</label>
+            <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> به دستگاه‌ها به‌صورت خودکار آدرس شبکه بده (پیشنهادی)</label>
           </div>
-          <div class="form-row" id="lan-dhcp-fields">
+          <div class="form-row pro-only" id="lan-dhcp-fields">
             <label for="lan-dhcp-start">محدوده‌ی IPهای خودکار — از</label>
             <input id="lan-dhcp-start" dir="ltr" placeholder="192.168.1.100">
             <label for="lan-dhcp-end">تا</label>
