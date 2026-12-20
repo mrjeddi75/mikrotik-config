@@ -207,7 +207,7 @@
     cfg.wan.modemIp = '192.168.10.1';
     var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
     assert(result.ok, 'segmented plan should be generated');
-    assertEq(cfg.vlans[0].subnet, '192.168.2.0/24', 'allocator should choose the first free /24');
+    assertEq(cfg.vlans[0].subnet, '192.168.11.0/24', 'allocator should choose the next free subnet after the preferred range');
     assert(!V.cidrsOverlap(cfg.vlans[0].subnet, '192.168.10.1/24'), 'staff VLAN must not overlap modem network');
     noErrors(V.validateProject(cfg), 'modem collision avoidance');
   });
