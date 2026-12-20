@@ -656,6 +656,17 @@
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه ICMPv6 ضروری از LAN به WAN'));
 
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اتصال LAN به اینترنت'));
+        if ((cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest) {
+          v6.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اینترنت برای شبکه مهمان'));
+        }
+        var cameraPlanForIpv6 = cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras;
+        if (cameraPlanForIpv6) {
+          if (cfg.lan.networkPlan.cameraInternet === false) {
+            v6.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: مسدودسازی اینترنت شبکه دوربین‌ها'));
+          } else {
+            v6.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اینترنت برای شبکه دوربین‌ها'));
+          }
+        }
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=LAN connection-state=new action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: جلوگیری از اتصال جدید اینترنت به LAN'));
         v6.push('/ipv6 firewall filter add chain=forward action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: مسدودسازی سایر مسیرهای عبوری'));
         v6.push('/ipv6 firewall filter remove [find where comment="mikrotik-config:ipv6-forward-anchor"]');
