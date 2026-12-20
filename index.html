@@ -214,12 +214,37 @@
           مقدار پیش‌فرض <code dir="ltr">192.168.1.1/24</code> برای اکثر خانه‌ها مناسب است.
         </p>
 
+        <div class="network-plan-block">
+          <span class="label-like">شبکه‌ی داخلی شما چه شکلی باشد؟</span>
+          <div class="radio-row">
+            <label><input type="radio" name="lan-layout" id="lan-layout-single" value="single" checked> یک شبکه برای همه دستگاه‌ها (پیشنهادی برای خانه و دفتر کوچک)</label>
+            <label><input type="radio" name="lan-layout" id="lan-layout-segmented" value="segmented"> چند شبکه جدا برای بخش‌های مختلف</label>
+          </div>
+          <div id="lan-segment-options" class="hidden">
+            <p class="hint">شبکه کارکنان همیشه ساخته می‌شود. در صورت نیاز، مهمان و دوربین‌ها را هم جدا می‌کنیم.</p>
+            <div class="checkbox-grid">
+              <label><input type="checkbox" id="lan-segment-guest"> شبکه جدا برای مهمان</label>
+              <label><input type="checkbox" id="lan-segment-cameras"> شبکه جدا برای دوربین‌ها</label>
+            </div>
+            <div class="form-row">
+              <span class="label-like">دستگاه‌ها چگونه به MikroTik وصل می‌شوند؟</span>
+              <div class="radio-row">
+                <label><input type="radio" name="lan-vlan-method" id="lan-vlan-direct" value="direct" checked> هر شبکه از یک پورت جدا روی MikroTik استفاده کند</label>
+                <label><input type="radio" name="lan-vlan-method" id="lan-vlan-managed" value="managed"> یک سوییچ مدیریتی/اکسس‌پوینت با پشتیبانی VLAN دارم</label>
+              </div>
+              <small class="hint">در حالت سوییچ مدیریتی، یک پورت Trunk به سوییچ وصل می‌شود و VLANها باید در خود سوییچ/اکسس‌پوینت نیز تنظیم شوند.</small>
+            </div>
+            <div class="assistant-recommendation" id="lan-plan-summary" aria-live="polite">دستیار: برای هر شبکه، آدرس جدا و DHCP مستقل ساخته می‌شود.</div>
+            <div class="warning-box hidden" id="lan-plan-warning" role="alert"></div>
+          </div>
+        </div>
+
         <div class="form-grid">
-          <div class="form-row pro-only">
+          <div class="form-row pro-only" id="lan-basic-name-row">
             <label for="lan-name">نام اینترفیس داخلی (بریج)</label>
             <input id="lan-name" dir="ltr" placeholder="bridge-lan">
           </div>
-          <div class="form-row">
+          <div class="form-row" id="lan-basic-ports-row">
             <span class="label-like">کدام پورت‌ها به دستگاه‌های داخلی وصل هستند؟</span>
             <p class="hint" data-beginner-note>مثلاً کابل کامپیوتر، سوییچ یا اکسس‌پوینت را به این پورت‌ها وصل می‌کنید. پورت اینترنت به‌صورت خودکار از انتخاب خارج می‌شود.</p>
             <div class="checkbox-grid" id="lan-ports"></div>
@@ -228,7 +253,7 @@
           <div class="assistant-recommendation" id="lan-assistant-summary" aria-live="polite">
             دستیار: پورت‌های داخلی را انتخاب کنید؛ آدرس‌دهی و DHCP با مقادیر پیشنهادی انجام می‌شود.
           </div>
-          <div class="form-row pro-only">
+          <div class="form-row pro-only" id="lan-basic-address-row">
             <label for="lan-ip">آدرس روتر در شبکه‌ی داخلی (CIDR)</label>
             <input id="lan-ip" dir="ltr" placeholder="192.168.1.1/24">
             <small class="hint">
@@ -236,7 +261,7 @@
               اگر مودم در حالت مسیریابی (نه Bridge) می‌ماند، برای جلوگیری از تداخل مودم را Bridge کنید یا به روتر بازه‌ی دیگری (مثل <code dir="ltr">192.168.2.1/24</code>) بدهید.
             </small>
           </div>
-          <div class="form-row">
+          <div class="form-row" id="lan-basic-dhcp-toggle">
             <label class="check-label"><input type="checkbox" id="lan-dhcp-enabled" checked> به دستگاه‌ها به‌صورت خودکار آدرس شبکه بده (پیشنهادی)</label>
           </div>
           <div class="form-row pro-only" id="lan-dhcp-fields">
@@ -246,7 +271,7 @@
             <input id="lan-dhcp-end" dir="ltr" placeholder="192.168.1.200">
             <small class="hint">آدرس روتر نباید داخل این محدوده باشد (مثلاً برای روتر 192.168.1.1، محدوده‌ی 100 تا 200 مناسب است).</small>
           </div>
-          <div class="form-row pro-only">
+          <div class="form-row pro-only" id="lan-basic-lease-row">
             <label for="lan-lease">مدت اجاره‌ی DHCP (Lease Time)</label>
             <input id="lan-lease" dir="ltr" placeholder="1d">
             <small class="hint">نمونه: <code dir="ltr">1d</code> (یک روز) یا <code dir="ltr">12h</code></small>

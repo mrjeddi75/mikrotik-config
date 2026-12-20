@@ -119,6 +119,59 @@
     return c;
   }
 
+  function configureLanPlan(cfg, options) {
+    var c = cfg || {};
+    var o = options || {};
+    c.wan = c.wan || {};
+    c.lan = c.lan || {};
+    c.features = c.features || {};
+    var layout = o.layout === 'segmented' ? 'segmented' : 'single';
+    var includeGuest = layout === 'segmented' && o.guest === true;
+    var includeCameras = layout === 'segmented' && o.cameras === true;
+    c.lan.networkPlan = {
+      layout: layout,
+      guest: includeGuest,
+      cameras: includeCameras,
+      managedSwitch: o.managedSwitch === true
+    };
+    c.features.guest = includeGuest;
+    if (layout === 'single' && !includeGuest) {
+      c.scenario = 'basic';
+      c.guest = { enabled: false, vlanId: null };
+      return { ok: true, ports: [] };
+    }
+
+    if (!includeGuest && !includeCameras) {
+      return { ok: false, message: 'برای ساخت چند شبکه، حداقل یک بخش دیگر مثل مهمان یا دوربین‌ها را هم انتخاب کنید.' };
+    }
+    var groups = [{ id: 10, name: 'staff', subnet: '192.168.10.0/24', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.100', dhcpEnd: '192.168.10.200', lease: '1d' }];
+    if (includeGuest) groups.push({ id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' });
+    if (includeCameras) groups.push({ id: 30, name: 'cameras', subnet: '192.168.30.0/24', gateway: '192.168.30.1', dhcpEnabled: true, dhcpStart: '192.168.30.100', dhcpEnd: '192.168.30.200', lease: '1d' });
+
+    var wanPorts = [String(c.wan.interface || '').trim(), String(c.wan.name || '').trim()];
+    var free = ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (p) {
+      return wanPorts.indexOf(p) === -1;
+    });
+    var required = o.managedSwitch === true ? 1 : groups.length;
+    if (free.length < required) {
+      return { ok: false, message: 'برای این چیدمان، تعداد پورت آزاد کافی نیست. پورت WAN را بررسی کنید یا تعداد شبکه‌ها را کاهش دهید.' };
+    }
+    var ports = [];
+    if (o.managedSwitch === true) {
+      ports.push({ interface: free[0], isTrunk: true, isAccess: false, tagged: groups.map(function (g) { return g.id; }), untagged: null });
+    } else {
+      groups.forEach(function (g, i) {
+        ports.push({ interface: free[i], isTrunk: false, isAccess: true, tagged: [], untagged: g.id });
+      });
+    }
+    c.scenario = 'vlan';
+    c.vlans = groups;
+    c.ports = ports;
+    c.bridge = c.bridge || { name: 'bridge1', protocolMode: 'rstp' };
+    c.guest = includeGuest ? { enabled: true, vlanId: 20 } : { enabled: false, vlanId: null };
+    return { ok: true, ports: ports };
+  }
+
   function resolveOnboarding(cfg, settings) {
     var c = cfg || {};
     var s = settings || {};
@@ -131,5 +184,5 @@
     return { profile: profile, level: level };
   }
 
-  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts };
+  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan };
 });

@@ -682,3 +682,11 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
 #lan-assistant-summary { margin: .25rem 0 1rem; }
 #lan-ports label:has(input:disabled) { opacity: .58; cursor: not-allowed; }
 #lan-ports input:disabled { cursor: not-allowed; }
+
+
+/* Guided network segmentation choices. */
+.network-plan-block { margin: 0 0 1.1rem; padding: 1rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, #fff); }
+.network-plan-block > .label-like { display:block; margin-bottom:.55rem; font-weight:700; }
+#lan-segment-options { margin-top:.8rem; padding-top:.7rem; border-top:1px solid var(--border); }
+#lan-segment-options .checkbox-grid { margin:.6rem 0; }
+#lan-plan-summary { margin-top:.8rem; }
