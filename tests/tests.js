@@ -96,6 +96,13 @@
     assert(cfg.ports.some(function (p) { return p.isAccess && Number(p.untagged) === 20; }), 'باید پورت دسترسی مهمان ساخته شود');
     A.ensureGuestNetwork(cfg, T.defaultConfig);
     assertEq(cfg.vlans.length, 2, 'اجرای دوباره نباید VLAN تکراری بسازد');
+
+    var enterprise = T.defaultConfig('vlan');
+    enterprise.guest = { enabled: true, vlanId: 10 }; // stale dropdown may still point to LAN
+    enterprise.features.guest = true;
+    A.ensureGuestNetwork(enterprise, T.defaultConfig);
+    assertEq(enterprise.guest.vlanId, 20, 'VLAN اصلی LAN نباید به‌عنوان مهمان انتخاب شود');
+    assertEq(enterprise.vlans.length, 2, 'VLAN مهمان باید به پروفایل موجود افزوده شود');
   });
 
   /* --------------------------- داده‌های نمونه ---------------------------- */
