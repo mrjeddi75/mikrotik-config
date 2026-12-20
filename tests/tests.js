@@ -83,6 +83,7 @@
   test('دستیار: سطح ساده/پیشرفته از تنظیمات ذخیره‌شده بازیابی می‌شود', function () {
     assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'small', level: 'advanced' }).level, 'advanced', 'سطح پیشرفته');
     assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'small', mode: 'pro' }).level, 'advanced', 'سازگاری تنظیم قدیمی');
+    assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'enterprise', level: 'simple' }).profile, 'home', 'پروفایل سازمان بزرگ نباید روی سناریوی پایه باقی بماند');
   });
 
   /* --------------------------- داده‌های نمونه ---------------------------- */

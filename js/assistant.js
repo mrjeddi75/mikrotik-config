@@ -27,7 +27,7 @@
     var scenario = c.scenario || 'basic';
     var profile = validProfile(c.profile) ? c.profile :
       (scenario === 'vlan' || scenario === 'vlan-guest' ? 'enterprise' :
-        (validProfile(s.profile) ? s.profile : 'home'));
+        (validProfile(s.profile) && s.profile !== 'enterprise' ? s.profile : 'home'));
     var level = validLevel(c.level) ? c.level :
       (validLevel(s.level) ? s.level : (s.mode === 'pro' ? 'advanced' : 'simple'));
     return { profile: profile, level: level };
