@@ -110,7 +110,7 @@
   function computeSteps() {
     var sc = state.cfg.scenario, f = state.cfg.features || {};
     var steps = ['start', 'wan'];
-    if (sc === 'basic' || sc === 'beginner') steps.push('lan');
+    steps.push('lan');
     // VLAN details are generated from safe defaults in Simple mode.
     // Only Advanced users need the low-level port/VLAN editor.
     if ((sc === 'vlan' || sc === 'vlan-guest') && state.mode === 'pro') steps.push('vlan');
@@ -184,6 +184,58 @@
   }
 
   /* --------------------------- خواندن/نوشتن فرم -------------------------- */
+
+  function applyLanPlanFromForm() {
+    collectConfig();
+    var layout = document.querySelector('input[name="lan-layout"]:checked');
+    var method = document.querySelector('input[name="lan-vlan-method"]:checked');
+    var options = {
+      layout: layout ? layout.value : 'single',
+      guest: checked('lan-segment-guest'),
+      cameras: checked('lan-segment-cameras'),
+      managedSwitch: !!(method && method.value === 'managed')
+    };
+    var result = A.configureLanPlan(state.cfg, options);
+    var warning = $('lan-plan-warning');
+    if (!result.ok) {
+      warning.textContent = result.message;
+      show(warning);
+      return;
+    }
+    hide(warning);
+    setChecked('feature-guest', !!(state.cfg.features && state.cfg.features.guest));
+    state.needVlan = state.cfg.scenario === 'vlan';
+    renderVlanRows();
+    renderPortRows();
+    updateGuestOptions();
+    state.steps = computeSteps();
+    renderStepper();
+    updateLanPlanSummary();
+    state.generated = null;
+    liveValidationDebounced();
+  }
+
+  function updateLanPlanSummary() {
+    var summary = $('lan-plan-summary');
+    var panel = $('lan-segment-options');
+    if (!summary || !panel) return;
+    var layout = document.querySelector('input[name="lan-layout"]:checked');
+    var segmented = !!(layout && layout.value === 'segmented');
+    panel.classList.toggle('hidden', !segmented);
+    if (!segmented) {
+      summary.textContent = 'دستیار: همه دستگاه‌ها در یک شبکه هستند؛ برای خانه و دفتر کوچک معمولاً همین کافی است.';
+      return;
+    }
+    var groups = ['کارکنان'];
+    if (checked('lan-segment-guest')) groups.push('مهمان');
+    if (checked('lan-segment-cameras')) groups.push('دوربین‌ها');
+    var method = document.querySelector('input[name="lan-vlan-method"]:checked');
+    var ports = state.cfg.ports || [];
+    var map = ports.map(function (p) { return p.interface + (p.isTrunk ? ' (اتصال به سوییچ مدیریتی)' : ' (شبکه ' + p.untagged + ')'); });
+    summary.textContent = 'دستیار: شبکه‌های ' + groups.join('، ') + ' با آدرس و DHCP جدا ساخته می‌شوند. ' +
+      (method && method.value === 'managed' ? 'یک پورت برای اتصال سوییچ VLANدار استفاده می‌شود.' : 'برای هر شبکه یک پورت فیزیکی جدا در نظر گرفته می‌شود.') +
+      (map.length ? ' نگاشت فعلی پورت‌ها: ' + map.join('؛ ') + '.' : '');
+  }
 
   function updateLanAssistantSummary() {
     var summary = $('lan-assistant-summary');
@@ -412,6 +464,14 @@
     cfg.lan.dhcpStart = val('lan-dhcp-start');
     cfg.lan.dhcpEnd = val('lan-dhcp-end');
     cfg.lan.lease = val('lan-lease') || '1d';
+    var layout = document.querySelector('input[name="lan-layout"]:checked');
+    var vlanMethod = document.querySelector('input[name="lan-vlan-method"]:checked');
+    cfg.lan.networkPlan = {
+      layout: layout ? layout.value : 'single',
+      guest: checked('lan-segment-guest'),
+      cameras: checked('lan-segment-cameras'),
+      managedSwitch: !!(vlanMethod && vlanMethod.value === 'managed')
+    };
     cfg.lan.ports = [];
     Array.prototype.forEach.call(document.querySelectorAll('#lan-ports input[type=checkbox]:checked'), function (cb) {
       cfg.lan.ports.push(cb.value);
@@ -553,6 +613,15 @@
 
     setVal('lan-name', state.cfg.lan.name);
     setVal('lan-ip', state.cfg.lan.ip);
+    var plan = state.cfg.lan.networkPlan || {};
+    var layoutValue = plan.layout || ((state.cfg.scenario === 'vlan' || state.cfg.scenario === 'vlan-guest') ? 'segmented' : 'single');
+    var layoutRadio = document.querySelector('input[name="lan-layout"][value="' + layoutValue + '"]');
+    if (layoutRadio) layoutRadio.checked = true;
+    setChecked('lan-segment-guest', plan.guest === true || !!(state.cfg.features && state.cfg.features.guest));
+    setChecked('lan-segment-cameras', plan.cameras === true || (state.cfg.vlans || []).some(function(v){return v.name === 'cameras';}));
+    var methodRadio = document.querySelector('input[name="lan-vlan-method"][value="' + (plan.managedSwitch || (state.cfg.ports || []).some(function(p){return p.isTrunk;}) ? 'managed' : 'direct') + '"]');
+    if (methodRadio) methodRadio.checked = true;
+    updateLanPlanSummary();
     setChecked('lan-dhcp-enabled', state.cfg.lan.dhcpEnabled !== false);
     setVal('lan-dhcp-start', state.cfg.lan.dhcpStart);
     setVal('lan-dhcp-end', state.cfg.lan.dhcpEnd);
@@ -1014,7 +1083,8 @@
   function applyOnboardingChoices() {
     collectConfig();
     state.cfg.features = state.cfg.features || {};
-    var scenario = A.resolveScenario(state.profile, state.cfg.features);
+    var plan = state.cfg.lan && state.cfg.lan.networkPlan;
+    var scenario = plan && plan.layout === 'segmented' ? 'vlan' : A.resolveScenario(state.profile, state.cfg.features);
     state.mode = state.level === 'advanced' ? 'pro' : 'simple';
     if (state.cfg.scenario !== scenario) {
       // Guest requires VLAN; seed a complete isolated guest-network template.
@@ -1031,7 +1101,9 @@
     }
     state.cfg.profile = state.profile;
     state.cfg.level = state.level;
-    if (scenario === 'vlan' && state.cfg.features.guest) A.ensureGuestNetwork(state.cfg, T.defaultConfig);
+    if (scenario === 'vlan' && plan && plan.layout === 'segmented') {
+      A.configureLanPlan(state.cfg, { layout: 'segmented', guest: !!state.cfg.features.guest, cameras: !!plan.cameras, managedSwitch: !!plan.managedSwitch });
+    } else if (scenario === 'vlan' && state.cfg.features.guest) A.ensureGuestNetwork(state.cfg, T.defaultConfig);
     if (scenario === 'vlan' && state.cfg.features.hotspot && state.cfg.vlans && state.cfg.vlans[0]) {
       var firstVlan = state.cfg.vlans[0];
       state.cfg.hotspot.interface = 'vlan' + firstVlan.id + '-' + firstVlan.name;
@@ -1047,6 +1119,7 @@
     updateGuestOptions();
     updateFeatureFields();
     updateOnboardingSummary();
+    updateLanPlanSummary();
   }
 
   function updateFeatureFields() {
@@ -1116,11 +1189,17 @@
       });
     });
     $('sel-version').addEventListener('change', updateOnboardingSummary);
+    ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed'].forEach(function(id){
+      $(id).addEventListener('change', function(){ applyLanPlanFromForm(); updateLanPlanSummary(); });
+    });
     ['feature-guest','feature-hotspot','feature-portforward','feature-security','feature-bandwidth','feature-ntp','feature-admin'].forEach(function (id) {
       $(id).addEventListener('change', function () {
         if (id === 'feature-guest') {
           state.cfg.features = state.cfg.features || {};
           state.cfg.features.guest = checked(id);
+          if (state.cfg.lan && state.cfg.lan.networkPlan && state.cfg.lan.networkPlan.layout === 'segmented') {
+            setChecked('lan-segment-guest', checked(id));
+          }
           applyOnboardingChoices();
           state.steps = computeSteps();
           renderStepper();
