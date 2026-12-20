@@ -710,7 +710,7 @@
     var out = [], sys = cfg.system || {};
     if (sys.ntp && sys.ntp.enabled) {
       var n = ['# --- همگام‌سازی ساعت با NTP ---'];
-      if (cfg.routerosVersion === '6') n.push('/system ntp client set enabled=yes primary-ntp=' + (sys.ntp.primary || 'time.cloudflare.com') + ' secondary-ntp=' + (sys.ntp.secondary || 'pool.ntp.org'));
+      if (cfg.routerosVersion === '6') n.push('/system ntp client set enabled=yes primary-ntp=' + (sys.ntp.primary || '162.159.200.1') + ' secondary-ntp=' + (sys.ntp.secondary || '162.159.200.123'));
       else { n.push('/system ntp client set enabled=yes'); n.push('/system ntp client servers add address=' + (sys.ntp.primary || 'time.cloudflare.com')); if (sys.ntp.secondary) n.push('/system ntp client servers add address=' + sys.ntp.secondary); }
       out.push({ title: 'همگام‌سازی ساعت (NTP)', lines: n });
     }
