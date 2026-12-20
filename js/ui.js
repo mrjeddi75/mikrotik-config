@@ -330,6 +330,12 @@
   }
 
   function updateWanFields() {
+    var tr=document.querySelector('input[name="wan-topology"]:checked'),router=!tr||tr.value==='router',box=$('wan-router-fields');
+    if(box){if(router)show(box);else hide(box);}
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="wan-type"]'),function(x){if(router&&x.value!=='dhcp')x.checked=false;x.disabled=router&&x.value!=='dhcp';});
+    if(router)$('wan-type-dhcp').checked=true;
+    var rec=$('wan-router-recommendation');
+    if(rec&&state.cfg&&state.cfg.lan)rec.textContent='دستیار: پورت اینترنت از مودم IP می‌گیرد؛ شبکه داخلی MikroTik روی '+(state.cfg.lan.ip||'192.168.2.1/24')+' تنظیم می‌شود.';
     var wt = document.querySelector('input[name="wan-type"]:checked');
     var type = wt ? wt.value : 'dhcp';
     var staticBox = $('wan-static-fields');
@@ -368,6 +374,9 @@
 
     cfg.wan.interface = val('wan-interface');
     cfg.wan.name = val('wan-name');
+    var topology = document.querySelector('input[name="wan-topology"]:checked');
+    cfg.wan.connectionMode = topology ? topology.value : (cfg.wan.connectionMode || 'router');
+    cfg.wan.modemIp = val('wan-modem-ip') || '192.168.1.1';
     var wt = document.querySelector('input[name="wan-type"]:checked');
     cfg.wan.type = wt ? wt.value : 'dhcp';
     cfg.wan.ip = val('wan-ip');
@@ -507,6 +516,10 @@
     setVal('identity', state.cfg.identity);
     setVal('wan-interface', state.cfg.wan.interface);
     setVal('wan-name', state.cfg.wan.name);
+    var topology = state.cfg.wan.connectionMode || (state.cfg.wan.type === 'dhcp' ? 'router' : 'bridge');
+    var topologyRadio = document.querySelector('input[name="wan-topology"][value="' + topology + '"]');
+    if (topologyRadio) topologyRadio.checked = true;
+    setVal('wan-modem-ip', state.cfg.wan.modemIp || '192.168.1.1');
     if (state.cfg.wan.type === 'static') { $('wan-type-static').checked = true; }
     else if (state.cfg.wan.type === 'pppoe') { $('wan-type-pppoe').checked = true; }
     else { $('wan-type-dhcp').checked = true; }
@@ -515,6 +528,7 @@
     setChecked('wan-peer-dns', state.cfg.wan.usePeerDns !== false);
     setVal('wan-pppoe-user', state.cfg.wan.pppoeUser);
     setVal('wan-pppoe-service', state.cfg.wan.pppoeService);
+    updateWanFields();
 
     setVal('lan-name', state.cfg.lan.name);
     setVal('lan-ip', state.cfg.lan.ip);
@@ -1117,6 +1131,8 @@
     // تغییرات فرم
     $('content').addEventListener('input', onFormChanged);
     $('content').addEventListener('change', function (e) {
+      if(e.target.name==='wan-topology'){collectConfig();A.applyWanTopology(state.cfg,e.target.value,val('wan-modem-ip'));applyConfig(state.cfg);}
+      if(e.target.id==='wan-modem-ip'&&document.querySelector('input[name="wan-topology"]:checked').value==='router'){collectConfig();A.applyWanTopology(state.cfg,'router',val('wan-modem-ip'));applyConfig(state.cfg);}
       if (e.target.name === 'wan-type') updateWanFields();
       if (e.target.id === 'lan-dhcp-enabled') updateWanFields();
       if (e.target.name === 'bw-mode') updateExtrasFields();
@@ -1221,6 +1237,9 @@
     renderTemplates();
     bindToolbar();
     bindEvents();
+    if(!cfg.wan.connectionMode)cfg.wan.connectionMode=cfg.wan.type==='dhcp'?'router':'bridge';
+    if(!cfg.wan.modemIp)cfg.wan.modemIp='192.168.1.1';
+    if(cfg.wan.connectionMode==='router')A.applyWanTopology(cfg,'router',cfg.wan.modemIp);
     applyConfig(cfg);
     updateOnboardingSummary();
     refreshSavedList();

@@ -141,6 +141,20 @@
 
         <div class="form-grid">
           <div class="form-row">
+            <span class="label-like">مودم شما در چه حالتی است؟</span>
+            <div class="radio-row topology-options">
+              <label><input type="radio" name="wan-topology" id="wan-topology-router" value="router" checked> مودم معمولی؛ خودش اینترنت را بین دستگاه‌ها پخش می‌کند</label>
+              <label><input type="radio" name="wan-topology" value="bridge"> مودم Bridge شده یا اینترنت مستقیم به MikroTik می‌رسد</label>
+            </div>
+            <small class="hint">اگر مطمئن نیستید، گزینه اول را انتخاب کنید. در این حالت MikroTik از مودم IP می‌گیرد و شبکه داخلی جداگانه می‌سازد.</small>
+          </div>
+          <div class="form-row hidden" id="wan-router-fields">
+            <label for="wan-modem-ip">آدرس مودم چیست؟</label>
+            <input id="wan-modem-ip" dir="ltr" value="192.168.1.1" placeholder="192.168.1.1">
+            <small class="hint">معمولاً روی برچسب مودم یا صفحه تنظیمات آن نوشته شده است. اگر نمی‌دانید، مقدار پیش‌فرض را تغییر ندهید.</small>
+            <p class="assistant-recommendation" id="wan-router-recommendation">دستیار: اینترنت را خودکار دریافت می‌کند و شبکه داخلی را جدا می‌سازد.</p>
+          </div>
+          <div class="form-row">
             <label for="wan-interface">کدام پورت به مودم/اینترنت وصل است؟</label>
             <input id="wan-interface" list="iface-options" dir="ltr" placeholder="ether1" autocomplete="off">
             <small class="hint">معمولاً پورت اول (ether1) که کابل مودم یا ورودی اپراتور به آن وصل است.</small>
@@ -153,10 +167,11 @@
           <div class="form-row">
             <span class="label-like">اینترنت شما چطور IP می‌گیرد؟</span>
             <div class="radio-row">
-              <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> خودکار — مودم/اپراتور IP می‌دهد (رایج‌ترین حالت)</label>
-              <label><input type="radio" name="wan-type" id="wan-type-pppoe" value="pppoe"> PPPoE — نام کاربری و رمز از اپراتور دارم (رایج در ایران)</label>
+              <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> خودکار — مودم یا اپراتور IP می‌دهد</label>
+              <label><input type="radio" name="wan-type" id="wan-type-pppoe" value="pppoe"> PPPoE — نام کاربری و رمز از اپراتور دارم</label>
               <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> دستی — IP ثابت از اپراتور گرفته‌ام</label>
             </div>
+            <small class="hint" id="wan-type-help">در حالت Router، این گزینه به‌صورت خودکار تنظیم می‌شود.</small>
           </div>
           <div class="form-row hidden" id="wan-pppoe-fields">
             <label for="wan-pppoe-user">نام کاربری PPPoE (از اپراتور)</label>
@@ -174,8 +189,7 @@
             <label for="wan-gateway">دروازه‌ی اینترنت (Gateway)</label>
             <input id="wan-gateway" dir="ltr" placeholder="192.168.1.1">
             <small class="hint">
-              💡 در اکثر مودم‌های ایران، آدرس خود مودم <code dir="ltr">192.168.1.1</code> است؛
-              در این حالت آدرس روتر مثلاً <code dir="ltr">192.168.1.2/24</code> و دروازه <code dir="ltr">192.168.1.1</code> می‌شود.
+              💡 این بخش فقط برای حالت Bridge یا اتصال مستقیم است. در حالت Router، این مقادیر خودکار تنظیم می‌شوند.
             </small>
           </div>
           <div class="form-row pro-only">

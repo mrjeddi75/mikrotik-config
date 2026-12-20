@@ -23,7 +23,7 @@
       routerosVersion: '7',
       scenario: scenario || 'basic',
       identity: 'MikroTik',
-      wan: { interface: 'ether1', name: 'wan', type: 'dhcp', ip: '', gateway: '', usePeerDns: true, pppoeUser: '', pppoeService: '' },
+      wan: { interface: 'ether1', name: 'wan', type: 'dhcp', connectionMode: 'router', modemIp: '192.168.1.1', ip: '', gateway: '', usePeerDns: true, pppoeUser: '', pppoeService: '' },
       lan: {
         name: 'bridge-lan',
         ports: ['ether2', 'ether3', 'ether4', 'ether5'],
