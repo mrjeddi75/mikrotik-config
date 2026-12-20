@@ -27,8 +27,7 @@
     c.ports = Array.isArray(c.ports) ? c.ports : [];
     c.features = c.features || {};
     var guest = c.vlans.filter(function (v) {
-      return v && (String(v.name || '').toLowerCase() === 'guest' ||
-        (c.guest && Number(v.id) === Number(c.guest.vlanId)));
+      return v && String(v.name || '').toLowerCase() === 'guest';
     })[0];
 
     if (!guest) {
