@@ -1170,15 +1170,6 @@
       S.exportJSON(state.cfg, 'mikrotik-project-' + state.cfg.scenario + '.json');
     });
 
-    $('btn-mode').addEventListener('click', function () {
-      state.mode = state.mode === 'simple' ? 'pro' : 'simple';
-      updateMode();
-      state.steps = computeSteps();
-      if (state.stepIndex >= state.steps.length) state.stepIndex = state.steps.length - 1;
-      updateOnboardingSummary();
-      showStep();
-    });
-
     $('sel-version').addEventListener('change', onFormChanged);
     Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (button) {
       button.addEventListener('click', function () {
