@@ -124,6 +124,10 @@
     var cfg=T.defaultConfig('basic');cfg.wan.type='pppoe';
     A.applyWanTopology(cfg,'bridge','192.168.1.1');assertEq(cfg.wan.type,'pppoe','bridge should preserve PPPoE choice');
   });
+  test('WAN validation rejects an invalid modem address in router mode', function () {
+    var cfg=T.defaultConfig('basic');cfg.wan.connectionMode='router';cfg.wan.modemIp='192.168.1.999';
+    assert(hasIssue(V.validateProject(cfg),'error','wan.modemIp',null),'invalid modem IP should be rejected');
+  });
 
   /* --------------------------- داده‌های نمونه ---------------------------- */
 

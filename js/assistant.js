@@ -75,7 +75,7 @@
 
   function ipv4Number(ip) {
     var p=String(ip||'').split('.'); if(p.length!==4)return null; var v=0;
-    for(var i=0;i<4;i++){if(!/^\\d+$/.test(p[i])||Number(p[i])>255)return null;v=v*256+Number(p[i]);}
+    for(var i=0;i<4;i++){if(!/^\d+$/.test(p[i])||Number(p[i])>255)return null;v=v*256+Number(p[i]);}
     return v>>>0;
   }
   function networkRange(cidr,def){var p=String(cidr||'').split('/'),ip=ipv4Number(p[0]),n=p.length>1?Number(p[1]):def;if(ip===null||!Number.isInteger(n)||n<1||n>32)return null;var mask=(0xffffffff<<(32-n))>>>0,start=(ip&mask)>>>0;return{start:start,end:start+Math.pow(2,32-n)-1};}

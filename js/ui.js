@@ -331,6 +331,7 @@
 
   function updateWanFields() {
     var tr=document.querySelector('input[name="wan-topology"]:checked'),router=!tr||tr.value==='router',box=$('wan-router-fields');
+    document.body.classList.toggle('wan-router-mode', router);
     if(box){if(router)show(box);else hide(box);}
     Array.prototype.forEach.call(document.querySelectorAll('input[name="wan-type"]'),function(x){if(router&&x.value!=='dhcp')x.checked=false;x.disabled=router&&x.value!=='dhcp';});
     if(router)$('wan-type-dhcp').checked=true;

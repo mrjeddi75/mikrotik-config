@@ -559,6 +559,9 @@
     }
 
     checkWan(cfg.wan, out);
+    if (cfg.wan && cfg.wan.connectionMode === 'router' && !isValidIPv4(cfg.wan.modemIp)) {
+      out.push(err('wan.modemIp', 'آدرس مودم معتبر نیست. نمونه: 192.168.1.1'));
+    }
     checkDnsServers(cfg.dns && cfg.dns.servers, out);
 
     if (scenario === 'basic' || scenario === 'beginner') {
