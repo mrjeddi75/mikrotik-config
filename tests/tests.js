@@ -11,6 +11,7 @@
   var V = isNode ? require('../js/validation.js') : window.MikroTikValidation;
   var G = isNode ? require('../js/generator.js') : window.MikroTikGenerator;
   var T = isNode ? require('../js/templates.js') : window.MikroTikTemplates;
+  var A = isNode ? require('../js/assistant.js') : window.MikroTikAssistant;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -65,6 +66,24 @@
     var errs = issues.filter(function (i) { return i.level === 'error'; });
     assert(errs.length === 0, (label || 'noErrors') + ' — خطاهای غیرمنتظره: ' + errs.map(function (e) { return e.message; }).join(' | '));
   }
+
+  test('دستیار: پروفایل خانه و سازمان کوچک هر دو سناریوی پایه دارند اما هویتشان حفظ می‌شود', function () {
+    assertEq(A.resolveScenario('home', { guest: false }), 'basic', 'سناریوی خانه');
+    assertEq(A.resolveScenario('small', { guest: false }), 'basic', 'سناریوی سازمان کوچک');
+    assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'home', level: 'simple' }).profile, 'home', 'پروفایل خانه');
+    assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'small', level: 'simple' }).profile, 'small', 'پروفایل سازمان کوچک نباید به خانه تبدیل شود');
+  });
+
+  test('دستیار: نیاز به شبکه مهمان به‌صورت خودکار سناریوی VLAN را انتخاب می‌کند', function () {
+    assertEq(A.resolveScenario('home', { guest: true }), 'vlan', 'خانه با شبکه مهمان');
+    assertEq(A.resolveScenario('small', { guest: true }), 'vlan', 'دفتر کوچک با شبکه مهمان');
+    assertEq(A.resolveScenario('enterprise', { guest: false }), 'vlan', 'سازمان بزرگ');
+  });
+
+  test('دستیار: سطح ساده/پیشرفته از تنظیمات ذخیره‌شده بازیابی می‌شود', function () {
+    assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'small', level: 'advanced' }).level, 'advanced', 'سطح پیشرفته');
+    assertEq(A.resolveOnboarding({ scenario: 'basic' }, { profile: 'small', mode: 'pro' }).level, 'advanced', 'سازگاری تنظیم قدیمی');
+  });
 
   /* --------------------------- داده‌های نمونه ---------------------------- */
 

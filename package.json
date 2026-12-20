@@ -4,6 +4,6 @@
   "description": "ابزار استاتیک و امن ساخت کانفیگ MikroTik RouterOS (HTML/CSS/JS خالص — بدون سرور و بدون اتصال به روتر)",
   "private": true,
   "scripts": {
-    "test": "node --check js/main.js && node --check js/ui.js && node --check js/generator.js && node --check js/validation.js && node --check js/templates.js && node tests/tests.js"
+    "test": "node --check js/assistant.js && node --check js/main.js && node --check js/ui.js && node --check js/generator.js && node --check js/validation.js && node --check js/templates.js && node tests/tests.js"
   }
 }
