@@ -119,6 +119,69 @@
     return c;
   }
 
+  function cidrRange(cidr, defaultPrefix) {
+    var parts = String(cidr || '').trim().split('/');
+    var ip = ipv4Number(parts[0]);
+    var prefix = parts.length > 1 ? Number(parts[1]) : defaultPrefix;
+    if (ip === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return null;
+    var size = Math.pow(2, 32 - prefix);
+    var start = Math.floor(ip / size) * size;
+    return { start: start, end: start + size - 1 };
+  }
+
+  function subnetOverlaps(a, b) {
+    return !!(a && b && a.start <= b.end && b.start <= a.end);
+  }
+
+  function chooseSegmentSubnets(cfg, groups) {
+    var reserved = [];
+    var wan = cfg.wan || {};
+    if (wan.connectionMode === 'router' && ipv4Number(wan.modemIp) !== null) {
+      reserved.push(cidrRange(wan.modemIp + '/24'));
+    }
+    if (wan.type === 'static' && wan.ip) reserved.push(cidrRange(wan.ip, 24));
+    var chosen = [];
+    var preferred = { staff: 10, guest: 20, cameras: 30 };
+    function available(octet) {
+      var candidate = cidrRange('192.168.' + octet + '.1/24');
+      return !reserved.concat(chosen).some(function (r) { return subnetOverlaps(candidate, r); });
+    }
+    groups.forEach(function (group) {
+      var preferredOctet = preferred[group.name] || 10;
+      var octet = preferredOctet;
+      if (!available(octet)) {
+        for (octet = preferredOctet + 1; octet <= 254 && !available(octet); octet++) {}
+        if (octet > 254) {
+          for (octet = 1; octet < preferredOctet && !available(octet); octet++) {}
+        }
+      }
+      if (octet > 254) {
+        for (var third = 16; third <= 31 && octet > 254; third++) {
+          for (var fourth = 1; fourth <= 254; fourth++) {
+            var alt = cidrRange('172.' + third + '.' + fourth + '.1/24');
+            if (!reserved.concat(chosen).some(function (r) { return subnetOverlaps(alt, r); })) {
+              group.subnet = '172.' + third + '.' + fourth + '.0/24';
+              group.gateway = '172.' + third + '.' + fourth + '.1';
+              group.dhcpStart = '172.' + third + '.' + fourth + '.100';
+              group.dhcpEnd = '172.' + third + '.' + fourth + '.200';
+              chosen.push(alt);
+              octet = null;
+              break;
+            }
+          }
+        }
+      }
+      if (octet !== null && octet <= 254) {
+        group.subnet = '192.168.' + octet + '.0/24';
+        group.gateway = '192.168.' + octet + '.1';
+        group.dhcpStart = '192.168.' + octet + '.100';
+        group.dhcpEnd = '192.168.' + octet + '.200';
+        chosen.push(cidrRange('192.168.' + octet + '.1/24'));
+      }
+    });
+    return groups.every(function (g) { return !!g.subnet; });
+  }
+
   function configureLanPlan(cfg, options) {
     var c = cfg || {};
     var o = options || {};
@@ -128,11 +191,13 @@
     var layout = o.layout === 'segmented' ? 'segmented' : 'single';
     var includeGuest = layout === 'segmented' && o.guest === true;
     var includeCameras = layout === 'segmented' && o.cameras === true;
+    var nvrIp = String(o.nvrIp || '').trim();
     c.lan.networkPlan = {
       layout: layout,
       guest: includeGuest,
       cameras: includeCameras,
-      managedSwitch: o.managedSwitch === true
+      managedSwitch: o.managedSwitch === true,
+      nvrIp: includeCameras ? nvrIp : ''
     };
     c.features.guest = includeGuest;
     if (layout === 'single' && !includeGuest) {
@@ -144,9 +209,14 @@
     if (!includeGuest && !includeCameras) {
       return { ok: false, message: 'برای ساخت چند شبکه، حداقل یک بخش دیگر مثل مهمان یا دوربین‌ها را هم انتخاب کنید.' };
     }
-    var groups = [{ id: 10, name: 'staff', subnet: '192.168.10.0/24', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.100', dhcpEnd: '192.168.10.200', lease: '1d' }];
-    if (includeGuest) groups.push({ id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' });
-    if (includeCameras) groups.push({ id: 30, name: 'cameras', subnet: '192.168.30.0/24', gateway: '192.168.30.1', dhcpEnabled: true, dhcpStart: '192.168.30.100', dhcpEnd: '192.168.30.200', lease: '1d' });
+    var groups = [
+      { id: 10, name: 'staff', subnet: '', gateway: '', dhcpEnabled: true, dhcpStart: '', dhcpEnd: '', lease: '1d' }
+    ];
+    if (includeGuest) groups.push({ id: 20, name: 'guest', subnet: '', gateway: '', dhcpEnabled: true, dhcpStart: '', dhcpEnd: '', lease: '1d' });
+    if (includeCameras) groups.push({ id: 30, name: 'cameras', subnet: '', gateway: '', dhcpEnabled: true, dhcpStart: '', dhcpEnd: '', lease: '1d' });
+    if (!chooseSegmentSubnets(c, groups)) {
+      return { ok: false, message: 'رنج آزاد کافی برای شبکه‌ها پیدا نشد. آدرس مودم یا WAN را بررسی کنید.' };
+    }
 
     var wanPorts = [String(c.wan.interface || '').trim(), String(c.wan.name || '').trim()];
     var free = ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (p) {

@@ -638,12 +638,35 @@
           checkDhcpBlock('vlans', v.subnet, v.gateway,
             { enabled: v.dhcpEnabled, start: v.dhcpStart, end: v.dhcpEnd, lease: v.lease }, out, 'DHCP «' + label + '»');
         }
+        // جلوگیری از همپوشانی VLAN با شبکه‌ی مودم در حالت Router.
+        if (cfg.wan && cfg.wan.connectionMode === 'router' && isValidIPv4(cfg.wan.modemIp) && isValidCIDR(v.subnet) &&
+            cidrsOverlap(cfg.wan.modemIp + '/24', v.subnet)) {
+          out.push(err('vlans', 'زیرشبکه‌ی «' + label + '» با شبکه‌ی مودم (' + cfg.wan.modemIp + '/24) همپوشانی دارد؛ رنج دیگری انتخاب کنید.'));
+        }
         // همپوشانی VLAN با WAN ایستا
         if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(v.subnet) && cidrsOverlap(cfg.wan.ip, v.subnet)) {
           out.push(err('vlans', 'زیرشبکه‌ی «' + label + '» (' + v.subnet + ') با زیرشبکه‌ی WAN همپوشانی دارد.'));
         }
       });
       out = out.concat(checkSubnetConflicts(subnetList));
+
+      // آدرس NVR در صورت استفاده از شبکه دوربین‌ها باید در شبکه کارکنان باشد.
+      var lanPlan = cfg.lan && cfg.lan.networkPlan;
+      if (lanPlan && lanPlan.cameras) {
+        var cameraVlan = vlans.filter(function (item) { return item && item.name === 'cameras'; })[0];
+        var staffVlan = vlans.filter(function (item) { return item && item.name === 'staff'; })[0] ||
+          vlans.filter(function (item) { return item && item.name !== 'guest' && item.name !== 'cameras'; })[0];
+        var nvrIp = String(lanPlan.nvrIp || '').trim();
+        if (nvrIp) {
+          if (!isValidIPv4(nvrIp)) {
+            out.push(err('lan.networkPlan.nvrIp', 'آدرس IP دستگاه ضبط (NVR) معتبر نیست.'));
+          } else if (!staffVlan || !isValidCIDR(staffVlan.subnet) || !cidrContainsIp(staffVlan.subnet, nvrIp) ||
+              isNetworkOrBroadcast(staffVlan.subnet, nvrIp) || nvrIp === staffVlan.gateway) {
+            out.push(err('lan.networkPlan.nvrIp', 'آدرس NVR باید یک آدرس آزاد در شبکه کارکنان باشد؛ آدرس Gateway، Network یا Broadcast قابل استفاده نیست.'));
+          }
+        }
+        if (!cameraVlan) out.push(err('lan.networkPlan.cameras', 'شبکه دوربین‌ها انتخاب شده اما VLAN مربوط به دوربین‌ها پیدا نشد.'));
+      }
 
       if (!cfg.bridge || !isValidInterfaceName(cfg.bridge.name)) {
         out.push(err('bridge.name', 'نام Bridge نامعتبر است.'));
