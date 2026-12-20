@@ -193,7 +193,8 @@
       layout: layout ? layout.value : 'single',
       guest: checked('lan-segment-guest'),
       cameras: checked('lan-segment-cameras'),
-      managedSwitch: !!(method && method.value === 'managed')
+      managedSwitch: !!(method && method.value === 'managed'),
+      nvrIp: val('lan-nvr-ip')
     };
     var result = A.configureLanPlan(state.cfg, options);
     var warning = $('lan-plan-warning');
@@ -222,6 +223,8 @@
     var layout = document.querySelector('input[name="lan-layout"]:checked');
     var segmented = !!(layout && layout.value === 'segmented');
     panel.classList.toggle('hidden', !segmented);
+    var nvrRow = $('lan-nvr-row');
+    if (nvrRow) nvrRow.classList.toggle('hidden', !segmented || !checked('lan-segment-cameras'));
     ['lan-basic-name-row','lan-basic-ports-row','lan-assistant-summary','lan-basic-address-row','lan-basic-dhcp-toggle','lan-dhcp-fields','lan-basic-lease-row'].forEach(function(id){
       var el = $(id);
       if (el) el.classList.toggle('hidden', segmented);
@@ -474,7 +477,8 @@
       layout: layout ? layout.value : 'single',
       guest: checked('lan-segment-guest'),
       cameras: checked('lan-segment-cameras'),
-      managedSwitch: !!(vlanMethod && vlanMethod.value === 'managed')
+      managedSwitch: !!(vlanMethod && vlanMethod.value === 'managed'),
+      nvrIp: val('lan-nvr-ip')
     };
     cfg.lan.ports = [];
     Array.prototype.forEach.call(document.querySelectorAll('#lan-ports input[type=checkbox]:checked'), function (cb) {
@@ -623,6 +627,7 @@
     if (layoutRadio) layoutRadio.checked = true;
     setChecked('lan-segment-guest', plan.guest === true || !!(state.cfg.features && state.cfg.features.guest));
     setChecked('lan-segment-cameras', plan.cameras === true || (state.cfg.vlans || []).some(function(v){return v.name === 'cameras';}));
+    setVal('lan-nvr-ip', plan.nvrIp || '');
     var methodRadio = document.querySelector('input[name="lan-vlan-method"][value="' + (plan.managedSwitch || (state.cfg.ports || []).some(function(p){return p.isTrunk;}) ? 'managed' : 'direct') + '"]');
     if (methodRadio) methodRadio.checked = true;
     updateLanPlanSummary();
@@ -1171,6 +1176,7 @@
     });
 
     $('sel-version').addEventListener('change', onFormChanged);
+    $('lan-nvr-ip').addEventListener('input', onFormChanged);
     Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (button) {
       button.addEventListener('click', function () {
         state.profile = button.dataset.profile;
