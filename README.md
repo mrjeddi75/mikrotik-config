@@ -101,7 +101,7 @@ python3 -m http.server 8080
 | Offload سخت‌افزاری VLAN | در برخی دستگاه‌ها نیازمند پیکربندی `/interface ethernet switch` (سوییچ‌چیپ) | در دستگاه‌های پشتیبانی‌کننده (مثلاً CRS3xx) به‌صورت خودکار روی بریج |
 | مسیریابی چندگانه/Policy Routing | `routing-mark` در `/ip route` و `/ip firewall mangle` | `/routing table` با ساختار جدید (خارج از محدوده‌ی MVP) |
 | DHCP Client / NAT / DNS / Hotspot | عمدتاً دستورهای مشترک در محدوده‌ی قابلیت‌های استفاده‌شده | عمدتاً دستورهای مشترک؛ گزینه‌های بیشتری مانند `default-route-distance` و DoH دارد |
-| NTP Client | ساختار قدیمی با `primary-ntp` و `secondary-ntp` | ساختار جدید با `/system ntp client servers` |
+| NTP Client | ساختار قدیمی با `primary-ntp` و `secondary-ntp`؛ فقط آدرس IPv4 | ساختار جدید با `/system ntp client servers`؛ IP یا نام دامنه |
 
 ---
 
