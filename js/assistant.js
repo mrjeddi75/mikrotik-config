@@ -141,6 +141,9 @@
       return { ok: true, ports: [] };
     }
 
+    if (!includeGuest && !includeCameras) {
+      return { ok: false, message: 'برای ساخت چند شبکه، حداقل یک بخش دیگر مثل مهمان یا دوربین‌ها را هم انتخاب کنید.' };
+    }
     var groups = [{ id: 10, name: 'staff', subnet: '192.168.10.0/24', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.100', dhcpEnd: '192.168.10.200', lease: '1d' }];
     if (includeGuest) groups.push({ id: 20, name: 'guest', subnet: '192.168.20.0/24', gateway: '192.168.20.1', dhcpEnabled: true, dhcpStart: '192.168.20.100', dhcpEnd: '192.168.20.200', lease: '1d' });
     if (includeCameras) groups.push({ id: 30, name: 'cameras', subnet: '192.168.30.0/24', gateway: '192.168.30.1', dhcpEnabled: true, dhcpStart: '192.168.30.100', dhcpEnd: '192.168.30.200', lease: '1d' });
