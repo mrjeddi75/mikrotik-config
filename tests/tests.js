@@ -201,6 +201,67 @@
     assert(hasIssue(V.validateProject(cfg),'error','wan.modemIp',null),'invalid modem IP should be rejected');
   });
 
+  test('دستیار VLAN: رنج کارکنان با شبکه مودم تداخل ندارد', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'router';
+    cfg.wan.modemIp = '192.168.10.1';
+    var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    assert(result.ok, 'segmented plan should be generated');
+    assertEq(cfg.vlans[0].subnet, '192.168.2.0/24', 'allocator should choose the first free /24');
+    assert(!V.cidrsOverlap(cfg.vlans[0].subnet, '192.168.10.1/24'), 'staff VLAN must not overlap modem network');
+    noErrors(V.validateProject(cfg), 'modem collision avoidance');
+  });
+
+  test('دستیار VLAN: رنج‌های همه شبکه‌ها با WAN ثابت تداخل ندارند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge';
+    cfg.wan.type = 'static';
+    cfg.wan.ip = '192.168.20.2/24';
+    var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    assert(result.ok, 'segmented plan should be generated');
+    assert(!V.cidrsOverlap(cfg.vlans[0].subnet, cfg.wan.ip), 'staff must not overlap static WAN');
+    assert(!V.cidrsOverlap(cfg.vlans[1].subnet, cfg.wan.ip), 'guest must not overlap static WAN');
+    assert(!V.cidrsOverlap(cfg.vlans[2].subnet, cfg.wan.ip), 'cameras must not overlap static WAN');
+    noErrors(V.validateProject(cfg), 'static WAN collision avoidance');
+  });
+
+  test('اعتبارسنجی VLAN: همپوشانی با شبکه مودم در حالت Router رد می‌شود', function () {
+    var cfg = vlanCfg();
+    cfg.wan.connectionMode = 'router';
+    cfg.wan.modemIp = '192.168.10.1';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'vlans', 'شبکه‌ی مودم'), 'modem subnet overlap should be rejected');
+  });
+
+  test('شبکه دوربین: NVR معتبر باید در شبکه کارکنان باشد', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrIp: '192.168.10.10' });
+    noErrors(V.validateProject(cfg), 'valid NVR address');
+    cfg.lan.networkPlan.nvrIp = '192.168.99.10';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'nvrIp', 'شبکه کارکنان'), 'NVR outside staff subnet should be rejected');
+  });
+
+  test('فایروال دوربین: فقط NVR مجاز است و قاعده‌های منع قبل از سایر قواعد قرار می‌گیرند', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrIp: '192.168.10.10' });
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    var allow = r.indexOf('src-address=192.168.10.10 action=accept');
+    var denyStaff = r.indexOf('ممنوعیت دسترسی سایر دستگاه‌های شبکه کارکنان به دوربین‌ها');
+    var denyCamera = r.indexOf('دوربین‌ها: ممنوعیت دسترسی به شبکه‌های داخلی');
+    assert(allow !== -1, 'NVR allow rule missing');
+    assert(denyStaff !== -1 && denyCamera !== -1, 'camera deny rules missing');
+    assert(allow < denyStaff && denyStaff < denyCamera, 'NVR allow must precede deny rules');
+    assert(r.indexOf('/interface list member add list=CAMERAS interface=vlan30-cameras') !== -1, 'camera interface list missing');
+    assert(r.indexOf('/interface list member add list=LAN interface=vlan30-cameras') === -1, 'camera VLAN must not be in LAN list');
+  });
+
+  test('فایروال دوربین: بدون IP دستگاه ضبط، هیچ دسترسی مجاز NVR ساخته نمی‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true });
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('اجازه NVR مشخص‌شده') === -1, 'NVR allow rule must not exist without an address');
+    assert(r.indexOf('دوربین‌ها: ممنوعیت دسترسی به شبکه‌های داخلی') !== -1, 'camera isolation must remain enabled');
+  });
+
   /* --------------------------- داده‌های نمونه ---------------------------- */
 
   function baseCfg(overrides) {
