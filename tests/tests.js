@@ -292,6 +292,16 @@
     assert(r.indexOf('دوربین‌ها: اجازه دسترسی به اینترنت') === -1, 'camera internet must not be allowed');
   });
 
+  test('دستیار شبکه: تغییر پروفایل تنظیمات NVR و فهرست پورت‌ها را حفظ می‌کند', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrIp: '192.168.10.10', nvrRestrictPorts: true, nvrTcpPorts: '554,8000', nvrUdpPorts: '554' });
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, managedSwitch: true });
+    assertEq(cfg.lan.networkPlan.nvrIp, '192.168.10.10', 'NVR IP should survive assistant reconfiguration');
+    assertEq(cfg.lan.networkPlan.nvrRestrictPorts, true, 'NVR port restriction toggle should survive assistant reconfiguration');
+    assertEq(cfg.lan.networkPlan.nvrTcpPorts, '554,8000', 'TCP ports should survive assistant reconfiguration');
+    assertEq(cfg.lan.networkPlan.nvrUdpPorts, '554', 'UDP ports should survive assistant reconfiguration');
+  });
+
   test('فایروال دوربین: محدودسازی NVR فقط پورت‌های تعیین‌شده را مجاز می‌کند', function () {
     var cfg = T.defaultConfig('basic');
     A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrIp: '192.168.10.10', nvrRestrictPorts: true, nvrTcpPorts: '80,443,554', nvrUdpPorts: '554' });
