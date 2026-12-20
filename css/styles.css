@@ -194,7 +194,10 @@ body.mode-simple .mode-pro-label { opacity: .55; }
 .stepper { list-style: none; margin: 0 0 1.2rem; padding: 0; counter-reset: step; }
 .stepper li {
   counter-increment: step;
-  padding: .5rem .65rem .5rem 2.4rem;
+  padding: .5rem 2.4rem .5rem .65rem;
+  text-align: right;
+  line-height: 1.6;
+  min-height: 2.25rem;
   border-radius: 8px;
   color: var(--ink-soft);
   cursor: default;
