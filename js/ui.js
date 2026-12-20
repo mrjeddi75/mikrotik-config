@@ -194,7 +194,8 @@
       guest: checked('lan-segment-guest'),
       cameras: checked('lan-segment-cameras'),
       managedSwitch: !!(method && method.value === 'managed'),
-      nvrIp: val('lan-nvr-ip')
+      nvrIp: val('lan-nvr-ip'),
+      cameraInternet: checked('lan-camera-internet')
     };
     var result = A.configureLanPlan(state.cfg, options);
     var warning = $('lan-plan-warning');
@@ -247,7 +248,7 @@
       summary.textContent += nvrIp
         ? ' شبکه دوربین‌ها از شبکه‌های دیگر جداست؛ فقط NVR با آدرس ' + nvrIp + ' اجازه اتصال به دوربین‌ها را دارد.'
         : ' شبکه دوربین‌ها از شبکه‌های دیگر جداست؛ تا زمان معرفی IP دستگاه ضبط (NVR)، دسترسی بین شبکه کارکنان و دوربین‌ها بسته می‌ماند.';
-      summary.textContent += ' در صورت فعال‌کردن بسته امنیت پایه، دوربین‌ها فقط برای DHCP و (اگر DNS روتر فعال باشد) DNS به روتر دسترسی دارند و سایر دسترسی‌ها به خود روتر مسدود می‌شود؛ دسترسی دوربین‌ها به اینترنت در این نسخه مجاز می‌ماند. برای اعمال این محدودیت ورودی، بسته امنیت پایه را در مرحله امکانات بیشتر فعال کنید.';
+      summary.textContent += ' دسترسی دوربین‌ها به اینترنت ' + (checked('lan-camera-internet') ? 'مجاز است.' : 'مسدود است.') + ' در صورت فعال‌کردن بسته امنیت پایه، دسترسی مستقیم دوربین‌ها به خود روتر فقط برای DHCP و (در صورت فعال بودن DNS روتر) DNS مجاز می‌شود.';
     }
     if (checked('lan-segment-guest')) {
       summary.textContent += ' شبکه مهمان فقط به اینترنت دسترسی دارد؛ دسترسی مهمان به کارکنان/دوربین‌ها و دسترسی کارکنان به مهمان مسدود است.';
@@ -488,7 +489,8 @@
       guest: checked('lan-segment-guest'),
       cameras: checked('lan-segment-cameras'),
       managedSwitch: !!(vlanMethod && vlanMethod.value === 'managed'),
-      nvrIp: val('lan-nvr-ip')
+      nvrIp: val('lan-nvr-ip'),
+      cameraInternet: checked('lan-camera-internet')
     };
     cfg.lan.ports = [];
     Array.prototype.forEach.call(document.querySelectorAll('#lan-ports input[type=checkbox]:checked'), function (cb) {
@@ -638,6 +640,7 @@
     setChecked('lan-segment-guest', plan.guest === true || !!(state.cfg.features && state.cfg.features.guest));
     setChecked('lan-segment-cameras', plan.cameras === true || (state.cfg.vlans || []).some(function(v){return v.name === 'cameras';}));
     setVal('lan-nvr-ip', plan.nvrIp || '');
+    setChecked('lan-camera-internet', plan.cameraInternet !== false);
     var methodRadio = document.querySelector('input[name="lan-vlan-method"][value="' + (plan.managedSwitch || (state.cfg.ports || []).some(function(p){return p.isTrunk;}) ? 'managed' : 'direct') + '"]');
     if (methodRadio) methodRadio.checked = true;
     updateLanPlanSummary();
@@ -1200,7 +1203,7 @@
       });
     });
     $('sel-version').addEventListener('change', updateOnboardingSummary);
-    ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed'].forEach(function(id){
+    ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed','lan-camera-internet'].forEach(function(id){
       $(id).addEventListener('change', function(){ applyLanPlanFromForm(); updateLanPlanSummary(); });
     });
     ['feature-guest','feature-hotspot','feature-portforward','feature-security','feature-bandwidth','feature-ntp','feature-admin'].forEach(function (id) {
