@@ -356,6 +356,8 @@
       fr.push(':if ([:len $guestForwardRules] > 0) do={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:guest-forward-anchor" place-before=[:pick $guestForwardRules 0] } else={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:guest-forward-anchor" }');
       fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface-list=LAN action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: ممنوعیت دسترسی به شبکه داخلی'));
       fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface=' + outIface(cfg) + ' action=accept place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: اجازه‌ی دسترسی به اینترنت'));
+      // مهمان به هیچ شبکه داخلی دسترسی ندارد؛ شبکه کارکنان نیز به‌صورت پیش‌فرض به مهمان دسترسی نمی‌گیرد.
+      fr.push('/ip firewall filter add chain=forward in-interface-list=LAN out-interface=' + guestIf + ' action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('کارکنان: جلوگیری از دسترسی مستقیم به شبکه مهمان'));
       fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: مسدودسازی سایر مقصدها'));
       fr.push('/ip firewall filter remove [find where comment="mikrotik-config:guest-forward-anchor"]');
       fr.push('# شبکه مهمان از فهرست LAN جداست؛ در بسته امنیتی فقط DHCP و DNS (در صورت فعال بودن DNS روتر) مجاز می‌شوند.');
@@ -585,6 +587,16 @@
           // این قاعده عمداً قبل از established قرار می‌گیرد تا نشست مدیریتی قدیمی مهمان هم عبور نکند.
           s.push('/ip firewall filter add chain=input in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: مسدودسازی دسترسی مهمان به روتر'));
         }
+      }
+      var cameraPlanForSecurity = cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras;
+      if (cameraPlanForSecurity) {
+        // VLAN دوربین از LAN جداست؛ فقط سرویس‌های ضروری روتر برای DHCP و DNS مجاز می‌شوند.
+        s.push('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('دوربین‌ها: اجازه دریافت IP از DHCP'));
+        if (cfg.dns && cfg.dns.allowRemote !== false) {
+          s.push('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('دوربین‌ها: اجازه DNS روی UDP'));
+          s.push('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('دوربین‌ها: اجازه DNS روی TCP'));
+        }
+        s.push('/ip firewall filter add chain=input in-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('دوربین‌ها: مسدودسازی دسترسی مدیریتی به روتر'));
       }
       s.push('/ip firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه اتصالات برقرار و مرتبط'));
       s.push('/ip firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: حذف بسته‌های نامعتبر'));
