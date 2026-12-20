@@ -1169,6 +1169,41 @@
     assert(hasIssue(issues, 'error', 'system.adminUser', null), 'bad admin name accepted');
   });
 
+  test('فایروال VLAN دوربین: DHCP و DNS لازم به روتر مجاز و دسترسی مدیریتی مسدود است', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true });
+    cfg.extras = { security: { enabled: true, allowIcmp: false } };
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    var dhcp = r.indexOf('in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept');
+    var dnsUdp = r.indexOf('in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept');
+    var dnsTcp = r.indexOf('in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept');
+    var drop = r.indexOf('in-interface-list=CAMERAS action=drop');
+    assert(dhcp !== -1 && dnsUdp !== -1 && dnsTcp !== -1 && drop !== -1, 'camera DHCP/DNS and input isolation rules must exist');
+    assert(dhcp < drop && dnsUdp < drop && dnsTcp < drop, 'required camera services must precede camera input drop');
+    assert(r.indexOf('in-interface-list=CAMERAS action=accept') === -1, 'camera VLAN must not receive general router access');
+  });
+
+  test('فایروال VLAN دوربین: با غیرفعال بودن DNS روتر، فقط DHCP مجاز می‌ماند', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true });
+    cfg.dns = cfg.dns || {};
+    cfg.dns.allowRemote = false;
+    cfg.extras = { security: { enabled: true, allowIcmp: false } };
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept') !== -1, 'camera DHCP must remain allowed');
+    assert(r.indexOf('in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept') === -1, 'camera DNS UDP must follow DNS setting');
+    assert(r.indexOf('in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept') === -1, 'camera DNS TCP must follow DNS setting');
+  });
+
+  test('فایروال شبکه مهمان: دسترسی کارکنان به مهمان نیز مسدود است', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: false });
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('in-interface-list=LAN out-interface=vlan20-guest action=drop') !== -1, 'staff-to-guest isolation rule missing');
+    assert(r.indexOf('in-interface=vlan20-guest out-interface-list=LAN action=drop') !== -1, 'guest-to-staff isolation rule missing');
+    assert(r.indexOf('in-interface=vlan20-guest out-interface=wan action=accept') !== -1, 'guest internet access rule missing');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
