@@ -568,7 +568,11 @@
       l.push('# ⚠️ هشدارها:');
       l.push('#  * برای دسترسی پایدار معمولاً به IP عمومی ثابت نیاز دارید؛ با تغییر IP اینترنت، دسترسی قطع می‌شود.');
       l.push('#  * هر سرویس منتشرشده در معرض اینترنت است: پورت‌های غیرپیش‌فرض و رمز قوی انتخاب کنید.');
-      l.push('#  * Hairpin NAT در این نسخه ساخته نمی‌شود؛ از IP داخلی یا VPN استفاده کنید.');
+      if (pf.hairpin === true) {
+        l.push('# Hairpin NAT فعال است؛ فقط برای کلاینت‌های LAN و زمانی که IP عمومی روی خود MikroTik باشد.');
+      } else {
+        l.push('# Hairpin NAT غیرفعال است؛ کاربران LAN از IP خصوصی یا VPN استفاده کنند.');
+      }
       l.push('# این دستورها در هر دو نسخه‌ی v6 و v7 یکسان‌اند.');
       pf.rules.forEach(function (r) {
         var protos = (r.protocol === 'tcp,udp' || r.protocol === 'both') ? ['tcp', 'udp'] : [r.protocol];
@@ -576,6 +580,13 @@
           l.push('/ip firewall nat add chain=dstnat protocol=' + pr + ' dst-address-type=local dst-port=' + r.dstPort +
             ' in-interface=' + outIface(cfg) + ' action=dst-nat to-addresses=' + r.toIp +
             ' to-ports=' + (r.toPort || r.dstPort) + ' comment=' + q('فوروارد ' + (r.name || 'سرویس داخلی')));
+          if (pf.hairpin === true) {
+            l.push('/ip firewall nat add chain=dstnat protocol=' + pr + ' dst-address-type=local dst-port=' + r.dstPort +
+              ' in-interface-list=LAN action=dst-nat to-addresses=' + r.toIp + ' to-ports=' + (r.toPort || r.dstPort) +
+              ' comment=' + q('Hairpin فوروارد ' + (r.name || 'سرویس داخلی')));
+            l.push('/ip firewall nat add chain=srcnat in-interface-list=LAN out-interface-list=LAN connection-nat-state=dstnat dst-address=' + r.toIp +
+              ' action=masquerade comment=' + q('Hairpin NAT بازگشت ' + (r.name || 'سرویس داخلی')));
+          }
         });
       });
       out.push({ title: 'پورت فوروارد', lines: l });
@@ -589,7 +600,7 @@
       s.push('# پیش از اجرا از Safe Mode (Ctrl+X) یا دسترسی فیزیکی/کنسول استفاده کنید.');
       s.push('# قواعد به ابتدای زنجیره درج می‌شوند؛ ابتدا لنگر موقت ساخته و در پایان حذف می‌شود.');
       s.push('# ترتیب نهایی: سرویس‌های ضروری مهمان، drop مهمان، established/related/untracked، invalid، LAN، ICMP اختیاری، drop نهایی.');
-      s.push('# این بسته فقط IPv4 را پوشش می‌دهد؛ در صورت فعال بودن IPv6، فایروال IPv6 را جداگانه تنظیم کنید.');
+      s.push('# بسته IPv4؛ فایروال IPv6 فقط در صورت انتخاب صریح کاربر در همین بخش ساخته می‌شود.');
       s.push(':local inputRules [/ip firewall filter find where chain=input]');
       s.push(':if ([:len $inputRules] > 0) do={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" place-before=[:pick $inputRules 0] } else={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:input-anchor" }');
       if ((cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest) {
@@ -623,6 +634,33 @@
       s.push('/ip firewall filter add chain=input action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: مسدودسازی سایر دسترسی‌ها به روتر'));
       s.push('/ip firewall filter remove [find where comment="mikrotik-config:input-anchor"]');
       out.push({ title: 'بسته‌ی امنیت پایه IPv4', lines: s });
+
+      if (sec.ipv6Enabled === true) {
+        var v6 = [];
+        v6.push('# --- فایروال پایه IPv6 ---');
+        v6.push('# مدیریت روتر فقط از LAN؛ اتصال خروجی LAN به WAN مجاز؛ اتصال جدید ورودی WAN به LAN مسدود.');
+        v6.push('# ICMPv6 برای Neighbor Discovery و Path MTU ضروری است و عمداً مجاز می‌ماند.');
+        v6.push(':local input6Rules [/ipv6 firewall filter find where chain=input]');
+        v6.push(':if ([:len $input6Rules] > 0) do={ /ipv6 firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:ipv6-input-anchor" place-before=[:pick $input6Rules 0] } else={ /ipv6 firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:ipv6-input-anchor" }');
+        v6.push('/ipv6 firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه اتصالات برقرار و مرتبط'));
+        v6.push('/ipv6 firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: حذف بسته‌های نامعتبر ورودی'));
+        v6.push('/ipv6 firewall filter add chain=input protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه ICMPv6 ضروری'));
+        v6.push('/ipv6 firewall filter add chain=input in-interface-list=WAN protocol=udp src-port=547 dst-port=546 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه پاسخ DHCPv6 Client'));
+        v6.push('/ipv6 firewall filter add chain=input in-interface-list=LAN action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه مدیریت و سرویس‌ها از LAN'));
+        v6.push('/ipv6 firewall filter add chain=input action=drop place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: مسدودسازی سایر دسترسی‌ها به روتر'));
+        v6.push('/ipv6 firewall filter remove [find where comment="mikrotik-config:ipv6-input-anchor"]');
+        v6.push(':local forward6Rules [/ipv6 firewall filter find where chain=forward]');
+        v6.push(':if ([:len $forward6Rules] > 0) do={ /ipv6 firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:ipv6-forward-anchor" place-before=[:pick $forward6Rules 0] } else={ /ipv6 firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:ipv6-forward-anchor" }');
+        v6.push('/ipv6 firewall filter add chain=forward connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه ترافیک برقرار و مرتبط'));
+        v6.push('/ipv6 firewall filter add chain=forward connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: حذف بسته‌های نامعتبر عبوری'));
+        v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه ICMPv6 ضروری از LAN به WAN'));
+        v6.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=LAN protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه پیام‌های خطای ICMPv6 از WAN به LAN'));
+        v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اتصال LAN به اینترنت'));
+        v6.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=LAN connection-state=new action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: جلوگیری از اتصال جدید اینترنت به LAN'));
+        v6.push('/ipv6 firewall filter add chain=forward action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: مسدودسازی سایر مسیرهای عبوری'));
+        v6.push('/ipv6 firewall filter remove [find where comment="mikrotik-config:ipv6-forward-anchor"]');
+        out.push({ title: 'فایروال پایه IPv6', lines: v6 });
+      }
     }
 
     // ۳) محدودسازی سرعت

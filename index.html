@@ -446,6 +446,8 @@
               ⚠️ برای این کار معمولاً به <strong>IP عمومی ثابت</strong> نیاز دارید (از اپراتور بگیرید).
               هر سرویس منتشرشده در معرض اینترنت است — پورت غیرپیش‌فرض و رمز قوی انتخاب کنید.
             </div>
+            <label class="check-label"><input type="checkbox" id="pf-hairpin"> فعال‌سازی Hairpin NAT برای دسترسی کاربران LAN با IP عمومی</label>
+            <p class="hint">فقط در حالت مودم Bridge و زمانی فعال کنید که IP عمومی روی خود MikroTik باشد. در حالت مودم Router که IP عمومی روی مودم است، این گزینه کار نمی‌کند.</p>
             <div class="table-wrap">
               <div class="dyn-table" id="pf-container"></div>
               <button type="button" id="btn-add-pf" class="btn btn-small">＋ افزودن قاعده</button>
@@ -467,7 +469,9 @@
               ⚠️ <strong>بسیار مهم:</strong> اگر شما از سمت مودم/اینترنت به روتر وصل می‌شوید (نه از شبکه‌ی داخلی)،
               با فعال‌کردن این بسته دسترسی‌تان قطع می‌شود. مطمئن شوید از LAN وصل می‌شوید یا دسترسی فیزیکی/کنسول دارید.
             </div>
-            <label class="check-label pro-only"><input type="checkbox" id="sec-icmp" checked> اجازه‌ی پینگ (ICMP) از اینترنت برای عیب‌یابی</label>
+            <label class="check-label pro-only"><input type="checkbox" id="sec-icmp" checked> اجازه‌ی پینگ IPv4 از اینترنت برای عیب‌یابی</label>
+            <label class="check-label"><input type="checkbox" id="sec-ipv6-enabled"> روتر من IPv6 فعال دارد؛ فایروال پایه IPv6 را هم بساز</label>
+            <p class="hint">این گزینه فقط قواعد فایروال IPv6 را اضافه می‌کند و آدرس‌دهی یا Prefix Delegation را تنظیم نمی‌کند. ICMPv6 ضروری مجاز می‌ماند؛ مدیریت روتر فقط از LAN مجاز خواهد بود.</p>
           </div>
         </div>
 

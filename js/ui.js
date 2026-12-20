@@ -596,8 +596,8 @@
     var bwMode = document.querySelector('input[name="bw-mode"]:checked');
     cfg.system = { ntp: { enabled: checked('ntp-enabled'), primary: val('ntp-primary'), secondary: val('ntp-secondary') }, adminUser: { enabled: checked('admin-enabled'), name: val('admin-username') } };
     cfg.extras = {
-      portForward: { enabled: checked('feature-portforward') || checked('pf-enabled'), rules: pfRules },
-      security: { enabled: checked('feature-security') || checked('sec-enabled'), allowIcmp: checked('sec-icmp') },
+      portForward: { enabled: checked('feature-portforward') || checked('pf-enabled'), hairpin: checked('pf-hairpin'), rules: pfRules },
+      security: { enabled: checked('feature-security') || checked('sec-enabled'), allowIcmp: checked('sec-icmp'), ipv6Enabled: checked('sec-ipv6-enabled') },
       bandwidth: {
         enabled: checked('feature-bandwidth') || checked('bw-enabled'),
         mode: bwMode ? bwMode.value : 'pcq',
@@ -706,9 +706,11 @@
     state.cfg.extras.bandwidth = state.cfg.extras.bandwidth || d.extras.bandwidth;
     var ex = state.cfg.extras;
     setChecked('pf-enabled', ex.portForward.enabled); setChecked('feature-portforward', ex.portForward.enabled);
+    setChecked('pf-hairpin', ex.portForward.hairpin === true);
     renderPfRows();
     setChecked('sec-enabled', ex.security.enabled); setChecked('feature-security', ex.security.enabled);
     setChecked('sec-icmp', ex.security.allowIcmp !== false);
+    setChecked('sec-ipv6-enabled', ex.security.ipv6Enabled === true);
     setChecked('bw-enabled', ex.bandwidth.enabled); setChecked('feature-bandwidth', ex.bandwidth.enabled);
     if (ex.bandwidth.mode === 'simple') { $('bw-mode-simple').checked = true; }
     else { $('bw-mode-pcq').checked = true; }

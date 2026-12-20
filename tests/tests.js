@@ -302,6 +302,47 @@
     assertEq(cfg.lan.networkPlan.nvrUdpPorts, '554', 'UDP ports should survive assistant reconfiguration');
   });
 
+  test('Hairpin NAT: برای مودم Router و WAN پشت NAT خطا می‌دهد', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.extras.portForward = { enabled: true, hairpin: true, rules: [{ name: 'Web', protocol: 'tcp', dstPort: '443', toIp: '192.168.1.10', toPort: '443' }] };
+    assert(hasIssue(V.validateProject(cfg), 'error', 'pf.hairpin', 'Bridge'), 'hairpin must reject router-modem topology');
+  });
+
+  test('Hairpin NAT: برای مودم Bridge قواعد DNAT داخلی و SNAT برگشت تولید می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge';
+    cfg.extras.portForward = { enabled: true, hairpin: true, rules: [{ name: 'Web', protocol: 'tcp', dstPort: '443', toIp: '192.168.1.10', toPort: '8443' }] };
+    noErrors(V.validateProject(cfg), 'hairpin with bridged modem');
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('chain=dstnat protocol=tcp dst-address-type=local dst-port=443 in-interface-list=LAN action=dst-nat to-addresses=192.168.1.10 to-ports=8443') !== -1, 'LAN hairpin DNAT missing');
+    assert(r.indexOf('chain=srcnat in-interface-list=LAN out-interface-list=LAN connection-nat-state=dstnat dst-address=192.168.1.10 action=masquerade') !== -1, 'hairpin SNAT missing');
+  });
+
+  test('Hairpin NAT: بدون انتخاب کاربر قواعد Hairpin تولید نمی‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.extras.portForward = { enabled: true, hairpin: false, rules: [{ name: 'Web', protocol: 'tcp', dstPort: '443', toIp: '192.168.1.10', toPort: '443' }] };
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('Hairpin فوروارد') === -1, 'Hairpin must remain opt-in');
+  });
+
+  test('IPv6 firewall: قواعد input و forward با سیاست امن ساخته می‌شوند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/ipv6 firewall filter add chain=input protocol=icmpv6 action=accept') !== -1, 'ICMPv6 input rule missing');
+    assert(r.indexOf('/ipv6 firewall filter add chain=input action=drop') !== -1, 'IPv6 input default drop missing');
+    assert(r.indexOf('chain=forward in-interface-list=LAN out-interface-list=WAN action=accept') !== -1, 'IPv6 LAN to WAN rule missing');
+    assert(r.indexOf('chain=forward in-interface-list=WAN out-interface-list=LAN connection-state=new action=drop') !== -1, 'IPv6 unsolicited WAN to LAN drop missing');
+  });
+
+  test('IPv6 firewall: در حالت غیرفعال هیچ دستور IPv6 تولید نمی‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.extras.security.enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/ipv6 firewall filter') === -1, 'IPv6 firewall must be opt-in');
+  });
+
   test('فایروال دوربین: محدودسازی NVR فقط پورت‌های تعیین‌شده را مجاز می‌کند', function () {
     var cfg = T.defaultConfig('basic');
     A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrIp: '192.168.10.10', nvrRestrictPorts: true, nvrTcpPorts: '80,443,554', nvrUdpPorts: '554' });

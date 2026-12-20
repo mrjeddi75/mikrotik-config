@@ -375,7 +375,7 @@
     return Number(m[1]) * multiplier;
   }
 
-  function checkPortForward(pf, knownSubnets, knownGateways, out) {
+  function checkPortForward(pf, knownSubnets, knownGateways, out, wan) {
     if (!pf || !pf.enabled) return;
     var rules = Array.isArray(pf.rules) ? pf.rules : [];
     if (!rules.length) {
@@ -384,6 +384,8 @@
     }
     out.push(warn('portForward', 'پورت فوروارد معمولاً به IP عمومی ثابت نیاز دارد و سرویس داخلی را در معرض اینترنت قرار می‌دهد؛ حتماً پورت‌ها را غیرپیش‌فرض و رمزها را قوی انتخاب کنید.'));
     out.push(warn('portForward.filter', 'این بخش فقط NAT را می‌سازد؛ اگر در chain=forward قاعده Drop دارید، باید ترافیک connection-nat-state=dstnat را از WAN به‌صورت محدود و آگاهانه مجاز کنید.'));
+    if (pf.hairpin === true && (!wan || wan.connectionMode !== 'bridge')) out.push(err('pf.hairpin', 'Hairpin NAT فقط زمانی قابل استفاده است که مودم در حالت Bridge باشد و آدرس عمومی روی خود MikroTik قرار بگیرد.'));
+    if (pf.hairpin === true) out.push(warn('pf.hairpin', 'Hairpin NAT فقط برای کلاینت‌های عضو فهرست LAN ساخته می‌شود؛ شبکه مهمان و دوربین‌ها شامل آن نیستند. قواعد Drop سفارشی در chain=forward را بررسی کنید.'));
     var used = {};
     rules.forEach(function (r, i) {
       if (!r || typeof r !== 'object') {
@@ -436,7 +438,8 @@
 
   function checkSecurity(sec, out) {
     if (!sec || !sec.enabled) return;
-    out.push(warn('security', 'بسته‌ی امنیتی IPv4 دسترسی جدید به سرویس‌های روتر از WAN را می‌بندد و مدیریت را از LAN مجاز می‌کند. اگر از راه دور (مثلاً WinBox/SSH از WAN) متصل هستید، ممکن است ارتباط قطع شود؛ پیش از اجرا Safe Mode (Ctrl+X) یا دسترسی فیزیکی/کنسول داشته باشید. اگر IPv6 فعال است، این بسته آن را پوشش نمی‌دهد و فایروال IPv6 باید جداگانه تنظیم شود.'));
+    out.push(warn('security', 'بسته‌ی امنیتی IPv4 دسترسی جدید به سرویس‌های روتر از WAN را می‌بندد و مدیریت را از LAN مجاز می‌کند. اگر از راه دور (مثلاً WinBox/SSH از WAN) متصل هستید، ممکن است ارتباط قطع شود؛ پیش از اجرا Safe Mode (Ctrl+X) یا دسترسی فیزیکی/کنسول داشته باشید.'));
+    if (sec.ipv6Enabled === true) out.push(warn('security.ipv6Enabled', 'فایروال IPv6 فعال می‌شود: ورودی روتر فقط از LAN و ICMPv6 ضروری مجاز است؛ اتصال خروجی LAN به WAN مجاز و اتصال جدید ورودی WAN به LAN مسدود می‌شود. سرویس عمومی IPv6 یا مدیریت از راه دور را پیش از اجرا بررسی کنید.'));
   }
 
   function checkBandwidth(bw, out) {
@@ -879,7 +882,7 @@
       }
     }
     if (cfg.features && cfg.features.hotspot && isValidCIDR(cfg.hotspot && cfg.hotspot.network)) { knownSubnets.push(cfg.hotspot.network); if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway); }
-    checkPortForward(extras.portForward, knownSubnets, knownGateways, out);
+    checkPortForward(extras.portForward, knownSubnets, knownGateways, out, cfg.wan);
     var system = cfg.system || {};
     if (system.ntp && system.ntp.enabled) {
       [system.ntp.primary, system.ntp.secondary].filter(Boolean).forEach(function (host) {
