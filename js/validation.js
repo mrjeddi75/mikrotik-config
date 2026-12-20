@@ -559,8 +559,14 @@
     }
 
     checkWan(cfg.wan, out);
-    if (cfg.wan && cfg.wan.connectionMode === 'router' && !isValidIPv4(cfg.wan.modemIp)) {
-      out.push(err('wan.modemIp', 'آدرس مودم معتبر نیست. نمونه: 192.168.1.1'));
+    if (cfg.wan && cfg.wan.connectionMode === 'router') {
+      if (!isValidIPv4(cfg.wan.modemIp)) {
+        out.push(err('wan.modemIp', 'آدرس مودم معتبر نیست. نمونه: 192.168.1.1'));
+      }
+      var modemPrefix = cfg.wan.modemPrefix === undefined || cfg.wan.modemPrefix === null || cfg.wan.modemPrefix === '' ? 24 : Number(cfg.wan.modemPrefix);
+      if (!Number.isInteger(modemPrefix) || modemPrefix < 1 || modemPrefix > 32) {
+        out.push(err('wan.modemPrefix', 'Prefix شبکه مودم باید عددی بین 1 تا 32 باشد.'));
+      }
     }
     checkDnsServers(cfg.dns && cfg.dns.servers, out);
 
@@ -639,9 +645,11 @@
             { enabled: v.dhcpEnabled, start: v.dhcpStart, end: v.dhcpEnd, lease: v.lease }, out, 'DHCP «' + label + '»');
         }
         // جلوگیری از همپوشانی VLAN با شبکه‌ی مودم در حالت Router.
-        if (cfg.wan && cfg.wan.connectionMode === 'router' && isValidIPv4(cfg.wan.modemIp) && isValidCIDR(v.subnet) &&
-            cidrsOverlap(cfg.wan.modemIp + '/24', v.subnet)) {
-          out.push(err('vlans', 'زیرشبکه‌ی «' + label + '» با شبکه‌ی مودم (' + cfg.wan.modemIp + '/24) همپوشانی دارد؛ رنج دیگری انتخاب کنید.'));
+        var modemPrefixForVlan = cfg.wan && (cfg.wan.modemPrefix === undefined || cfg.wan.modemPrefix === null || cfg.wan.modemPrefix === '' ? 24 : Number(cfg.wan.modemPrefix));
+        if (cfg.wan && cfg.wan.connectionMode === 'router' && isValidIPv4(cfg.wan.modemIp) &&
+            Number.isInteger(modemPrefixForVlan) && modemPrefixForVlan >= 1 && modemPrefixForVlan <= 32 && isValidCIDR(v.subnet) &&
+            cidrsOverlap(cfg.wan.modemIp + '/' + modemPrefixForVlan, v.subnet)) {
+          out.push(err('vlans', 'زیرشبکه‌ی «' + label + '» با شبکه‌ی مودم (' + cfg.wan.modemIp + '/' + modemPrefixForVlan + ') همپوشانی دارد؛ رنج دیگری انتخاب کنید.'));
         }
         // همپوشانی VLAN با WAN ایستا
         if (cfg.wan && cfg.wan.type === 'static' && isValidCIDR(cfg.wan.ip) && isValidCIDR(v.subnet) && cidrsOverlap(cfg.wan.ip, v.subnet)) {

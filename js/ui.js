@@ -468,6 +468,7 @@
     var topology = document.querySelector('input[name="wan-topology"]:checked');
     cfg.wan.connectionMode = topology ? topology.value : (cfg.wan.connectionMode || 'router');
     cfg.wan.modemIp = val('wan-modem-ip') || '192.168.1.1';
+    cfg.wan.modemPrefix = Number(val('wan-modem-prefix') || cfg.wan.modemPrefix || 24);
     var wt = document.querySelector('input[name="wan-type"]:checked');
     cfg.wan.type = wt ? wt.value : 'dhcp';
     cfg.wan.ip = val('wan-ip');
@@ -621,6 +622,7 @@
     var topologyRadio = document.querySelector('input[name="wan-topology"][value="' + topology + '"]');
     if (topologyRadio) topologyRadio.checked = true;
     setVal('wan-modem-ip', state.cfg.wan.modemIp || '192.168.1.1');
+    setVal('wan-modem-prefix', state.cfg.wan.modemPrefix || 24);
     if (state.cfg.wan.type === 'static') { $('wan-type-static').checked = true; }
     else if (state.cfg.wan.type === 'pppoe') { $('wan-type-pppoe').checked = true; }
     else { $('wan-type-dhcp').checked = true; }
@@ -1246,8 +1248,8 @@
     // تغییرات فرم
     $('content').addEventListener('input', onFormChanged);
     $('content').addEventListener('change', function (e) {
-      if(e.target.name==='wan-topology'){collectConfig();A.applyWanTopology(state.cfg,e.target.value,val('wan-modem-ip'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
-      if(e.target.id==='wan-modem-ip'&&document.querySelector('input[name="wan-topology"]:checked').value==='router'){collectConfig();A.applyWanTopology(state.cfg,'router',val('wan-modem-ip'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
+      if(e.target.name==='wan-topology'){collectConfig();A.applyWanTopology(state.cfg,e.target.value,val('wan-modem-ip'),val('wan-modem-prefix'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
+      if((e.target.id==='wan-modem-ip'||e.target.id==='wan-modem-prefix')&&document.querySelector('input[name="wan-topology"]:checked').value==='router'){collectConfig();A.applyWanTopology(state.cfg,'router',val('wan-modem-ip'),val('wan-modem-prefix'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
       if(e.target.id==='wan-interface'||e.target.id==='wan-name'){collectConfig();A.normalizeLanPorts(state.cfg);renderLanPortChecks();}
       if (e.target.name === 'wan-type') updateWanFields();
       if (e.target.id === 'lan-dhcp-enabled') updateWanFields();
@@ -1355,7 +1357,8 @@
     bindEvents();
     if(!cfg.wan.connectionMode)cfg.wan.connectionMode=cfg.wan.type==='dhcp'?'router':'bridge';
     if(!cfg.wan.modemIp)cfg.wan.modemIp='192.168.1.1';
-    if(cfg.wan.connectionMode==='router')A.applyWanTopology(cfg,'router',cfg.wan.modemIp);
+    if(!cfg.wan.modemPrefix)cfg.wan.modemPrefix=24;
+    if(cfg.wan.connectionMode==='router')A.applyWanTopology(cfg,'router',cfg.wan.modemIp,cfg.wan.modemPrefix);
     applyConfig(cfg);
     updateOnboardingSummary();
     refreshSavedList();

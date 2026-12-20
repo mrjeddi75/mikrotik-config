@@ -141,7 +141,11 @@
           <div class="form-row hidden" id="wan-router-fields">
             <label for="wan-modem-ip">آدرس مودم چیست؟</label>
             <input id="wan-modem-ip" dir="ltr" value="192.168.1.1" placeholder="192.168.1.1">
-            <small class="hint">معمولاً روی برچسب مودم یا صفحه تنظیمات آن نوشته شده است. اگر نمی‌دانید، مقدار پیش‌فرض را تغییر ندهید.</small>
+            <label for="wan-modem-prefix">Prefix شبکه مودم (Subnet Mask)</label>
+            <select id="wan-modem-prefix" dir="ltr">
+              <option value="16">/16</option><option value="20">/20</option><option value="21">/21</option><option value="22">/22</option><option value="23">/23</option><option value="24" selected>/24</option><option value="25">/25</option><option value="26">/26</option><option value="27">/27</option><option value="28">/28</option><option value="29">/29</option><option value="30">/30</option>
+            </select>
+            <small class="hint">اگر Subnet Mask مودم را نمی‌دانید، مقدار رایج /24 را نگه دارید. این مقدار برای جلوگیری دقیق از تداخل شبکه‌ها استفاده می‌شود.</small>
             <p class="assistant-recommendation" id="wan-router-recommendation">دستیار: اینترنت را خودکار دریافت می‌کند و شبکه داخلی را جدا می‌سازد.</p>
           </div>
           <div class="form-row">

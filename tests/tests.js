@@ -184,6 +184,14 @@
     assertEq(cfg.lan.dhcpStart,'192.168.2.100','DHCP start should follow LAN subnet');
     assertEq(cfg.lan.dhcpEnd,'192.168.2.200','DHCP end should follow LAN subnet');
   });
+  test('WAN assistant uses the configured modem prefix when choosing LAN subnet', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.lan.ip = '192.168.11.1/24';
+    A.applyWanTopology(cfg, 'router', '192.168.10.1', 23);
+    assertEq(cfg.lan.ip, '192.168.1.1/24', 'LAN overlapping the modem /23 should be moved to a free subnet');
+    assertEq(cfg.wan.modemPrefix, 23, 'modem prefix should be persisted');
+  });
+
   test('WAN assistant preserves a non-overlapping custom LAN subnet', function () {
     var cfg=T.defaultConfig('basic');cfg.lan.ip='10.20.30.1/24';cfg.lan.dhcpStart='10.20.30.100';cfg.lan.dhcpEnd='10.20.30.200';
     A.applyWanTopology(cfg,'router','192.168.1.1');assertEq(cfg.lan.ip,'10.20.30.1/24','custom LAN should be preserved');
@@ -231,6 +239,18 @@
     cfg.wan.connectionMode = 'router';
     cfg.wan.modemIp = '192.168.10.1';
     assert(hasIssue(V.validateProject(cfg), 'error', 'vlans', 'شبکه‌ی مودم'), 'modem subnet overlap should be rejected');
+  });
+
+  test('اعتبارسنجی VLAN: Prefix واقعی مودم به‌جای فرض /24 بررسی می‌شود', function () {
+    var cfg = vlanCfg();
+    cfg.wan.connectionMode = 'router';
+    cfg.wan.modemIp = '192.168.10.129';
+    cfg.wan.modemPrefix = 25;
+    cfg.vlans = [
+      { id: 10, name: 'office', subnet: '192.168.10.0/25', gateway: '192.168.10.1', dhcpEnabled: true, dhcpStart: '192.168.10.10', dhcpEnd: '192.168.10.100', lease: '1d' }
+    ];
+    cfg.ports = [{ interface: 'ether2', isTrunk: true, isAccess: false, tagged: [10], untagged: null }];
+    assert(!hasIssue(V.validateProject(cfg), 'error', 'vlans', 'شبکه‌ی مودم'), 'non-overlapping /25 subnets must not be rejected');
   });
 
   test('شبکه دوربین: NVR معتبر باید در شبکه کارکنان باشد', function () {

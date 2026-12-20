@@ -80,19 +80,22 @@
   }
   function networkRange(cidr,def){var p=String(cidr||'').split('/'),ip=ipv4Number(p[0]),n=p.length>1?Number(p[1]):def;if(ip===null||!Number.isInteger(n)||n<1||n>32)return null;var mask=(0xffffffff<<(32-n))>>>0,start=(ip&mask)>>>0;return{start:start,end:start+Math.pow(2,32-n)-1};}
   function overlaps(a,b){return !!(a&&b&&a.start<=b.end&&b.start<=a.end);}
-  function chooseLanAddress(modemIp,currentLanIp){
-    var modem=networkRange(modemIp,24),current=networkRange(currentLanIp,24);
+  function chooseLanAddress(modemIp,currentLanIp,modemPrefix){
+    var prefix = modemPrefix === undefined || modemPrefix === null || modemPrefix === '' ? 24 : Number(modemPrefix);
+    var modem=networkRange(modemIp,prefix),current=networkRange(currentLanIp,24);
     if(current&&modem&&!overlaps(current,modem))return currentLanIp;
     if(!modem)return current?currentLanIp:'192.168.2.1/24';
     for(var n=1;n<=254;n++){var candidate='192.168.'+n+'.1/24';if(!overlaps(networkRange(candidate,24),modem))return candidate;}
     return '10.254.0.1/24';
   }
-  function applyWanTopology(cfg,topology,modemIp){
+  function applyWanTopology(cfg,topology,modemIp,modemPrefix){
     var c=cfg||{};c.wan=c.wan||{};c.lan=c.lan||{};
     c.wan.connectionMode=topology==='router'?'router':'bridge';c.wan.modemIp=String(modemIp||'192.168.1.1').trim();
+    c.wan.modemPrefix = modemPrefix === undefined || modemPrefix === null || modemPrefix === ''
+      ? (c.wan.modemPrefix || 24) : Number(modemPrefix);
     if(topology==='router'){
       c.wan.type='dhcp';c.wan.ip='';c.wan.gateway='';
-      c.lan.ip=chooseLanAddress(c.wan.modemIp,c.lan.ip||'192.168.1.1/24');
+      c.lan.ip=chooseLanAddress(c.wan.modemIp,c.lan.ip||'192.168.1.1/24',c.wan.modemPrefix);
       var o=c.lan.ip.split('/')[0].split('.'),base=o[0]+'.'+o[1]+'.'+o[2]+'.';
       if(!c.lan.dhcpStart||String(c.lan.dhcpStart).indexOf(base)!==0)c.lan.dhcpStart=base+'100';
       if(!c.lan.dhcpEnd||String(c.lan.dhcpEnd).indexOf(base)!==0)c.lan.dhcpEnd=base+'200';
@@ -137,7 +140,7 @@
     var reserved = [];
     var wan = cfg.wan || {};
     if (wan.connectionMode === 'router' && ipv4Number(wan.modemIp) !== null) {
-      reserved.push(cidrRange(wan.modemIp + '/24'));
+      reserved.push(cidrRange(wan.modemIp + '/' + (wan.modemPrefix || 24)));
     }
     if (wan.type === 'static' && wan.ip) reserved.push(cidrRange(wan.ip, 24));
     var chosen = [];
