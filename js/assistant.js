@@ -192,12 +192,16 @@
     var includeGuest = layout === 'segmented' && o.guest === true;
     var includeCameras = layout === 'segmented' && o.cameras === true;
     var nvrIp = String(o.nvrIp || '').trim();
+    var cameraInternet = o.cameraInternet !== undefined
+      ? o.cameraInternet !== false
+      : !(c.lan.networkPlan && c.lan.networkPlan.cameraInternet === false);
     c.lan.networkPlan = {
       layout: layout,
       guest: includeGuest,
       cameras: includeCameras,
       managedSwitch: o.managedSwitch === true,
-      nvrIp: includeCameras ? nvrIp : ''
+      nvrIp: includeCameras ? nvrIp : '',
+      cameraInternet: includeCameras ? cameraInternet : true
     };
     c.features.guest = includeGuest;
     if (layout === 'single' && !includeGuest) {
