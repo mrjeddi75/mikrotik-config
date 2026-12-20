@@ -217,6 +217,7 @@
     cfg.wan.connectionMode = 'bridge';
     cfg.wan.type = 'static';
     cfg.wan.ip = '192.168.20.2/24';
+    cfg.wan.gateway = '192.168.20.1';
     var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
     assert(result.ok, 'segmented plan should be generated');
     assert(!V.cidrsOverlap(cfg.vlans[0].subnet, cfg.wan.ip), 'staff must not overlap static WAN');
