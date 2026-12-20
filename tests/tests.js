@@ -340,6 +340,27 @@
     assert(r.indexOf('chain=forward in-interface-list=WAN out-interface-list=LAN connection-state=new action=drop') !== -1, 'IPv6 unsolicited WAN to LAN drop missing');
   });
 
+  test('IPv6 firewall: شبکه مهمان و دوربین‌ها مطابق سیاست IPv4 به اینترنت دسترسی دارند', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, cameraInternet: true });
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept') !== -1, 'IPv6 guest-to-WAN access missing');
+    assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept') !== -1, 'IPv6 camera-to-WAN access missing when enabled');
+    assert(r.indexOf('chain=forward in-interface-list=GUEST out-interface-list=LAN action=accept') === -1, 'IPv6 guest must not gain access to LAN');
+  });
+
+  test('IPv6 firewall: اینترنت دوربین‌ها در صورت انتخاب کاربر مسدود می‌ماند', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: false, cameras: true, managedSwitch: false, cameraInternet: false });
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=drop') !== -1, 'IPv6 camera-to-WAN drop missing when disabled');
+    assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept') === -1, 'IPv6 camera-to-WAN must not be accepted when disabled');
+  });
+
   test('IPv6 firewall: در حالت غیرفعال هیچ دستور IPv6 تولید نمی‌شود', function () {
     var cfg = T.defaultConfig('basic');
     cfg.extras.security.enabled = true;
