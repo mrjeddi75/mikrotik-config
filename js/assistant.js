@@ -194,16 +194,23 @@
     var layout = o.layout === 'segmented' ? 'segmented' : 'single';
     var includeGuest = layout === 'segmented' && o.guest === true;
     var includeCameras = layout === 'segmented' && o.cameras === true;
-    var nvrIp = String(o.nvrIp || '').trim();
+    var previousPlan = c.lan.networkPlan || {};
+    var nvrIp = String(o.nvrIp !== undefined ? o.nvrIp : previousPlan.nvrIp || '').trim();
+    var nvrRestrictPorts = o.nvrRestrictPorts !== undefined ? o.nvrRestrictPorts === true : previousPlan.nvrRestrictPorts === true;
+    var nvrTcpPorts = String(o.nvrTcpPorts !== undefined ? o.nvrTcpPorts : previousPlan.nvrTcpPorts || '').trim();
+    var nvrUdpPorts = String(o.nvrUdpPorts !== undefined ? o.nvrUdpPorts : previousPlan.nvrUdpPorts || '').trim();
     var cameraInternet = o.cameraInternet !== undefined
       ? o.cameraInternet !== false
-      : !(c.lan.networkPlan && c.lan.networkPlan.cameraInternet === false);
+      : !(previousPlan.cameraInternet === false);
     c.lan.networkPlan = {
       layout: layout,
       guest: includeGuest,
       cameras: includeCameras,
       managedSwitch: o.managedSwitch === true,
       nvrIp: includeCameras ? nvrIp : '',
+      nvrRestrictPorts: includeCameras ? nvrRestrictPorts : false,
+      nvrTcpPorts: includeCameras ? nvrTcpPorts : '',
+      nvrUdpPorts: includeCameras ? nvrUdpPorts : '',
       cameraInternet: includeCameras ? cameraInternet : true
     };
     c.features.guest = includeGuest;
