@@ -214,6 +214,31 @@
           مقدار پیش‌فرض <code dir="ltr">192.168.1.1/24</code> برای اکثر خانه‌ها مناسب است.
         </p>
 
+        <div class="network-plan-block">
+          <span class="label-like">شبکه‌ی داخلی شما چه شکلی باشد؟</span>
+          <div class="radio-row">
+            <label><input type="radio" name="lan-layout" id="lan-layout-single" value="single" checked> یک شبکه برای همه دستگاه‌ها (پیشنهادی برای خانه و دفتر کوچک)</label>
+            <label><input type="radio" name="lan-layout" id="lan-layout-segmented" value="segmented"> چند شبکه جدا برای بخش‌های مختلف</label>
+          </div>
+          <div id="lan-segment-options" class="hidden">
+            <p class="hint">شبکه کارکنان همیشه ساخته می‌شود. در صورت نیاز، مهمان و دوربین‌ها را هم جدا می‌کنیم.</p>
+            <div class="checkbox-grid">
+              <label><input type="checkbox" id="lan-segment-guest"> شبکه جدا برای مهمان</label>
+              <label><input type="checkbox" id="lan-segment-cameras"> شبکه جدا برای دوربین‌ها</label>
+            </div>
+            <div class="form-row">
+              <span class="label-like">دستگاه‌ها چگونه به MikroTik وصل می‌شوند؟</span>
+              <div class="radio-row">
+                <label><input type="radio" name="lan-vlan-method" id="lan-vlan-direct" value="direct" checked> هر شبکه از یک پورت جدا روی MikroTik استفاده کند</label>
+                <label><input type="radio" name="lan-vlan-method" id="lan-vlan-managed" value="managed"> یک سوییچ مدیریتی/اکسس‌پوینت با پشتیبانی VLAN دارم</label>
+              </div>
+              <small class="hint">در حالت سوییچ مدیریتی، یک پورت Trunk به سوییچ وصل می‌شود و VLANها باید در خود سوییچ/اکسس‌پوینت نیز تنظیم شوند.</small>
+            </div>
+            <div class="assistant-recommendation" id="lan-plan-summary" aria-live="polite">دستیار: برای هر شبکه، آدرس جدا و DHCP مستقل ساخته می‌شود.</div>
+            <div class="warning-box hidden" id="lan-plan-warning" role="alert"></div>
+          </div>
+        </div>
+
         <div class="form-grid">
           <div class="form-row pro-only">
             <label for="lan-name">نام اینترفیس داخلی (بریج)</label>
