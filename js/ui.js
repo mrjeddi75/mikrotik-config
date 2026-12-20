@@ -195,6 +195,9 @@
       cameras: checked('lan-segment-cameras'),
       managedSwitch: !!(method && method.value === 'managed'),
       nvrIp: val('lan-nvr-ip'),
+      nvrRestrictPorts: checked('lan-nvr-restrict-ports'),
+      nvrTcpPorts: val('lan-nvr-tcp-ports'),
+      nvrUdpPorts: val('lan-nvr-udp-ports'),
       cameraInternet: checked('lan-camera-internet')
     };
     var result = A.configureLanPlan(state.cfg, options);
@@ -248,6 +251,13 @@
       summary.textContent += nvrIp
         ? ' شبکه دوربین‌ها از شبکه‌های دیگر جداست؛ فقط NVR با آدرس ' + nvrIp + ' اجازه اتصال به دوربین‌ها را دارد.'
         : ' شبکه دوربین‌ها از شبکه‌های دیگر جداست؛ تا زمان معرفی IP دستگاه ضبط (NVR)، دسترسی بین شبکه کارکنان و دوربین‌ها بسته می‌ماند.';
+      if (nvrIp && checked('lan-nvr-restrict-ports')) {
+        summary.textContent += ' دسترسی NVR به پورت‌های TCP [' + (val('lan-nvr-tcp-ports') || '—') + '] و UDP [' + (val('lan-nvr-udp-ports') || '—') + '] محدود شده است.';
+      } else if (nvrIp) {
+        summary.textContent += ' محدودیت بر اساس IP است و همه پورت‌های NVR مجاز هستند.';
+      }
+      var nvrPortFields = $('lan-nvr-port-fields');
+      if (nvrPortFields) nvrPortFields.classList.toggle('hidden', !checked('lan-nvr-restrict-ports'));
       summary.textContent += ' دسترسی دوربین‌ها به اینترنت ' + (checked('lan-camera-internet') ? 'مجاز است.' : 'مسدود است.') + ' در صورت فعال‌کردن بسته امنیت پایه، دسترسی مستقیم دوربین‌ها به خود روتر فقط برای DHCP و (در صورت فعال بودن DNS روتر) DNS مجاز می‌شود.';
     }
     if (checked('lan-segment-guest')) {
@@ -491,6 +501,9 @@
       cameras: checked('lan-segment-cameras'),
       managedSwitch: !!(vlanMethod && vlanMethod.value === 'managed'),
       nvrIp: val('lan-nvr-ip'),
+      nvrRestrictPorts: checked('lan-nvr-restrict-ports'),
+      nvrTcpPorts: val('lan-nvr-tcp-ports'),
+      nvrUdpPorts: val('lan-nvr-udp-ports'),
       cameraInternet: checked('lan-camera-internet')
     };
     cfg.lan.ports = [];
@@ -642,6 +655,9 @@
     setChecked('lan-segment-guest', plan.guest === true || !!(state.cfg.features && state.cfg.features.guest));
     setChecked('lan-segment-cameras', plan.cameras === true || (state.cfg.vlans || []).some(function(v){return v.name === 'cameras';}));
     setVal('lan-nvr-ip', plan.nvrIp || '');
+    setChecked('lan-nvr-restrict-ports', plan.nvrRestrictPorts === true);
+    setVal('lan-nvr-tcp-ports', plan.nvrTcpPorts || '');
+    setVal('lan-nvr-udp-ports', plan.nvrUdpPorts || '');
     setChecked('lan-camera-internet', plan.cameraInternet !== false);
     var methodRadio = document.querySelector('input[name="lan-vlan-method"][value="' + (plan.managedSwitch || (state.cfg.ports || []).some(function(p){return p.isTrunk;}) ? 'managed' : 'direct') + '"]');
     if (methodRadio) methodRadio.checked = true;
@@ -1191,7 +1207,10 @@
     });
 
     $('sel-version').addEventListener('change', onFormChanged);
-    $('lan-nvr-ip').addEventListener('input', function () { onFormChanged(); updateLanPlanSummary(); });
+    ['lan-nvr-ip','lan-nvr-tcp-ports','lan-nvr-udp-ports'].forEach(function (id) {
+      $(id).addEventListener('input', function () { onFormChanged(); updateLanPlanSummary(); });
+    });
+    $('lan-nvr-restrict-ports').addEventListener('change', function () { applyLanPlanFromForm(); updateLanPlanSummary(); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (button) {
       button.addEventListener('click', function () {
         state.profile = button.dataset.profile;
