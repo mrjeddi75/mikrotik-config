@@ -10,6 +10,7 @@
   var G = window.MikroTikGenerator;
   var T = window.MikroTikTemplates;
   var S = window.MikroTikStorage;
+  var A = window.MikroTikAssistant;
 
   /* ------------------------------- وضعیت ------------------------------- */
 
@@ -110,7 +111,9 @@
     var sc = state.cfg.scenario, f = state.cfg.features || {};
     var steps = ['start', 'wan'];
     if (sc === 'basic' || sc === 'beginner') steps.push('lan');
-    if (sc === 'vlan' || sc === 'vlan-guest') steps.push('vlan');
+    // VLAN details are generated from safe defaults in Simple mode.
+    // Only Advanced users need the low-level port/VLAN editor.
+    if ((sc === 'vlan' || sc === 'vlan-guest') && state.mode === 'pro') steps.push('vlan');
     steps.push('features');
     if (f.guest || sc === 'vlan-guest') steps.push('guest');
     if (f.hotspot || sc === 'hotspot') steps.push('hotspot');
@@ -317,11 +320,13 @@
   }
 
   function updateMode() {
+    state.level = state.mode === 'pro' ? 'advanced' : 'simple';
     var hidePro = state.mode === 'simple' || state.cfg.scenario === 'beginner';
     document.body.classList.toggle('mode-simple', state.mode === 'simple');
     document.body.classList.toggle('mode-pro', state.mode === 'pro');
     document.body.classList.toggle('hide-pro', hidePro);
-    S.saveSettings({ mode: state.mode, routerosVersion: state.cfg.routerosVersion });
+    if (state.cfg) { state.cfg.profile = state.profile; state.cfg.level = state.level; }
+    S.saveSettings({ mode: state.mode, level: state.level, profile: state.profile, routerosVersion: state.cfg.routerosVersion });
   }
 
   function updateWanFields() {
@@ -488,6 +493,12 @@
   function applyConfig(cfg) {
     state.cfg = T.clone(cfg);
     if (!state.cfg.scenario) state.cfg.scenario = 'basic';
+    var onboarding = A.resolveOnboarding(state.cfg, { profile: state.profile, level: state.level, mode: state.mode });
+    state.profile = onboarding.profile;
+    state.level = onboarding.level;
+    state.cfg.profile = onboarding.profile;
+    state.cfg.level = onboarding.level;
+    state.mode = onboarding.level === 'advanced' ? 'pro' : 'simple';
     // هماهنگ‌سازی انتخاب VLAN با سناریوی بارگذاری‌شده (هات‌اسپات مستقل است و تغییری نمی‌دهد)
     if (state.cfg.scenario === 'vlan' || state.cfg.scenario === 'vlan-guest') state.needVlan = true;
     else if (state.cfg.scenario === 'basic' || state.cfg.scenario === 'beginner') state.needVlan = false;
@@ -942,7 +953,11 @@
 
     bindTwoStepButton($('btn-reset'), function () {
       S.clearAutosave();
+      state.profile = 'home';
+      state.level = 'simple';
+      state.mode = 'simple';
       applyConfig(T.defaultConfig('basic'));
+      updateOnboardingSummary();
       status('فرم به حالت اولیه بازگشت.');
     }, 'مطمئنید؟ دوباره بزنید');
   }
@@ -961,19 +976,26 @@
   }
 
   function applyOnboardingChoices() {
-    var scenario = state.profile === 'enterprise' ? 'vlan' : 'basic';
-    state.mode = state.level === 'advanced' ? 'pro' : 'simple';
+    collectConfig();
     state.cfg.features = state.cfg.features || {};
-    if (scenario !== 'vlan') state.cfg.features.guest = false;
+    var scenario = A.resolveScenario(state.profile, state.cfg.features);
+    state.mode = state.level === 'advanced' ? 'pro' : 'simple';
     if (state.cfg.scenario !== scenario) {
-      var defaults = T.defaultConfig(scenario);
+      // Guest requires VLAN; seed a complete isolated guest-network template.
+      var defaults = T.defaultConfig(scenario === 'vlan' && state.cfg.features.guest ? 'vlan-guest' : scenario);
       state.cfg.scenario = scenario;
       if (scenario === 'vlan') {
         state.cfg.vlans = defaults.vlans;
         state.cfg.ports = defaults.ports;
         state.cfg.bridge = defaults.bridge;
+        if (state.cfg.features.guest) state.cfg.guest = defaults.guest;
+      } else {
+        state.cfg.guest = { enabled: false, vlanId: null };
       }
     }
+    state.cfg.profile = state.profile;
+    state.cfg.level = state.level;
+    if (scenario === 'vlan' && state.cfg.features.guest) A.ensureGuestNetwork(state.cfg, T.defaultConfig);
     if (scenario === 'vlan' && state.cfg.features.hotspot && state.cfg.vlans && state.cfg.vlans[0]) {
       var firstVlan = state.cfg.vlans[0];
       state.cfg.hotspot.interface = 'vlan' + firstVlan.id + '-' + firstVlan.name;
@@ -986,6 +1008,7 @@
     updateMode();
     renderVlanRows();
     renderPortRows();
+    updateGuestOptions();
     updateFeatureFields();
     updateOnboardingSummary();
   }
@@ -993,8 +1016,8 @@
   function updateFeatureFields() {
     var vlan = state.cfg.scenario === 'vlan' || state.cfg.scenario === 'vlan-guest';
     hide($('guest-needs-vlan'));
-    $('feature-guest').disabled = !vlan;
-    if (!vlan && checked('feature-guest')) setChecked('feature-guest', false);
+    // Guest is a user need, not an enterprise-only option; scenario selection is automatic.
+    $('feature-guest').disabled = false;
     if (checked('feature-ntp')) setChecked('ntp-enabled', true);
     if (checked('feature-hotspot') && vlan) {
       var selectedVlan = (state.cfg.vlans || []).filter(function (item) { return val('hs-interface') === 'vlan' + item.id + '-' + item.name; })[0];
@@ -1037,6 +1060,10 @@
     $('btn-mode').addEventListener('click', function () {
       state.mode = state.mode === 'simple' ? 'pro' : 'simple';
       updateMode();
+      state.steps = computeSteps();
+      if (state.stepIndex >= state.steps.length) state.stepIndex = state.steps.length - 1;
+      updateOnboardingSummary();
+      showStep();
     });
 
     $('sel-version').addEventListener('change', onFormChanged);
@@ -1055,7 +1082,14 @@
     $('sel-version').addEventListener('change', updateOnboardingSummary);
     ['feature-guest','feature-hotspot','feature-portforward','feature-security','feature-bandwidth','feature-ntp','feature-admin'].forEach(function (id) {
       $(id).addEventListener('change', function () {
-        if (id === 'feature-guest' && checked(id) && state.cfg.scenario !== 'vlan' && state.cfg.scenario !== 'vlan-guest') { setChecked(id, false); status('برای شبکه مهمان، پروفایل سازمان بزرگ را انتخاب کنید.'); return; }
+        if (id === 'feature-guest') {
+          state.cfg.features = state.cfg.features || {};
+          state.cfg.features.guest = checked(id);
+          applyOnboardingChoices();
+          state.steps = computeSteps();
+          renderStepper();
+          return;
+        }
         if (id === 'feature-ntp') setChecked('ntp-enabled', checked(id));
         if (id === 'feature-admin') setChecked('admin-enabled', checked(id));
         if (id === 'feature-portforward') setChecked('pf-enabled', checked(id));
@@ -1179,13 +1213,15 @@
     var autosave = S.loadAutosave();
     var cfg = autosave && autosave.cfg ? autosave.cfg : T.defaultConfig('basic');
     if (settings.routerosVersion && (!cfg.routerosVersion)) cfg.routerosVersion = settings.routerosVersion;
+    var onboarding = A.resolveOnboarding(cfg, settings);
+    state.profile = onboarding.profile;
+    state.level = onboarding.level;
+    state.mode = state.level === 'advanced' ? 'pro' : 'simple';
 
     renderTemplates();
     bindToolbar();
     bindEvents();
     applyConfig(cfg);
-    state.profile = cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest' ? 'enterprise' : 'home';
-    state.level = state.mode === 'pro' ? 'advanced' : 'simple';
     updateOnboardingSummary();
     refreshSavedList();
     if (autosave) status('آخرین وضعیت فرم بازیابی شد (ذخیره‌ی خودکار مرورگر).');
