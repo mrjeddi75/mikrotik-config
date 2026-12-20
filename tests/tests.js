@@ -292,6 +292,31 @@
     assert(r.indexOf('دوربین‌ها: اجازه دسترسی به اینترنت') === -1, 'camera internet must not be allowed');
   });
 
+  test('فایروال دوربین: محدودسازی NVR فقط پورت‌های تعیین‌شده را مجاز می‌کند', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrIp: '192.168.10.10', nvrRestrictPorts: true, nvrTcpPorts: '80,443,554', nvrUdpPorts: '554' });
+    noErrors(V.validateProject(cfg), 'valid NVR port restrictions');
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('src-address=192.168.10.10 protocol=tcp dst-port=80 connection-state=new action=accept') !== -1, 'TCP 80 allow rule missing');
+    assert(r.indexOf('src-address=192.168.10.10 protocol=tcp dst-port=443 connection-state=new action=accept') !== -1, 'TCP 443 allow rule missing');
+    assert(r.indexOf('src-address=192.168.10.10 protocol=udp dst-port=554 connection-state=new action=accept') !== -1, 'UDP 554 allow rule missing');
+    assert(r.indexOf('src-address=192.168.10.10 action=accept') === -1, 'unrestricted NVR allow rule must not exist');
+  });
+
+  test('اعتبارسنجی NVR: پورت نامعتبر و فهرست خالی در حالت محدودسازی رد می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrIp: '192.168.10.10', nvrRestrictPorts: true, nvrTcpPorts: '80,70000', nvrUdpPorts: '' });
+    assert(hasIssue(V.validateProject(cfg), 'error', 'lan.networkPlan.nvrTcpPorts', 'نامعتبر'), 'invalid NVR port should be rejected');
+    cfg.lan.networkPlan.nvrTcpPorts = '';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'lan.networkPlan.nvrTcpPorts', 'دست‌کم'), 'empty NVR port allowlist should be rejected');
+  });
+
+  test('اعتبارسنجی NVR: محدودسازی پورت بدون IP دستگاه ضبط رد می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, nvrRestrictPorts: true, nvrTcpPorts: '554' });
+    assert(hasIssue(V.validateProject(cfg), 'error', 'lan.networkPlan.nvrRestrictPorts', 'IP'), 'NVR IP is required for port restrictions');
+  });
+
   test('فایروال دوربین: بدون IP دستگاه ضبط، هیچ دسترسی مجاز NVR ساخته نمی‌شود', function () {
     var cfg = T.defaultConfig('basic');
     A.configureLanPlan(cfg, { layout: 'segmented', cameras: true });
