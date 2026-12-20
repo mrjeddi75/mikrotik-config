@@ -147,9 +147,13 @@
       return !reserved.concat(chosen).some(function (r) { return subnetOverlaps(candidate, r); });
     }
     groups.forEach(function (group) {
-      var octet = preferred[group.name] || 10;
+      var preferredOctet = preferred[group.name] || 10;
+      var octet = preferredOctet;
       if (!available(octet)) {
-        for (octet = 1; octet <= 254 && !available(octet); octet++) {}
+        for (octet = preferredOctet + 1; octet <= 254 && !available(octet); octet++) {}
+        if (octet > 254) {
+          for (octet = 1; octet < preferredOctet && !available(octet); octet++) {}
+        }
       }
       if (octet > 254) {
         for (var third = 16; third <= 31 && octet > 254; third++) {
