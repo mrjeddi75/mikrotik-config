@@ -256,6 +256,22 @@
     assert(r.indexOf('/interface list member add list=LAN interface=vlan30-cameras') === -1, 'camera VLAN must not be in LAN list');
   });
 
+  test('فایروال دوربین: دسترسی اینترنت به‌صورت پیش‌فرض مجاز و صریح است', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true });
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('in-interface=vlan30-cameras out-interface-list=WAN action=accept') !== -1, 'camera internet allow rule missing');
+    assert(r.indexOf('دوربین‌ها: مسدودسازی دسترسی به اینترنت') === -1, 'default policy must not block camera internet');
+  });
+
+  test('فایروال دوربین: با انتخاب کاربر، دسترسی اینترنت مسدود می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, cameraInternet: false });
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('in-interface=vlan30-cameras out-interface-list=WAN action=drop') !== -1, 'camera internet drop rule missing');
+    assert(r.indexOf('دوربین‌ها: اجازه دسترسی به اینترنت') === -1, 'camera internet must not be allowed');
+  });
+
   test('فایروال دوربین: بدون IP دستگاه ضبط، هیچ دسترسی مجاز NVR ساخته نمی‌شود', function () {
     var cfg = T.defaultConfig('basic');
     A.configureLanPlan(cfg, { layout: 'segmented', cameras: true });
