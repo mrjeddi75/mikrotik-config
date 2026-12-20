@@ -56,11 +56,11 @@
       if (trunk.tagged.map(Number).indexOf(Number(guest.id)) === -1) trunk.tagged.push(Number(guest.id));
     }
 
-    var hasMember = c.ports.some(function (p) {
-      return p && (p.untagged !== null && p.untagged !== undefined && Number(p.untagged) === Number(guest.id) ||
-        Array.isArray(p.tagged) && p.tagged.map(Number).indexOf(Number(guest.id)) !== -1);
+    var hasAccessMember = c.ports.some(function (p) {
+      return p && p.isAccess && p.untagged !== null && p.untagged !== undefined &&
+        Number(p.untagged) === Number(guest.id);
     });
-    if (!hasMember) {
+    if (!hasAccessMember) {
       var usedPorts = c.ports.map(function (p) { return p && p.interface; });
       var wan = c.wan && c.wan.interface;
       var freePort = ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (name) {
