@@ -618,7 +618,7 @@
     setVal('lan-name', state.cfg.lan.name);
     setVal('lan-ip', state.cfg.lan.ip);
     var plan = state.cfg.lan.networkPlan || {};
-    var layoutValue = plan.layout || ((state.cfg.scenario === 'vlan' || state.cfg.scenario === 'vlan-guest') ? 'segmented' : 'single');
+    var layoutValue = plan.layout || 'single';
     var layoutRadio = document.querySelector('input[name="lan-layout"][value="' + layoutValue + '"]');
     if (layoutRadio) layoutRadio.checked = true;
     setChecked('lan-segment-guest', plan.guest === true || !!(state.cfg.features && state.cfg.features.guest));
