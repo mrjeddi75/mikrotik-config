@@ -639,7 +639,7 @@
         var v6 = [];
         v6.push('# --- فایروال پایه IPv6 ---');
         v6.push('# مدیریت روتر فقط از LAN؛ اتصال خروجی LAN به WAN مجاز؛ اتصال جدید ورودی WAN به LAN مسدود.');
-        v6.push('# ICMPv6 برای Neighbor Discovery و Path MTU ضروری است و عمداً مجاز می‌ماند.');
+        v6.push('# ICMPv6 در input برای عملکرد IPv6 پذیرفته می‌شود. در forward فقط ترافیک LAN به WAN مجاز است؛ پاسخ‌ها و خطاهای مرتبط از مسیر connection-state=related عبور می‌کنند.');
         v6.push(':local input6Rules [/ipv6 firewall filter find where chain=input]');
         v6.push(':if ([:len $input6Rules] > 0) do={ /ipv6 firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:ipv6-input-anchor" place-before=[:pick $input6Rules 0] } else={ /ipv6 firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:ipv6-input-anchor" }');
         v6.push('/ipv6 firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه اتصالات برقرار و مرتبط'));
@@ -654,7 +654,7 @@
         v6.push('/ipv6 firewall filter add chain=forward connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه ترافیک برقرار و مرتبط'));
         v6.push('/ipv6 firewall filter add chain=forward connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: حذف بسته‌های نامعتبر عبوری'));
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه ICMPv6 ضروری از LAN به WAN'));
-        v6.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=LAN protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه پیام‌های خطای ICMPv6 از WAN به LAN'));
+
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اتصال LAN به اینترنت'));
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=LAN connection-state=new action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: جلوگیری از اتصال جدید اینترنت به LAN'));
         v6.push('/ipv6 firewall filter add chain=forward action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: مسدودسازی سایر مسیرهای عبوری'));
