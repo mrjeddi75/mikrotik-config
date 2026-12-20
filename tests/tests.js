@@ -250,6 +250,7 @@
     assert(allow !== -1, 'NVR allow rule missing');
     assert(denyStaff !== -1 && denyCamera !== -1, 'camera deny rules missing');
     assert(allow < denyStaff && denyStaff < denyCamera, 'NVR allow must precede deny rules');
+    assert(r.indexOf('dst-address=192.168.10.10 connection-state=established,related action=accept') !== -1, 'NVR return traffic must be allowed');
     assert(r.indexOf('/interface list member add list=CAMERAS interface=vlan30-cameras') !== -1, 'camera interface list missing');
     assert(r.indexOf('/interface list member add list=LAN interface=vlan30-cameras') === -1, 'camera VLAN must not be in LAN list');
   });
