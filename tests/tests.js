@@ -231,6 +231,15 @@
     assert(hasIssue(V.validateProject(cfg), 'error', 'wan.gateway', 'یکسان'), 'WAN gateway equal to interface IP must be rejected');
   });
 
+  test('WAN static validation rejects an out-of-subnet gateway', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge';
+    cfg.wan.type = 'static';
+    cfg.wan.ip = '192.0.2.10/24';
+    cfg.wan.gateway = '198.51.100.1';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.gateway', 'خارج از زیرشبکه'), 'out-of-subnet gateway must be rejected when on-link routing is unsupported');
+  });
+
   test('WAN static validation rejects unsupported /31 and /32 prefixes', function () {
     var cfg = T.defaultConfig('basic');
     cfg.wan.type = 'static';
