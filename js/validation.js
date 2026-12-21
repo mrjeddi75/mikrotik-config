@@ -527,13 +527,26 @@
       }
     }
     if (wan.type === 'static') {
-      if (!isValidCIDR(wan.ip)) {
+      var parsedWanCidr = isValidCIDR(wan.ip) ? parseCIDR(wan.ip) : null;
+      if (!parsedWanCidr) {
         out.push(err('wan.ip', 'آدرس IP اینترفیس WAN (' + (wan.ip || 'خالی') + ') نامعتبر است. نمونه: 192.168.100.2/24'));
+      } else {
+        if (parsedWanCidr.prefix < 1 || parsedWanCidr.prefix > 30) {
+          out.push(err('wan.ip', 'Prefix ثابت WAN باید بین /1 تا /30 باشد؛ /31 و /32 در این ابزار پشتیبانی نمی‌شوند.'));
+        } else if (isNetworkOrBroadcast(wan.ip, parsedWanCidr.ip)) {
+          out.push(err('wan.ip', 'آدرس WAN نباید آدرس Network یا Broadcast زیرشبکه باشد.'));
+        }
       }
       if (!isValidIPv4(wan.gateway)) {
         out.push(err('wan.gateway', 'دروازه‌ی (Gateway) اینترنت (' + (wan.gateway || 'خالی') + ') نامعتبر است.'));
-      } else if (wan.ip && isValidCIDR(wan.ip) && !cidrContainsIp(wan.ip, wan.gateway)) {
-        out.push(warn('wan.gateway', 'دروازه‌ی اینترنت (' + wan.gateway + ') خارج از زیرشبکه‌ی WAN (' + wan.ip + ') است؛ معمولاً باید داخل همان زیرشبکه باشد.'));
+      } else if (parsedWanCidr) {
+        if (wan.gateway === parsedWanCidr.ip) {
+          out.push(err('wan.gateway', 'آدرس Gateway نباید با IP خود اینترفیس WAN یکسان باشد.'));
+        } else if (parsedWanCidr.prefix >= 1 && parsedWanCidr.prefix <= 30 && isNetworkOrBroadcast(wan.ip, wan.gateway)) {
+          out.push(err('wan.gateway', 'Gateway نباید آدرس Network یا Broadcast زیرشبکه WAN باشد.'));
+        } else if (!cidrContainsIp(wan.ip, wan.gateway)) {
+          out.push(warn('wan.gateway', 'دروازه‌ی اینترنت (' + wan.gateway + ') خارج از زیرشبکه‌ی WAN (' + wan.ip + ') است؛ معمولاً باید داخل همان زیرشبکه باشد.'));
+        }
       }
     }
   }

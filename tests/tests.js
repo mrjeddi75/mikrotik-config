@@ -204,6 +204,29 @@
     var cfg=T.defaultConfig('basic');cfg.wan.type='pppoe';
     A.applyWanTopology(cfg,'bridge','192.168.1.1');assertEq(cfg.wan.type,'pppoe','bridge should preserve PPPoE choice');
   });
+  test('WAN static validation rejects network/broadcast interface addresses and gateways', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.type = 'static';
+    cfg.wan.ip = '192.168.10.0/24';
+    cfg.wan.gateway = '192.168.10.1';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.ip', 'Network'), 'WAN network address must be rejected');
+    cfg.wan.ip = '192.168.10.2/24';
+    cfg.wan.gateway = '192.168.10.255';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.gateway', 'Broadcast'), 'WAN broadcast gateway must be rejected');
+    cfg.wan.gateway = '192.168.10.2';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.gateway', 'یکسان'), 'WAN gateway equal to interface IP must be rejected');
+  });
+
+  test('WAN static validation rejects unsupported /31 and /32 prefixes', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.type = 'static';
+    cfg.wan.ip = '192.0.2.0/31';
+    cfg.wan.gateway = '192.0.2.1';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.ip', '/31 و /32'), 'unsupported /31 prefix must be rejected');
+    cfg.wan.ip = '192.0.2.10/32';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.ip', '/31 و /32'), 'unsupported /32 prefix must be rejected');
+  });
+
   test('WAN validation rejects an invalid modem address in router mode', function () {
     var cfg=T.defaultConfig('basic');cfg.wan.connectionMode='router';cfg.wan.modemIp='192.168.1.999';
     assert(hasIssue(V.validateProject(cfg),'error','wan.modemIp',null),'invalid modem IP should be rejected');
