@@ -435,7 +435,8 @@
     }
 
     // IPv6 مستقل از بسته امنیت کامل، برای جلوگیری از دور زدن جداسازی VLAN از طریق IPv6 فیلتر می‌شود.
-    if (!ipv6SecurityEnabled && (guestIfaces.length || cameraIfaces.length)) {
+    var ipv6SegmentationSupported = cfg.routerosVersion !== '6' || ipv6SecurityEnabled;
+    if (!ipv6SecurityEnabled && ipv6SegmentationSupported && (guestIfaces.length || cameraIfaces.length)) {
       segmentSecurity.push('# --- جداسازی دوپشته‌ای VLANهای مهمان/دوربین (IPv6) ---');
       segmentSecurity.push('# ICMPv6 برای Neighbor Discovery و عملکرد پایه IPv6 مجاز می‌ماند؛ سایر دسترسی‌های روتر محدود می‌شوند.');
       segmentSecurity.push(':local segmentInput6Rules [/ipv6 firewall filter find where chain=input]');
