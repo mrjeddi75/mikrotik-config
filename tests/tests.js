@@ -93,6 +93,17 @@
     assertEq(cfg.lan.ports.join(','), 'ether3', 'assistant should choose first free LAN port');
   });
 
+  test('Guest VLAN validation rejects the staff VLAN and camera VLAN', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    cfg.guest.vlanId = 10;
+    assert(hasIssue(V.validateProject(cfg), 'error', 'guest.vlanId', 'کارکنان'), 'staff VLAN must not be selectable as guest');
+    cfg.guest.vlanId = 30;
+    assert(hasIssue(V.validateProject(cfg), 'error', 'guest.vlanId', 'دوربین‌ها'), 'camera VLAN must not be selectable as guest');
+    cfg.guest.vlanId = 20;
+    assert(!hasIssue(V.validateProject(cfg), 'error', 'guest.vlanId', 'VLAN مهمان'), 'dedicated guest VLAN should remain valid');
+  });
+
   test('دستیار شبکه: شبکه‌های کارکنان، مهمان و دوربین‌ها را با پورت‌های مستقل می‌سازد', function () {
     var cfg = T.defaultConfig('basic');
     var result = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
