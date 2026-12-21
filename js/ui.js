@@ -692,7 +692,7 @@
     setChecked('feature-guest', state.cfg.scenario === 'vlan-guest' || boolSetting(state.cfg.features.guest, false));
     setChecked('feature-hotspot', state.cfg.scenario === 'hotspot' || boolSetting(state.cfg.features.hotspot, false));
     var sys = state.cfg.system || {}; sys.ntp = sys.ntp || {}; sys.adminUser = sys.adminUser || {};
-    setChecked('ntp-enabled', boolSetting(sys.ntp.enabled, false)); setChecked('feature-ntp', boolSetting(sys.ntp.enabled, false)); setVal('ntp-primary', sys.ntp.primary || 'time.cloudflare.com'); setVal('ntp-secondary', sys.ntp.secondary || 'pool.ntp.org');
+    setChecked('ntp-enabled', boolSetting(sys.ntp.enabled, false)); setChecked('feature-ntp', boolSetting(sys.ntp.enabled, false)); var ntpDefaultPrimary = state.cfg.routerosVersion === '6' ? '162.159.200.1' : 'time.cloudflare.com'; var ntpDefaultSecondary = state.cfg.routerosVersion === '6' ? '162.159.200.123' : 'pool.ntp.org'; setVal('ntp-primary', sys.ntp.primary || ntpDefaultPrimary); setVal('ntp-secondary', sys.ntp.secondary || ntpDefaultSecondary);
     setChecked('admin-enabled', boolSetting(sys.adminUser.enabled, false)); setChecked('feature-admin', boolSetting(sys.adminUser.enabled, false)); setVal('admin-username', sys.adminUser.name || 'netadmin');
     setVal('hs-interface', h.interface);
     setVal('hs-network', h.network);
