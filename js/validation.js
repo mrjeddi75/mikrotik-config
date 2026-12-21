@@ -887,6 +887,21 @@
     }
     if (cfg.features && cfg.features.hotspot && isValidCIDR(cfg.hotspot && cfg.hotspot.network)) { knownSubnets.push(cfg.hotspot.network); if (isValidIPv4(cfg.hotspot.gateway)) knownGateways.push(cfg.hotspot.gateway); }
     checkPortForward(extras.portForward, knownSubnets, knownGateways, out, cfg.wan);
+    if (extras.portForward && extras.portForward.enabled && Array.isArray(extras.portForward.rules) &&
+        (scenario === 'vlan' || scenario === 'vlan-guest')) {
+      extras.portForward.rules.forEach(function (rule, index) {
+        if (!rule || !isValidIPv4(rule.toIp)) return;
+        var isolatedTarget = (cfg.vlans || []).filter(function (vn) {
+          return vn && (vn.name === 'guest' || vn.name === 'cameras') &&
+            isValidCIDR(vn.subnet) && cidrContainsIp(vn.subnet, rule.toIp);
+        })[0];
+        if (isolatedTarget) {
+          var segmentLabel = isolatedTarget.name === 'guest' ? 'مهمان' : 'دوربین';
+          out.push(warn('pf.rules', 'مقصد قاعده پورت فوروارد #' + (index + 1) + ' در VLAN ' + segmentLabel +
+            ' قرار دارد. این قاعده سرویس دستگاه را از WAN منتشر می‌کند و برای همین سرویس، جداسازی معمول شبکه مهمان/دوربین را استثنا می‌کند؛ حتی اگر اینترنت خروجی دوربین‌ها مسدود باشد.'));
+        }
+      });
+    }
     var system = cfg.system || {};
     if (system.ntp && system.ntp.enabled) {
       [system.ntp.primary, system.ntp.secondary].filter(Boolean).forEach(function (host) {
