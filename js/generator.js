@@ -395,7 +395,10 @@
       if (cameraInternet) {
         cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: اجازه دسترسی به اینترنت'));
       } else {
-        cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=WAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: مسدودسازی دسترسی به اینترنت'));
+        // پاسخ سرویس‌هایی که کاربر صریحاً با Port Forward از WAN منتشر کرده، مجاز می‌ماند؛
+        // اما اتصال جدیدی که خود دوربین به اینترنت آغاز کند مسدود می‌شود.
+        cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=WAN connection-state=established,related connection-nat-state=dstnat action=accept place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: اجازه پاسخ به اتصال Port Forward شده'));
+        cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=WAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: مسدودسازی سایر دسترسی‌ها به اینترنت'));
       }
       cameraRules.push('/ip firewall filter add chain=forward out-interface=' + cameraIf + ' in-interface-list=LAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('ممنوعیت دسترسی سایر دستگاه‌های شبکه کارکنان به دوربین‌ها'));
       cameraRules.push('/ip firewall filter add chain=forward in-interface=' + cameraIf + ' out-interface-list=!WAN action=drop place-before=[find where comment="mikrotik-config:camera-forward-anchor"] comment=' + q('دوربین‌ها: ممنوعیت دسترسی به شبکه‌های داخلی'));
