@@ -94,7 +94,12 @@
   function val(id) { var el = $(id); return el ? String(el.value).trim() : ''; }
   function setVal(id, v) { var el = $(id); if (el) el.value = v === undefined || v === null ? '' : v; }
   function checked(id) { var el = $(id); return !!(el && el.checked); }
-  function setChecked(id, v) { var el = $(id); if (el) el.checked = !!v; }
+  function setChecked(id, v) { var el = $(id); if (el) el.checked = v === true; }
+  function boolSetting(value, fallback) {
+    if (value === true || value === 'true') return true;
+    if (value === false || value === 'false') return false;
+    return fallback === true;
+  }
 
   function debounce(fn, ms) {
     var t = null;
@@ -646,7 +651,7 @@
     else { $('wan-type-dhcp').checked = true; }
     setVal('wan-ip', state.cfg.wan.ip);
     setVal('wan-gateway', state.cfg.wan.gateway);
-    setChecked('wan-peer-dns', state.cfg.wan.usePeerDns !== false);
+    setChecked('wan-peer-dns', boolSetting(state.cfg.wan.usePeerDns, true));
     setVal('wan-pppoe-user', state.cfg.wan.pppoeUser);
     setVal('wan-pppoe-service', state.cfg.wan.pppoeService);
     updateWanFields();
@@ -657,25 +662,25 @@
     var layoutValue = plan.layout || 'single';
     var layoutRadio = document.querySelector('input[name="lan-layout"][value="' + layoutValue + '"]');
     if (layoutRadio) layoutRadio.checked = true;
-    setChecked('lan-segment-guest', plan.guest === true || !!(state.cfg.features && state.cfg.features.guest));
+    setChecked('lan-segment-guest', boolSetting(plan.guest, false) || boolSetting(state.cfg.features && state.cfg.features.guest, false));
     setChecked('lan-segment-cameras', plan.cameras === true || (state.cfg.vlans || []).some(function(v){return v.name === 'cameras';}));
     setVal('lan-nvr-ip', plan.nvrIp || '');
-    setChecked('lan-nvr-restrict-ports', plan.nvrRestrictPorts === true);
+    setChecked('lan-nvr-restrict-ports', boolSetting(plan.nvrRestrictPorts, false));
     setVal('lan-nvr-tcp-ports', plan.nvrTcpPorts || '');
     setVal('lan-nvr-udp-ports', plan.nvrUdpPorts || '');
-    setChecked('lan-camera-internet', plan.cameraInternet !== false);
+    setChecked('lan-camera-internet', boolSetting(plan.cameraInternet, true));
     var methodRadio = document.querySelector('input[name="lan-vlan-method"][value="' + (plan.managedSwitch || (state.cfg.ports || []).some(function(p){return p.isTrunk;}) ? 'managed' : 'direct') + '"]');
     if (methodRadio) methodRadio.checked = true;
     updateLanPlanSummary();
-    setChecked('lan-dhcp-enabled', state.cfg.lan.dhcpEnabled !== false);
+    setChecked('lan-dhcp-enabled', boolSetting(state.cfg.lan.dhcpEnabled, true));
     setVal('lan-dhcp-start', state.cfg.lan.dhcpStart);
     setVal('lan-dhcp-end', state.cfg.lan.dhcpEnd);
     setVal('lan-lease', state.cfg.lan.lease);
     renderLanPortChecks();
 
     setVal('dns-servers', state.cfg.dns && state.cfg.dns.servers);
-    setChecked('dns-allow-remote', !state.cfg.dns || state.cfg.dns.allowRemote !== false);
-    setChecked('nat-masquerade', !state.cfg.nat || state.cfg.nat.masquerade !== false);
+    setChecked('dns-allow-remote', boolSetting(state.cfg.dns && state.cfg.dns.allowRemote, false));
+    setChecked('nat-masquerade', boolSetting(state.cfg.nat && state.cfg.nat.masquerade, true));
 
     setVal('bridge-name', state.cfg.bridge && state.cfg.bridge.name);
     renderVlanRows();
@@ -684,11 +689,11 @@
 
     var h = state.cfg.hotspot || {};
     state.cfg.features = state.cfg.features || {};
-    setChecked('feature-guest', !!state.cfg.features.guest || state.cfg.scenario === 'vlan-guest');
-    setChecked('feature-hotspot', !!state.cfg.features.hotspot || state.cfg.scenario === 'hotspot');
+    setChecked('feature-guest', state.cfg.scenario === 'vlan-guest' || boolSetting(state.cfg.features.guest, false));
+    setChecked('feature-hotspot', state.cfg.scenario === 'hotspot' || boolSetting(state.cfg.features.hotspot, false));
     var sys = state.cfg.system || {}; sys.ntp = sys.ntp || {}; sys.adminUser = sys.adminUser || {};
-    setChecked('ntp-enabled', !!sys.ntp.enabled); setChecked('feature-ntp', !!sys.ntp.enabled); setVal('ntp-primary', sys.ntp.primary || 'time.cloudflare.com'); setVal('ntp-secondary', sys.ntp.secondary || 'pool.ntp.org');
-    setChecked('admin-enabled', !!sys.adminUser.enabled); setChecked('feature-admin', !!sys.adminUser.enabled); setVal('admin-username', sys.adminUser.name || 'netadmin');
+    setChecked('ntp-enabled', boolSetting(sys.ntp.enabled, false)); setChecked('feature-ntp', boolSetting(sys.ntp.enabled, false)); setVal('ntp-primary', sys.ntp.primary || 'time.cloudflare.com'); setVal('ntp-secondary', sys.ntp.secondary || 'pool.ntp.org');
+    setChecked('admin-enabled', boolSetting(sys.adminUser.enabled, false)); setChecked('feature-admin', boolSetting(sys.adminUser.enabled, false)); setVal('admin-username', sys.adminUser.name || 'netadmin');
     setVal('hs-interface', h.interface);
     setVal('hs-network', h.network);
     setVal('hs-gateway', h.gateway);
@@ -710,13 +715,13 @@
     state.cfg.extras.security = state.cfg.extras.security || d.extras.security;
     state.cfg.extras.bandwidth = state.cfg.extras.bandwidth || d.extras.bandwidth;
     var ex = state.cfg.extras;
-    setChecked('pf-enabled', ex.portForward.enabled); setChecked('feature-portforward', ex.portForward.enabled);
+    setChecked('pf-enabled', boolSetting(ex.portForward.enabled, false)); setChecked('feature-portforward', boolSetting(ex.portForward.enabled, false));
     setChecked('pf-hairpin', ex.portForward.hairpin === true);
     renderPfRows();
-    setChecked('sec-enabled', ex.security.enabled); setChecked('feature-security', ex.security.enabled);
-    setChecked('sec-icmp', ex.security.allowIcmp !== false);
-    setChecked('sec-ipv6-enabled', ex.security.ipv6Enabled === true);
-    setChecked('bw-enabled', ex.bandwidth.enabled); setChecked('feature-bandwidth', ex.bandwidth.enabled);
+    setChecked('sec-enabled', boolSetting(ex.security.enabled, false)); setChecked('feature-security', boolSetting(ex.security.enabled, false));
+    setChecked('sec-icmp', boolSetting(ex.security.allowIcmp, true));
+    setChecked('sec-ipv6-enabled', boolSetting(ex.security.ipv6Enabled, false));
+    setChecked('bw-enabled', boolSetting(ex.bandwidth.enabled, false)); setChecked('feature-bandwidth', boolSetting(ex.bandwidth.enabled, false));
     if (ex.bandwidth.mode === 'simple') { $('bw-mode-simple').checked = true; }
     else { $('bw-mode-pcq').checked = true; }
     setVal('bw-down', ex.bandwidth.downRate);

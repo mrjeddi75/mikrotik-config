@@ -137,7 +137,7 @@
     out.push('# درخواست DNS کلاینت‌ها به روتر هدایت می‌شود (allow-remote-requests).');
     out.push('# این دستور در هر دو نسخه‌ی v6 و v7 یکسان است؛ در v7 امکان DoH هم موجود است (اختیاری).');
     var servers = String((cfg.dns && cfg.dns.servers) || '').trim().replace(/[;\s]+/g, ',').replace(/^,|,$/g, '');
-    var allow = cfg.dns && cfg.dns.allowRemote === false ? 'no' : 'yes';
+    var allow = cfg.dns && cfg.dns.allowRemote === true ? 'yes' : 'no';
     if (servers) {
       out.push('/ip dns set servers=' + servers + ' allow-remote-requests=' + allow);
     } else {

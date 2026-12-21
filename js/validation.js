@@ -513,6 +513,12 @@
     if (!isValidInterfaceName(wan.name)) {
       out.push(err('wan.name', 'نام اینترفیس WAN (' + (wan.name || 'خالی') + ') نامعتبر است.'));
     }
+    if (wan.connectionMode !== undefined && wan.connectionMode !== 'router' && wan.connectionMode !== 'bridge') {
+      out.push(err('wan.connectionMode', 'حالت مودم باید Router یا Bridge باشد.'));
+    }
+    if (wan.connectionMode === 'router' && wan.type !== 'dhcp') {
+      out.push(err('wan.type', 'وقتی مودم در حالت Router است، اتصال WAN این ابزار باید DHCP باشد.'));
+    }
     if (wan.type !== 'dhcp' && wan.type !== 'static' && wan.type !== 'pppoe') {
       out.push(err('wan.type', 'نوع اتصال WAN باید «دریافت خودکار (DHCP)»، «ایستا (Static)» یا «PPPoE» باشد.'));
     }
@@ -551,6 +557,11 @@
     }
   }
 
+  function checkOptionalBoolean(object, property, field, out, label) {
+    if (!object || object[property] === undefined) return;
+    if (typeof object[property] !== 'boolean') out.push(err(field, (label || field) + ' باید مقدار بولی true یا false داشته باشد.'));
+  }
+
   /**
    * اعتبارسنجی کامل پروژه بر اساس سناریو.
    * خروجی: آرایه‌ای از { level: 'error'|'warning', field, message }
@@ -570,6 +581,26 @@
     if (cfg.routerosVersion !== '6' && cfg.routerosVersion !== '7') {
       out.push(err('routerosVersion', 'نسخه‌ی RouterOS باید 6 یا 7 باشد.'));
     }
+
+    checkOptionalBoolean(cfg.dns, 'allowRemote', 'dns.allowRemote', out, 'دسترسی DNS از راه دور');
+    checkOptionalBoolean(cfg.nat, 'masquerade', 'nat.masquerade', out, 'Masquerade');
+    checkOptionalBoolean(cfg.wan, 'usePeerDns', 'wan.usePeerDns', out, 'استفاده از DNS اپراتور');
+    checkOptionalBoolean(cfg.lan, 'dhcpEnabled', 'lan.dhcpEnabled', out, 'DHCP شبکه LAN');
+    checkOptionalBoolean(cfg.features, 'guest', 'features.guest', out, 'قابلیت شبکه مهمان');
+    checkOptionalBoolean(cfg.features, 'hotspot', 'features.hotspot', out, 'قابلیت Hotspot');
+    checkOptionalBoolean(cfg.guest, 'enabled', 'guest.enabled', out, 'شبکه مهمان');
+    checkOptionalBoolean(cfg.lan && cfg.lan.networkPlan, 'cameraInternet', 'lan.networkPlan.cameraInternet', out, 'دسترسی اینترنت دوربین‌ها');
+    checkOptionalBoolean(cfg.extras && cfg.extras.portForward, 'enabled', 'extras.portForward.enabled', out, 'فعال‌سازی Port Forward');
+    checkOptionalBoolean(cfg.extras && cfg.extras.portForward, 'hairpin', 'extras.portForward.hairpin', out, 'Hairpin NAT');
+    checkOptionalBoolean(cfg.extras && cfg.extras.security, 'enabled', 'extras.security.enabled', out, 'بسته امنیتی');
+    checkOptionalBoolean(cfg.extras && cfg.extras.security, 'allowIcmp', 'extras.security.allowIcmp', out, 'اجازه ICMP');
+    checkOptionalBoolean(cfg.extras && cfg.extras.security, 'ipv6Enabled', 'extras.security.ipv6Enabled', out, 'فایروال IPv6');
+    checkOptionalBoolean(cfg.extras && cfg.extras.bandwidth, 'enabled', 'extras.bandwidth.enabled', out, 'محدودسازی سرعت');
+    checkOptionalBoolean(cfg.system && cfg.system.ntp, 'enabled', 'system.ntp.enabled', out, 'NTP');
+    checkOptionalBoolean(cfg.system && cfg.system.adminUser, 'enabled', 'system.adminUser.enabled', out, 'کاربر مدیریتی جدید');
+    (Array.isArray(cfg.vlans) ? cfg.vlans : []).forEach(function (vn, index) {
+      checkOptionalBoolean(vn, 'dhcpEnabled', 'vlans.' + index + '.dhcpEnabled', out, 'DHCP VLAN #' + (index + 1));
+    });
     if (cfg.routerosVersion === '6' && (scenario === 'vlan' || scenario === 'vlan-guest')) {
       out.push(warn('routerosVersion', 'سناریوهای VLAN در RouterOS v6 فقط از نسخه 6.41 به بعد با روش bridge VLAN filtering این ابزار سازگارند؛ نسخه دقیق روتر را پیش از خروجی‌گرفتن بررسی کنید.'));
       var hasGuestOrCameraVlan = (cfg.vlans || []).some(function (vn) { return vn && (vn.name === 'guest' || vn.name === 'cameras'); });
@@ -948,7 +979,7 @@
 
     checkSecurity(extras.security, out);
     checkBandwidth(extras.bandwidth, out);
-    if (cfg.dns && cfg.dns.allowRemote !== false && !(extras.security && extras.security.enabled)) {
+    if (cfg.dns && cfg.dns.allowRemote === true && !(extras.security && extras.security.enabled)) {
       out.push(warn('dns.allowRemote', 'DNS Remote Requests فعال است اما بسته امنیتی فعال نیست؛ برای جلوگیری از تبدیل روتر به DNS Resolver عمومی، دسترسی DNS از WAN را با فایروال محدود کنید.'));
     }
 
