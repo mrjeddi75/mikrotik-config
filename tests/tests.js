@@ -98,6 +98,9 @@
     A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
     cfg.guest.vlanId = 10;
     assert(hasIssue(V.validateProject(cfg), 'error', 'guest.vlanId', 'کارکنان'), 'staff VLAN must not be selectable as guest');
+    cfg.vlans.filter(function (vn) { return vn.id === 10; })[0].name = 'office';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'guest.vlanId', 'کارکنان'), 'renamed staff VLAN must not be selectable as guest');
+    cfg.vlans.filter(function (vn) { return vn.id === 10; })[0].name = 'staff';
     cfg.guest.vlanId = 30;
     assert(hasIssue(V.validateProject(cfg), 'error', 'guest.vlanId', 'دوربین‌ها'), 'camera VLAN must not be selectable as guest');
     cfg.guest.vlanId = 20;
