@@ -743,7 +743,8 @@
         }
         var cameraPlanForIpv6 = (cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras) || (cfg.vlans || []).some(function (vn) { return vn && vn.name === 'cameras'; });
         if (cameraPlanForIpv6) {
-          if (cfg.lan.networkPlan.cameraInternet === false) {
+          var cameraInternetForIpv6 = cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameraInternet === false;
+          if (cameraInternetForIpv6) {
             v6.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: مسدودسازی اینترنت شبکه دوربین‌ها'));
           } else {
             v6.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اینترنت برای شبکه دوربین‌ها'));
