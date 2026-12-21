@@ -357,6 +357,16 @@
     assert(r.indexOf('chain=input in-interface-list=CAMERAS action=drop') !== -1, 'full IPv4 firewall must restrict camera access to router');
   });
 
+  test('VLAN isolation: وجود VLAN دوربین بدون networkPlan باعث خطا نمی‌شود', function () {
+    var cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, managedSwitch: false });
+    cfg.lan.networkPlan = undefined;
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept') !== -1, 'camera Internet should default to allow when no plan is supplied');
+  });
+
   test('VLAN isolation: با فعال بودن فقط امنیت IPv4، جداسازی مستقل IPv6 حفظ می‌شود', function () {
     var cfg = T.defaultConfig('vlan');
     A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, cameraInternet: true });
