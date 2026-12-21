@@ -357,6 +357,16 @@
     assert(r.indexOf('chain=input in-interface-list=CAMERAS action=drop') !== -1, 'full IPv4 firewall must restrict camera access to router');
   });
 
+  test('RouterOS v6: قواعد مستقل IPv6 بدون انتخاب فایروال IPv6 تولید نمی‌شوند', function () {
+    var cfg = T.defaultConfig('vlan');
+    cfg.routerosVersion = '6';
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    cfg.extras.security.enabled = false;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/ipv6 firewall filter') === -1, 'RouterOS v6 IPv6 package must not be assumed');
+    assert(hasIssue(V.validateProject(cfg), 'warning', 'routerosVersion', 'بسته IPv6'), 'RouterOS v6 optional IPv6 package warning missing');
+  });
+
   test('VLAN isolation: وجود VLAN دوربین بدون networkPlan باعث خطا نمی‌شود', function () {
     var cfg = T.defaultConfig('vlan');
     A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, managedSwitch: false });
