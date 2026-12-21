@@ -325,6 +325,48 @@
     assert(r.indexOf('Hairpin فوروارد') === -1, 'Hairpin must remain opt-in');
   });
 
+  test('VLAN isolation: مهمان و دوربین حتی بدون بسته امنیت پایه در IPv4 و IPv6 ایزوله‌اند', function () {
+    var cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, cameraInternet: true });
+    cfg.extras.security.enabled = false;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('chain=input in-interface-list=GUEST action=drop') !== -1, 'IPv4 guest router access must be blocked');
+    assert(r.indexOf('chain=input in-interface-list=CAMERAS action=drop') !== -1, 'IPv4 camera router access must be blocked');
+    assert(r.indexOf('chain=input in-interface-list=GUEST protocol=udp dst-port=67 action=accept') !== -1, 'guest DHCP must remain available');
+    assert(r.indexOf('chain=input in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept') !== -1, 'camera DHCP must remain available');
+    assert(r.indexOf('chain=input in-interface-list=GUEST protocol=icmpv6 action=accept') !== -1, 'guest IPv6 neighbor discovery must remain available');
+    assert(r.indexOf('chain=input in-interface-list=CAMERAS protocol=icmpv6 action=accept') !== -1, 'camera IPv6 neighbor discovery must remain available');
+    assert(r.indexOf('chain=input in-interface-list=GUEST action=drop') !== -1, 'IPv6 guest router access must be blocked');
+    assert(r.indexOf('chain=input in-interface-list=CAMERAS action=drop') !== -1, 'IPv6 camera router access must be blocked');
+    assert(r.indexOf('chain=forward in-interface-list=GUEST out-interface-list=!WAN action=drop') !== -1, 'IPv6 guest-to-internal traffic must be blocked');
+    assert(r.indexOf('chain=forward in-interface-list=!WAN out-interface-list=GUEST action=drop') !== -1, 'IPv6 internal-to-guest traffic must be blocked');
+    assert(r.indexOf('chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept') !== -1, 'IPv6 guest Internet must remain available');
+    assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=!WAN action=drop') !== -1, 'IPv6 camera-to-internal traffic must be blocked');
+    assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept') !== -1, 'IPv6 camera Internet must follow default allow policy');
+    assert(r.indexOf('mikrotik-config:segment-forward6-anchor') !== -1, 'standalone IPv6 segmentation anchor missing');
+  });
+
+  test('VLAN isolation: فایروال کامل IPv6 از تولید قواعد مستقل و تکراری جلوگیری می‌کند', function () {
+    var cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, cameraInternet: false });
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('mikrotik-config:segment-forward6-anchor') === -1, 'standalone IPv6 segmentation must not duplicate full firewall');
+    assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=drop') !== -1, 'full IPv6 firewall must honor camera Internet opt-out');
+    assert(r.indexOf('chain=input in-interface-list=CAMERAS action=drop') !== -1, 'full IPv4 firewall must restrict camera access to router');
+  });
+
+  test('VLAN isolation: با فعال بودن فقط امنیت IPv4، جداسازی مستقل IPv6 حفظ می‌شود', function () {
+    var cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, cameraInternet: true });
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = false;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('mikrotik-config:segment-forward6-anchor') !== -1, 'IPv6 segmentation must not depend on full IPv6 security toggle');
+    assert(r.indexOf('chain=input in-interface-list=GUEST action=drop') !== -1, 'IPv4 full security must restrict guest router access');
+  });
+
   test('IPv6 firewall: قواعد input و forward با سیاست امن ساخته می‌شوند', function () {
     var cfg = T.defaultConfig('basic');
     cfg.extras.security.enabled = true;
