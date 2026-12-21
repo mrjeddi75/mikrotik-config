@@ -1059,6 +1059,22 @@
     assert(r.rsc.indexOf('IP عمومی ثابت') !== -1, 'هشدار IP ثابت نیست');
   });
 
+  test('Port Forward: مقصد در VLAN مهمان یا دوربین هشدار امنیتی می‌دهد', function () {
+    var cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, cameraInternet: false });
+    var guestVlan = cfg.vlans.filter(function (vn) { return vn.name === 'guest'; })[0];
+    var cameraVlan = cfg.vlans.filter(function (vn) { return vn.name === 'cameras'; })[0];
+    var guestIp = guestVlan.gateway.split('.').slice(0, 3).join('.') + '.50';
+    var cameraIp = cameraVlan.gateway.split('.').slice(0, 3).join('.') + '.50';
+    cfg.extras.portForward = { enabled: true, hairpin: false, rules: [
+      { name: 'Guest service', protocol: 'tcp', dstPort: '8443', toIp: guestIp, toPort: '8443' },
+      { name: 'Camera service', protocol: 'tcp', dstPort: '8444', toIp: cameraIp, toPort: '8444' }
+    ] };
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'warning', 'pf.rules', 'VLAN مهمان'), 'guest VLAN port forward warning missing');
+    assert(hasIssue(issues, 'warning', 'pf.rules', 'VLAN دوربین'), 'camera VLAN port forward warning missing');
+  });
+
   test('پورت فوروارد: اعتبارسنجی تکرار پورت و ورودی نامعتبر', function () {
     var dup = V.validateProject(baseCfg({
       extras: { portForward: { enabled: true, rules: [
