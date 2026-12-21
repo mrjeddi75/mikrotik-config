@@ -771,6 +771,15 @@
       } else if (vids.indexOf(Number(g.vlanId)) === -1) {
         out.push(err('guest.vlanId', 'VLAN مهمان (' + g.vlanId + ') در فهرست VLANها تعریف نشده است.'));
       } else {
+        var selectedGuestVlan = (cfg.vlans || []).filter(function (vn) { return vn && Number(vn.id) === Number(g.vlanId); })[0];
+        var staffVlanForGuest = (cfg.vlans || []).filter(function (vn) { return vn && vn.name === 'staff'; })[0] ||
+          (cfg.vlans || []).filter(function (vn) { return vn && vn.name !== 'guest' && vn.name !== 'cameras'; })[0];
+        if (selectedGuestVlan && staffVlanForGuest && Number(selectedGuestVlan.id) === Number(staffVlanForGuest.id)) {
+          out.push(err('guest.vlanId', 'VLAN کارکنان را نمی‌توان به‌عنوان شبکه مهمان انتخاب کرد؛ VLAN جداگانه‌ای برای مهمان بسازید.'));
+        }
+        if (selectedGuestVlan && selectedGuestVlan.name === 'cameras') {
+          out.push(err('guest.vlanId', 'VLAN دوربین‌ها نمی‌تواند هم‌زمان شبکه مهمان باشد؛ برای مهمان VLAN جداگانه‌ای بسازید.'));
+        }
         var guestHasPort = (cfg.ports || []).some(function (p) {
           if (!p) return false;
           var tagged = Array.isArray(p.tagged) ? p.tagged.map(Number) : [];
