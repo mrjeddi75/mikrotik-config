@@ -662,7 +662,7 @@
     var layoutValue = plan.layout || 'single';
     var layoutRadio = document.querySelector('input[name="lan-layout"][value="' + layoutValue + '"]');
     if (layoutRadio) layoutRadio.checked = true;
-    setChecked('lan-segment-guest', boolSetting(plan.guest, false) || boolSetting(state.cfg.features && state.cfg.features.guest, false));
+    setChecked('lan-segment-guest', state.cfg.scenario === 'vlan-guest' || boolSetting(plan.guest, false) || boolSetting(state.cfg.features && state.cfg.features.guest, false));
     setChecked('lan-segment-cameras', plan.cameras === true || (state.cfg.vlans || []).some(function(v){return v.name === 'cameras';}));
     setVal('lan-nvr-ip', plan.nvrIp || '');
     setChecked('lan-nvr-restrict-ports', boolSetting(plan.nvrRestrictPorts, false));
