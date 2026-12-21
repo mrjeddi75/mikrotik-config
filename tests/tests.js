@@ -288,8 +288,24 @@
     var cfg = T.defaultConfig('basic');
     A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, cameraInternet: false });
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
-    assert(r.indexOf('in-interface=vlan30-cameras out-interface-list=WAN action=drop') !== -1, 'camera internet drop rule missing');
+    var replyAllow = r.indexOf('in-interface=vlan30-cameras out-interface-list=WAN connection-state=established,related connection-nat-state=dstnat action=accept');
+    var internetDrop = r.indexOf('in-interface=vlan30-cameras out-interface-list=WAN action=drop');
+    assert(replyAllow !== -1 && internetDrop !== -1 && replyAllow < internetDrop, 'DNAT replies must be allowed before camera outbound Internet drop');
     assert(r.indexOf('دوربین‌ها: اجازه دسترسی به اینترنت') === -1, 'camera internet must not be allowed');
+  });
+
+  test('فایروال دوربین: با مسدود بودن اینترنت خروجی، پاسخ Port Forward همچنان مجاز است', function () {
+    var cfg = T.defaultConfig('basic');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, cameraInternet: false });
+    var cameraIp = cfg.vlans.filter(function (vn) { return vn.name === 'cameras'; })[0].gateway.split('.').slice(0, 3).join('.') + '.50';
+    cfg.extras.portForward = { enabled: true, hairpin: false, rules: [
+      { name: 'Camera HTTPS', protocol: 'tcp', dstPort: '8443', toIp: cameraIp, toPort: '443' }
+    ] };
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    var allowReply = r.indexOf('in-interface=vlan30-cameras out-interface-list=WAN connection-state=established,related connection-nat-state=dstnat action=accept');
+    var dropOutbound = r.indexOf('in-interface=vlan30-cameras out-interface-list=WAN action=drop');
+    assert(r.indexOf('chain=dstnat protocol=tcp dst-address-type=local dst-port=8443') !== -1, 'camera destination NAT rule missing');
+    assert(allowReply !== -1 && dropOutbound !== -1 && allowReply < dropOutbound, 'only DNAT return traffic should bypass outbound block');
   });
 
   test('دستیار شبکه: تغییر پروفایل تنظیمات NVR و فهرست پورت‌ها را حفظ می‌کند', function () {
