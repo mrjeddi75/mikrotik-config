@@ -559,6 +559,10 @@
     }
     if (cfg.routerosVersion === '6' && (scenario === 'vlan' || scenario === 'vlan-guest')) {
       out.push(warn('routerosVersion', 'سناریوهای VLAN در RouterOS v6 فقط از نسخه 6.41 به بعد با روش bridge VLAN filtering این ابزار سازگارند؛ نسخه دقیق روتر را پیش از خروجی‌گرفتن بررسی کنید.'));
+      var hasGuestOrCameraVlan = (cfg.vlans || []).some(function (vn) { return vn && (vn.name === 'guest' || vn.name === 'cameras'); });
+      if (hasGuestOrCameraVlan) {
+        out.push(warn('routerosVersion', 'در RouterOS v6 بسته IPv6 اختیاری است. اگر از IPv6 استفاده می‌کنید، بسته IPv6 را نصب و فعال کنید و گزینه فایروال IPv6 را نیز روشن کنید؛ در غیر این صورت جداسازی این VLANها فقط در IPv4 اعمال می‌شود. در صورت فعال‌سازی، پیش از اجرا وجود بسته IPv6 را بررسی کنید.'));
+      }
     }
 
     checkWan(cfg.wan, out);
