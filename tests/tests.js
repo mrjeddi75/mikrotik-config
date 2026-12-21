@@ -1373,6 +1373,38 @@
     assert(hasIssue(issues, 'error', 'hs.walledGarden', 'دامنه'), 'Walled Garden ناامن رد نشد');
   });
 
+  test('DNS safety: missing allowRemote defaults to disabled', function () {
+    var cfg = T.defaultConfig('basic');
+    delete cfg.dns;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/ip dns set allow-remote-requests=no') !== -1, 'missing DNS config must not create an open resolver');
+  });
+
+  test('Validation rejects non-boolean security-sensitive settings', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.dns.allowRemote = 'false';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'dns.allowRemote', 'true یا false'), 'string DNS boolean must be rejected');
+    cfg = T.defaultConfig('basic');
+    cfg.extras.security.enabled = 'false';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'extras.security.enabled', 'true یا false'), 'string security boolean must be rejected');
+    cfg = T.defaultConfig('basic');
+    cfg.extras.portForward.enabled = 'false';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'extras.portForward.enabled', 'true یا false'), 'string Port Forward boolean must be rejected');
+    cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', cameras: true, managedSwitch: false });
+    cfg.lan.networkPlan.cameraInternet = 'false';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'lan.networkPlan.cameraInternet', 'true یا false'), 'string camera Internet boolean must be rejected');
+  });
+
+  test('WAN validation rejects unsupported connection mode and Router-mode static WAN', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'invalid';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.connectionMode', 'Router یا Bridge'), 'invalid WAN topology must be rejected');
+    cfg.wan.connectionMode = 'router';
+    cfg.wan.type = 'static';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.type', 'مودم در حالت Router'), 'static WAN in router topology must be rejected');
+  });
+
   test('DNS: جداکننده‌ی semicolon نرمال می‌شود و Resolver عمومی هشدار دارد', function () {
     var cfg = baseCfg({ dns: { servers: '8.8.8.8;1.1.1.1', allowRemote: true } });
     var r = G.generateProject(cfg, { now: FIXED_NOW });
