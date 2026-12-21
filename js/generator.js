@@ -404,6 +404,90 @@
       sections.push({ title: 'جداسازی شبکه دوربین‌ها', lines: cameraRules });
     }
 
+    // جداسازی شبکه‌های مهمان/دوربین باید مستقل از بسته امنیت پایه و در هر دو پشته IPv4/IPv6 برقرار باشد.
+    var securityOptions = cfg.extras && cfg.extras.security || {};
+    var ipv4SecurityEnabled = securityOptions.enabled === true;
+    var ipv6SecurityEnabled = ipv4SecurityEnabled && securityOptions.ipv6Enabled === true;
+    var segmentSecurity = [];
+
+    // اگر بسته امنیت IPv4 خاموش است، حداقل دسترسی این VLANها به سرویس‌های خود روتر را محدود کن.
+    if (!ipv4SecurityEnabled && (guestIfaces.length || cameraIfaces.length)) {
+      segmentSecurity.push('# --- محدودسازی دسترسی VLANهای مهمان/دوربین به خود روتر (IPv4) ---');
+      segmentSecurity.push(':local segmentInputRules [/ip firewall filter find where chain=input]');
+      segmentSecurity.push(':if ([:len $segmentInputRules] > 0) do={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:segment-input-anchor" place-before=[:pick $segmentInputRules 0] } else={ /ip firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:segment-input-anchor" }');
+      if (guestIfaces.length) {
+        segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=67 action=accept place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('مهمان: اجازه DHCP'));
+        if (cfg.dns && cfg.dns.allowRemote !== false) {
+          segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('مهمان: اجازه DNS UDP'));
+          segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=GUEST protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('مهمان: اجازه DNS TCP'));
+        }
+        segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('مهمان: مسدودسازی سایر دسترسی‌ها به روتر'));
+      }
+      if (cameraIfaces.length) {
+        segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('دوربین‌ها: اجازه DHCP'));
+        if (cfg.dns && cfg.dns.allowRemote !== false) {
+          segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('دوربین‌ها: اجازه DNS UDP'));
+          segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('دوربین‌ها: اجازه DNS TCP'));
+        }
+        segmentSecurity.push('/ip firewall filter add chain=input in-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:segment-input-anchor"] comment=' + q('دوربین‌ها: مسدودسازی سایر دسترسی‌ها به روتر'));
+      }
+      segmentSecurity.push('/ip firewall filter remove [find where comment="mikrotik-config:segment-input-anchor"]');
+    }
+
+    // IPv6 مستقل از بسته امنیت کامل، برای جلوگیری از دور زدن جداسازی VLAN از طریق IPv6 فیلتر می‌شود.
+    var ipv6SegmentationSupported = cfg.routerosVersion !== '6' || ipv6SecurityEnabled;
+    if (!ipv6SecurityEnabled && ipv6SegmentationSupported && (guestIfaces.length || cameraIfaces.length)) {
+      segmentSecurity.push('# --- جداسازی دوپشته‌ای VLANهای مهمان/دوربین (IPv6) ---');
+      segmentSecurity.push('# ICMPv6 برای Neighbor Discovery و عملکرد پایه IPv6 مجاز می‌ماند؛ سایر دسترسی‌های روتر محدود می‌شوند.');
+      segmentSecurity.push(':local segmentInput6Rules [/ipv6 firewall filter find where chain=input]');
+      segmentSecurity.push(':if ([:len $segmentInput6Rules] > 0) do={ /ipv6 firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:segment-input6-anchor" place-before=[:pick $segmentInput6Rules 0] } else={ /ipv6 firewall filter add chain=input action=accept disabled=yes comment="mikrotik-config:segment-input6-anchor" }');
+      if (guestIfaces.length) {
+        segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('مهمان: اجازه ICMPv6 ضروری'));
+        if (cfg.dns && cfg.dns.allowRemote !== false) {
+          segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('مهمان: اجازه DNS IPv6 UDP'));
+          segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('مهمان: اجازه DNS IPv6 TCP'));
+        }
+        segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('مهمان: مسدودسازی سایر دسترسی‌های IPv6 به روتر'));
+      }
+      if (cameraIfaces.length) {
+        segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('دوربین‌ها: اجازه ICMPv6 ضروری'));
+        if (cfg.dns && cfg.dns.allowRemote !== false) {
+          segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('دوربین‌ها: اجازه DNS IPv6 UDP'));
+          segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('دوربین‌ها: اجازه DNS IPv6 TCP'));
+        }
+        segmentSecurity.push('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:segment-input6-anchor"] comment=' + q('دوربین‌ها: مسدودسازی سایر دسترسی‌های IPv6 به روتر'));
+      }
+      segmentSecurity.push('/ipv6 firewall filter remove [find where comment="mikrotik-config:segment-input6-anchor"]');
+
+      segmentSecurity.push(':local segmentForward6Rules [/ipv6 firewall filter find where chain=forward]');
+      segmentSecurity.push(':if ([:len $segmentForward6Rules] > 0) do={ /ipv6 firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:segment-forward6-anchor" place-before=[:pick $segmentForward6Rules 0] } else={ /ipv6 firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:segment-forward6-anchor" }');
+      if (guestIfaces.length) {
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST out-interface-list=!WAN action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 مهمان: مسدودسازی دسترسی به شبکه‌های داخلی'));
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=!WAN out-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: مسدودسازی دسترسی شبکه‌های داخلی به مهمان'));
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=GUEST connection-state=new action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: جلوگیری از اتصال جدید WAN به مهمان'));
+      }
+      if (cameraIfaces.length) {
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=!WAN action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 دوربین‌ها: مسدودسازی دسترسی به شبکه‌های داخلی'));
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=!WAN out-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: مسدودسازی دسترسی شبکه‌های داخلی به دوربین‌ها'));
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=CAMERAS connection-state=new action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: جلوگیری از اتصال جدید WAN به دوربین‌ها'));
+      }
+      segmentSecurity.push('/ipv6 firewall filter add chain=forward connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: اجازه پاسخ اتصالات برقرار و مرتبط'));
+      if (guestIfaces.length) {
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 مهمان: اجازه اینترنت'));
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 مهمان: مسدودسازی سایر مسیرها'));
+      }
+      if (cameraIfaces.length) {
+        if (cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameraInternet === false) {
+          segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 دوربین‌ها: مسدودسازی اینترنت'));
+        } else {
+          segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 دوربین‌ها: اجازه اینترنت'));
+        }
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 دوربین‌ها: مسدودسازی سایر مسیرها'));
+      }
+      segmentSecurity.push('/ipv6 firewall filter remove [find where comment="mikrotik-config:segment-forward6-anchor"]');
+    }
+    if (segmentSecurity.length) sections.push({ title: 'امنیت مستقل شبکه‌های تفکیک‌شده', lines: segmentSecurity });
+
     sections.push({ title: 'DNS', lines: dnsSection(cfg) });
     sections.push({ title: 'NAT', lines: natSection(cfg) });
 
@@ -614,7 +698,7 @@
           s.push('/ip firewall filter add chain=input in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: مسدودسازی دسترسی مهمان به روتر'));
         }
       }
-      var cameraPlanForSecurity = cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras;
+      var cameraPlanForSecurity = (cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras) || (cfg.vlans || []).some(function (vn) { return vn && vn.name === 'cameras'; });
       if (cameraPlanForSecurity) {
         // VLAN دوربین از LAN جداست؛ فقط سرویس‌های ضروری روتر برای DHCP و DNS مجاز می‌شوند.
         s.push('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('دوربین‌ها: اجازه دریافت IP از DHCP'));
@@ -658,9 +742,10 @@
         if ((cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest) {
           v6.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اینترنت برای شبکه مهمان'));
         }
-        var cameraPlanForIpv6 = cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras;
+        var cameraPlanForIpv6 = (cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras) || (cfg.vlans || []).some(function (vn) { return vn && vn.name === 'cameras'; });
         if (cameraPlanForIpv6) {
-          if (cfg.lan.networkPlan.cameraInternet === false) {
+          var cameraInternetForIpv6 = cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameraInternet === false;
+          if (cameraInternetForIpv6) {
             v6.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=drop place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: مسدودسازی اینترنت شبکه دوربین‌ها'));
           } else {
             v6.push('/ipv6 firewall filter add chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اینترنت برای شبکه دوربین‌ها'));
