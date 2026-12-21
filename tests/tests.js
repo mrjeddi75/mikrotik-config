@@ -1407,6 +1407,14 @@
     assert(r.rsc.indexOf('primary-ntp=162.159.200.1') !== -1, 'v6 primary NTP missing');
     assert(r.rsc.indexOf('secondary-ntp=162.159.200.123') !== -1, 'v6 secondary NTP missing');
   });
+  test('RouterOS v6: فعال‌سازی فایروال IPv6 هشدار نصب بسته را می‌دهد', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.routerosVersion = '6';
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    assert(hasIssue(V.validateProject(cfg), 'warning', 'security.ipv6Enabled', 'بسته IPv6'), 'IPv6 package prerequisite warning missing');
+  });
+
   test('RouterOS v6: نام دامنه برای NTP رد و آدرس IPv4 پذیرفته می‌شود', function () {
     var cfg = T.defaultConfig('basic');
     cfg.routerosVersion = '6';

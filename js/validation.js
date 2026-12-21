@@ -560,9 +560,14 @@
     if (cfg.routerosVersion === '6' && (scenario === 'vlan' || scenario === 'vlan-guest')) {
       out.push(warn('routerosVersion', 'سناریوهای VLAN در RouterOS v6 فقط از نسخه 6.41 به بعد با روش bridge VLAN filtering این ابزار سازگارند؛ نسخه دقیق روتر را پیش از خروجی‌گرفتن بررسی کنید.'));
       var hasGuestOrCameraVlan = (cfg.vlans || []).some(function (vn) { return vn && (vn.name === 'guest' || vn.name === 'cameras'); });
-      if (hasGuestOrCameraVlan) {
-        out.push(warn('routerosVersion', 'در RouterOS v6 بسته IPv6 اختیاری است. اگر از IPv6 استفاده می‌کنید، بسته IPv6 را نصب و فعال کنید و گزینه فایروال IPv6 را نیز روشن کنید؛ در غیر این صورت جداسازی این VLANها فقط در IPv4 اعمال می‌شود. در صورت فعال‌سازی، پیش از اجرا وجود بسته IPv6 را بررسی کنید.'));
+      var ipv6FirewallSelected = cfg.extras && cfg.extras.security && cfg.extras.security.enabled === true && cfg.extras.security.ipv6Enabled === true;
+      if (hasGuestOrCameraVlan && !ipv6FirewallSelected) {
+        out.push(warn('routerosVersion', 'در RouterOS v6 بسته IPv6 اختیاری است. اگر از IPv6 استفاده می‌کنید، بسته IPv6 را نصب و فعال کنید و گزینه فایروال IPv6 را نیز روشن کنید؛ در غیر این صورت جداسازی این VLANها فقط در IPv4 اعمال می‌شود.'));
       }
+    }
+    if (cfg.routerosVersion === '6' && cfg.extras && cfg.extras.security &&
+        cfg.extras.security.enabled === true && cfg.extras.security.ipv6Enabled === true) {
+      out.push(warn('security.ipv6Enabled', 'پیش از اجرای دستورات IPv6 در RouterOS v6، نصب و فعال بودن بسته IPv6 را در System > Packages بررسی کنید؛ بدون این بسته دستورات /ipv6 اجرا نمی‌شوند.'));
     }
 
     checkWan(cfg.wan, out);
