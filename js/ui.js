@@ -408,7 +408,9 @@
     if (!sel) return;
     var current = sel.value;
     sel.innerHTML = '';
-    (state.cfg.vlans || []).forEach(function (v) {
+    (state.cfg.vlans || []).filter(function (v) {
+      return v && v.name !== 'staff' && v.name !== 'cameras';
+    }).forEach(function (v) {
       var opt = document.createElement('option');
       opt.value = v.id;
       opt.textContent = 'VLAN ' + v.id + ' — ' + v.name;
