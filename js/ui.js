@@ -662,7 +662,7 @@
     var layoutValue = plan.layout || 'single';
     var layoutRadio = document.querySelector('input[name="lan-layout"][value="' + layoutValue + '"]');
     if (layoutRadio) layoutRadio.checked = true;
-    setChecked('lan-segment-guest', boolSetting(plan.guest, boolSetting(state.cfg.features && state.cfg.features.guest, false)));
+    setChecked('lan-segment-guest', boolSetting(plan.guest, false) || boolSetting(state.cfg.features && state.cfg.features.guest, false));
     setChecked('lan-segment-cameras', plan.cameras === true || (state.cfg.vlans || []).some(function(v){return v.name === 'cameras';}));
     setVal('lan-nvr-ip', plan.nvrIp || '');
     setChecked('lan-nvr-restrict-ports', boolSetting(plan.nvrRestrictPorts, false));
@@ -689,8 +689,8 @@
 
     var h = state.cfg.hotspot || {};
     state.cfg.features = state.cfg.features || {};
-    setChecked('feature-guest', boolSetting(state.cfg.features.guest, state.cfg.scenario === 'vlan-guest'));
-    setChecked('feature-hotspot', boolSetting(state.cfg.features.hotspot, state.cfg.scenario === 'hotspot'));
+    setChecked('feature-guest', state.cfg.scenario === 'vlan-guest' || boolSetting(state.cfg.features.guest, false));
+    setChecked('feature-hotspot', state.cfg.scenario === 'hotspot' || boolSetting(state.cfg.features.hotspot, false));
     var sys = state.cfg.system || {}; sys.ntp = sys.ntp || {}; sys.adminUser = sys.adminUser || {};
     setChecked('ntp-enabled', boolSetting(sys.ntp.enabled, false)); setChecked('feature-ntp', boolSetting(sys.ntp.enabled, false)); setVal('ntp-primary', sys.ntp.primary || 'time.cloudflare.com'); setVal('ntp-secondary', sys.ntp.secondary || 'pool.ntp.org');
     setChecked('admin-enabled', boolSetting(sys.adminUser.enabled, false)); setChecked('feature-admin', boolSetting(sys.adminUser.enabled, false)); setVal('admin-username', sys.adminUser.name || 'netadmin');
