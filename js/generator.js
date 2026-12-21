@@ -720,6 +720,9 @@
 
       if (sec.ipv6Enabled === true) {
         var v6 = [];
+        var guestPlanForIpv6 = (cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest &&
+          (cfg.vlans || []).some(function (vn) { return Number(vn.id) === Number(cfg.guest.vlanId); });
+        var cameraPlanForIpv6 = (cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras) || (cfg.vlans || []).some(function (vn) { return vn && vn.name === 'cameras'; });
         v6.push('# --- فایروال پایه IPv6 ---');
         v6.push('# مدیریت روتر فقط از LAN؛ اتصال خروجی LAN به WAN مجاز؛ اتصال جدید ورودی WAN به LAN مسدود.');
         v6.push('# ICMPv6 در input برای عملکرد IPv6 پذیرفته می‌شود. در forward فقط ترافیک LAN به WAN مجاز است؛ پاسخ‌ها و خطاهای مرتبط از مسیر connection-state=related عبور می‌کنند.');
@@ -728,6 +731,14 @@
         v6.push('/ipv6 firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه اتصالات برقرار و مرتبط'));
         v6.push('/ipv6 firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: حذف بسته‌های نامعتبر ورودی'));
         v6.push('/ipv6 firewall filter add chain=input protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه ICMPv6 ضروری'));
+        if (cfg.dns && cfg.dns.allowRemote !== false && guestPlanForIpv6) {
+          v6.push('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6 مهمان: اجازه DNS روی UDP'));
+          v6.push('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6 مهمان: اجازه DNS روی TCP'));
+        }
+        if (cfg.dns && cfg.dns.allowRemote !== false && cameraPlanForIpv6) {
+          v6.push('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6 دوربین‌ها: اجازه DNS روی UDP'));
+          v6.push('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6 دوربین‌ها: اجازه DNS روی TCP'));
+        }
         v6.push('/ipv6 firewall filter add chain=input in-interface-list=WAN protocol=udp src-port=547 dst-port=546 action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه پاسخ DHCPv6 Client'));
         v6.push('/ipv6 firewall filter add chain=input in-interface-list=LAN action=accept place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: اجازه مدیریت و سرویس‌ها از LAN'));
         v6.push('/ipv6 firewall filter add chain=input action=drop place-before=[find where comment="mikrotik-config:ipv6-input-anchor"] comment=' + q('IPv6: مسدودسازی سایر دسترسی‌ها به روتر'));
@@ -739,10 +750,9 @@
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN protocol=icmpv6 action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه ICMPv6 ضروری از LAN به WAN'));
 
         v6.push('/ipv6 firewall filter add chain=forward in-interface-list=LAN out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اتصال LAN به اینترنت'));
-        if ((cfg.scenario === 'vlan-guest' || (cfg.features && cfg.features.guest)) && cfg.guest) {
+        if (guestPlanForIpv6) {
           v6.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:ipv6-forward-anchor"] comment=' + q('IPv6: اجازه اینترنت برای شبکه مهمان'));
         }
-        var cameraPlanForIpv6 = (cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameras) || (cfg.vlans || []).some(function (vn) { return vn && vn.name === 'cameras'; });
         if (cameraPlanForIpv6) {
           var cameraInternetForIpv6 = cfg.lan && cfg.lan.networkPlan && cfg.lan.networkPlan.cameraInternet === false;
           if (cameraInternetForIpv6) {
