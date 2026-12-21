@@ -551,7 +551,7 @@
         } else if (parsedWanCidr.prefix >= 1 && parsedWanCidr.prefix <= 30 && isNetworkOrBroadcast(wan.ip, wan.gateway)) {
           out.push(err('wan.gateway', 'Gateway نباید آدرس Network یا Broadcast زیرشبکه WAN باشد.'));
         } else if (!cidrContainsIp(wan.ip, wan.gateway)) {
-          out.push(warn('wan.gateway', 'دروازه‌ی اینترنت (' + wan.gateway + ') خارج از زیرشبکه‌ی WAN (' + wan.ip + ') است؛ معمولاً باید داخل همان زیرشبکه باشد.'));
+          out.push(err('wan.gateway', 'Gateway خارج از زیرشبکه WAN است. این ابزار مسیر On-link یا Recursive Gateway تولید نمی‌کند؛ آدرس Gateway داخل همان زیرشبکه را وارد کنید.'));
         }
       }
     }
