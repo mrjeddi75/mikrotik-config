@@ -408,8 +408,11 @@
     if (!sel) return;
     var current = sel.value;
     sel.innerHTML = '';
-    (state.cfg.vlans || []).filter(function (v) {
-      return v && v.name !== 'staff' && v.name !== 'cameras';
+    var availableVlans = state.cfg.vlans || [];
+    var staffVlan = availableVlans.filter(function (v) { return v && v.name === 'staff'; })[0] ||
+      availableVlans.filter(function (v) { return v && v.name !== 'guest' && v.name !== 'cameras'; })[0];
+    availableVlans.filter(function (v) {
+      return v && v.name !== 'cameras' && (!staffVlan || Number(v.id) !== Number(staffVlan.id));
     }).forEach(function (v) {
       var opt = document.createElement('option');
       opt.value = v.id;
