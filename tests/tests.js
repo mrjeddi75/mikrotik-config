@@ -387,6 +387,33 @@
     assert(r.indexOf('chain=input in-interface-list=GUEST action=drop') !== -1, 'IPv4 full security must restrict guest router access');
   });
 
+  test('IPv6 firewall: DNS مهمان و دوربین در صورت فعال بودن DNS روتر مجاز است', function () {
+    var cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    cfg.dns.allowRemote = true;
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    var guestDnsUdp = r.indexOf('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=53 action=accept');
+    var guestDnsTcp = r.indexOf('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=tcp dst-port=53 action=accept');
+    var cameraDnsUdp = r.indexOf('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept');
+    var cameraDnsTcp = r.indexOf('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept');
+    var drop = r.indexOf('/ipv6 firewall filter add chain=input action=drop');
+    assert(guestDnsUdp !== -1 && guestDnsTcp !== -1 && cameraDnsUdp !== -1 && cameraDnsTcp !== -1, 'IPv6 DNS exceptions missing for segmented VLANs');
+    assert(guestDnsUdp < drop && guestDnsTcp < drop && cameraDnsUdp < drop && cameraDnsTcp < drop, 'IPv6 DNS exceptions must precede default input drop');
+  });
+
+  test('IPv6 firewall: DNS روتر خاموش باشد، DNS استثنای مهمان/دوربین تولید نمی‌شود', function () {
+    var cfg = T.defaultConfig('vlan');
+    A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    cfg.dns.allowRemote = false;
+    cfg.extras.security.enabled = true;
+    cfg.extras.security.ipv6Enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/ipv6 firewall filter add chain=input in-interface-list=GUEST protocol=udp dst-port=53 action=accept') === -1, 'guest DNS must follow allowRemote=false');
+    assert(r.indexOf('/ipv6 firewall filter add chain=input in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept') === -1, 'camera DNS must follow allowRemote=false');
+  });
+
   test('IPv6 firewall: قواعد input و forward با سیاست امن ساخته می‌شوند', function () {
     var cfg = T.defaultConfig('basic');
     cfg.extras.security.enabled = true;
