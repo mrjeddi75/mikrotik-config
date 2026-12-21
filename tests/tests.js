@@ -356,6 +356,9 @@
     assert(r.indexOf('chain=input in-interface-list=CAMERAS action=drop') !== -1, 'IPv6 camera router access must be blocked');
     assert(r.indexOf('chain=forward in-interface-list=GUEST out-interface-list=!WAN action=drop') !== -1, 'IPv6 guest-to-internal traffic must be blocked');
     assert(r.indexOf('chain=forward in-interface-list=!WAN out-interface-list=GUEST action=drop') !== -1, 'IPv6 internal-to-guest traffic must be blocked');
+    assert(r.indexOf('chain=forward in-interface-list=WAN out-interface-list=GUEST connection-state=established,related action=accept') !== -1, 'only WAN return traffic to guest should be accepted');
+    assert(r.indexOf('chain=forward in-interface-list=WAN out-interface-list=CAMERAS connection-state=established,related action=accept') !== -1, 'only WAN return traffic to cameras should be accepted');
+    assert(r.indexOf('chain=forward connection-state=established,related,untracked action=accept') === -1, 'standalone segment rules must not globally accept established traffic');
     assert(r.indexOf('chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept') !== -1, 'IPv6 guest Internet must remain available');
     assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=!WAN action=drop') !== -1, 'IPv6 camera-to-internal traffic must be blocked');
     assert(r.indexOf('chain=forward in-interface-list=CAMERAS out-interface-list=WAN action=accept') !== -1, 'IPv6 camera Internet must follow default allow policy');

@@ -474,7 +474,12 @@
         segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=!WAN out-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: مسدودسازی دسترسی شبکه‌های داخلی به دوربین‌ها'));
         segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=CAMERAS connection-state=new action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: جلوگیری از اتصال جدید WAN به دوربین‌ها'));
       }
-      segmentSecurity.push('/ipv6 firewall filter add chain=forward connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6: اجازه پاسخ اتصالات برقرار و مرتبط'));
+      if (guestIfaces.length) {
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=GUEST connection-state=established,related action=accept place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 مهمان: اجازه پاسخ اتصالات اینترنت'));
+      }
+      if (cameraIfaces.length) {
+        segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=WAN out-interface-list=CAMERAS connection-state=established,related action=accept place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 دوربین‌ها: اجازه پاسخ اتصالات اینترنت'));
+      }
       if (guestIfaces.length) {
         segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST out-interface-list=WAN action=accept place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 مهمان: اجازه اینترنت'));
         segmentSecurity.push('/ipv6 firewall filter add chain=forward in-interface-list=GUEST action=drop place-before=[find where comment="mikrotik-config:segment-forward6-anchor"] comment=' + q('IPv6 مهمان: مسدودسازی سایر مسیرها'));
