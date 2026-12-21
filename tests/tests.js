@@ -1369,10 +1369,10 @@
     cfg.dns.allowRemote = true;
     cfg.extras = { security: { enabled: true, allowIcmp: false } };
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
-    var dhcp = r.indexOf('in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept');
-    var dnsUdp = r.indexOf('in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept');
-    var dnsTcp = r.indexOf('in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept');
-    var drop = r.indexOf('in-interface-list=CAMERAS action=drop');
+    var dhcp = r.indexOf('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=67 action=accept');
+    var dnsUdp = r.indexOf('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=udp dst-port=53 action=accept');
+    var dnsTcp = r.indexOf('/ip firewall filter add chain=input in-interface-list=CAMERAS protocol=tcp dst-port=53 action=accept');
+    var drop = r.indexOf('/ip firewall filter add chain=input in-interface-list=CAMERAS action=drop');
     assert(dhcp !== -1 && dnsUdp !== -1 && dnsTcp !== -1 && drop !== -1, 'camera DHCP/DNS and input isolation rules must exist');
     assert(dhcp < drop && dnsUdp < drop && dnsTcp < drop, 'required camera services must precede camera input drop');
     assert(r.indexOf('in-interface-list=CAMERAS action=accept') === -1, 'camera VLAN must not receive general router access');
