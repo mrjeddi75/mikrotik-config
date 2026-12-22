@@ -190,7 +190,7 @@
 
   /* --------------------------- خواندن/نوشتن فرم -------------------------- */
 
-  function applyLanPlanFromForm() {
+  function applyLanPlanFromForm(extraOptions) {
     collectConfig();
     var layout = document.querySelector('input[name="lan-layout"]:checked');
     var method = document.querySelector('input[name="lan-vlan-method"]:checked');
@@ -205,6 +205,7 @@
       nvrUdpPorts: val('lan-nvr-udp-ports'),
       cameraInternet: checked('lan-camera-internet')
     };
+    if (extraOptions && Array.isArray(extraOptions.availablePorts)) options.availablePorts = extraOptions.availablePorts;
     var result = A.configureLanPlan(state.cfg, options);
     var warning = $('lan-plan-warning');
     if (!result.ok) {
@@ -231,10 +232,12 @@
     var commonSegmentsRow = $('design-common-segments-row');
     var remoteRow = $('design-remote-method-row');
     var wanRow = $('design-wan-count-row');
+    var portsRow = $('design-available-ports-row');
     if (enterpriseRow) enterpriseRow.classList.toggle('hidden', state.profile !== 'enterprise');
     if (commonSegmentsRow) commonSegmentsRow.classList.toggle('hidden', state.profile === 'enterprise');
     if (remoteRow) remoteRow.classList.toggle('hidden', !checked('design-remote-management'));
     if (wanRow) wanRow.classList.toggle('hidden', !checked('design-internet-redundancy'));
+    if (portsRow) portsRow.classList.toggle('hidden', !(checked('design-guest') || checked('design-cameras') || (state.profile === 'enterprise' && val('design-enterprise-segments') !== 'none')));
   }
 
   function runNetworkDesign() {
@@ -242,12 +245,15 @@
     var guest = checked('design-guest');
     var cameras = checked('design-cameras');
     var deviceText = val('design-device-count');
+    var portText = val('design-available-ports');
+    var availablePorts = portText.split(/[\\s,،;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
     var needs = {
       profile: state.profile,
       devices: deviceText === '' ? null : Number(deviceText),
       guest: guest,
       cameras: cameras,
       managedSwitch: managedValue === 'unknown' ? undefined : managedValue === 'yes',
+      availablePorts: availablePorts,
       networkSegments: state.profile === 'enterprise' ? val('design-enterprise-segments') : undefined,
       remoteManagement: checked('design-remote-management'),
       remoteAccessMethod: val('design-remote-method'),
@@ -298,7 +304,7 @@
     setChecked('lan-segment-cameras', design.generatorOptions.cameras);
     $('lan-vlan-managed').checked = design.generatorOptions.managedSwitch;
     $('lan-vlan-direct').checked = !design.generatorOptions.managedSwitch;
-    var applied = applyLanPlanFromForm();
+    var applied = applyLanPlanFromForm({ availablePorts: design.generatorOptions.availablePorts });
     if (!applied || !applied.ok) {
       addLine('p', applied && applied.message ? applied.message : 'اعمال طرح روی فرم ناموفق بود؛ تنظیمات شبکه را بررسی کنید.', 'design-error');
       return;
@@ -1314,7 +1320,7 @@
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
-    ['design-remote-management','design-internet-redundancy'].forEach(function (id) {
+    ['design-remote-management','design-internet-redundancy','design-guest','design-cameras','design-enterprise-segments'].forEach(function (id) {
       $(id).addEventListener('change', updateDesignQuestionVisibility);
     });
     $('btn-next').addEventListener('click', goNext);
