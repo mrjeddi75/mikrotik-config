@@ -268,5 +268,39 @@
     return { profile: profile, level: level };
   }
 
-  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan };
+  // Phase 3: translate a high-level network brief into an explicit, reviewable design.
+  // Unknown physical details become questions; optional services are never silently enabled.
+  function designNetworkNeeds(needs) {
+    var n = needs && typeof needs === 'object' ? needs : {};
+    var errors = [], warnings = [], questions = [];
+    var profile = validProfile(n.profile) ? n.profile : 'home';
+    var devices = n.devices === undefined || n.devices === null || n.devices === '' ? null : Number(n.devices);
+    if (devices !== null && (!Number.isInteger(devices) || devices < 1 || devices > 100000)) errors.push('تعداد دستگاه‌ها باید عدد صحیحی بین ۱ تا ۱۰۰۰۰۰ باشد.');
+    var guest = n.guest === true, cameras = n.cameras === true;
+    var segmented = profile === 'enterprise' || guest || cameras;
+    var switchKnown = typeof n.managedSwitch === 'boolean';
+    if (segmented && !switchKnown) questions.push({ key: 'managedSwitch', question: 'آیا سوییچ مدیریتی با پشتیبانی VLAN دارید؟', choices: ['yes','no','unknown'] });
+    if (segmented && n.managedSwitch === false) warnings.push('برای شبکه‌های جدا، تعداد پورت فیزیکی آزاد MikroTik باید بررسی شود.');
+    if (segmented && n.managedSwitch === true) warnings.push('سوییچ مدیریتی باید جداگانه با VLANهای تولیدشده هماهنگ شود؛ این ابزار فعلاً سوییچ را خودکار تنظیم نمی‌کند.');
+    if (cameras && n.nvr === false) warnings.push('وجود NVR تأیید نشده است؛ دسترسی مدیریتی دوربین‌ها ممکن است به طراحی جداگانه نیاز داشته باشد.');
+    if (n.remoteManagement === true) {
+      warnings.push('برای مدیریت راه دور از VPN امن و محدودسازی مبدأ استفاده کنید؛ WinBox/SSH را مستقیماً روی WAN باز نکنید.');
+      questions.push({ key: 'remoteAccessMethod', question: 'روش دسترسی امن از راه دور چیست؟', choices: ['wireguard','other-vpn','not-decided'] });
+    }
+    if (n.internetRedundancy === true) {
+      questions.push({ key: 'wanCount', question: 'برای اینترنت پشتیبان چند اتصال WAN دارید؟', choices: ['2','3-or-more','not-decided'] });
+      warnings.push('طراحی چند WAN هنوز در Generator فعلی کامل پشتیبانی نمی‌شود؛ فعلاً فقط نیاز ثبت می‌شود.');
+    }
+    if (devices === null) questions.push({ key: 'devices', question: 'تقریباً چند دستگاه به شبکه وصل می‌شوند؟', choices: ['1-10','11-50','51-200','200+'] });
+    var groups = [{ name: 'staff', vlanId: 10 }];
+    if (guest) groups.push({ name: 'guest', vlanId: 20 });
+    if (cameras) groups.push({ name: 'cameras', vlanId: 30 });
+    return { ok: errors.length === 0, errors: errors, warnings: warnings, questions: questions,
+      design: { profile: profile, deviceCount: devices, layout: segmented ? 'segmented' : 'single', groups: groups,
+        managedSwitch: n.managedSwitch === true, needsManagedSwitchConfirmation: segmented && !switchKnown,
+        guestIsolation: guest, cameraIsolation: cameras, remoteManagement: n.remoteManagement === true,
+        internetRedundancy: n.internetRedundancy === true },
+      generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, managedSwitch: n.managedSwitch === true } };
+  }
+  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan, designNetworkNeeds: designNetworkNeeds };
 });
