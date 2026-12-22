@@ -1632,6 +1632,25 @@
     assert(large.warnings.some(function (w) { return w.indexOf('DHCP') !== -1; }), 'large device count should warn about default DHCP capacity');
   });
 
+  test('Phase 3 topology preview inputs: direct ports map one-to-one to VLAN groups', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    assert(r.ok, 'direct-port topology should be constructible');
+    assertEq(cfg.ports.length, 3, 'three segments need three access ports');
+    assert(cfg.ports.every(function (p) { return p.isAccess && !p.isTrunk; }), 'direct ports must be access ports');
+    assert(cfg.ports.every(function (p) { return p.interface !== cfg.wan.interface; }), 'WAN must not be assigned to LAN segment');
+    assertEq(cfg.ports.map(function (p) { return Number(p.untagged); }).join(','), '10,20,30', 'each segment should map to its intended VLAN');
+  });
+  test('Phase 3 topology preview inputs: managed switch uses one tagged trunk', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: true });
+    assert(r.ok, 'managed-switch topology should be constructible');
+    assertEq(cfg.ports.length, 1, 'managed switch should use one router trunk');
+    assert(cfg.ports[0].isTrunk && !cfg.ports[0].isAccess, 'router port should be trunk');
+    assertEq(cfg.ports[0].tagged.join(','), '10,20,30', 'all selected VLANs should be tagged');
+    assert(cfg.ports[0].interface !== cfg.wan.interface, 'WAN must not be used as trunk');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
