@@ -1626,7 +1626,7 @@
   test('Phase 3 supported basic design is marked generator-ready only after questions are answered', function () {
     var pending = A.designNetworkNeeds({ profile: 'small', guest: true });
     assert(!pending.generatorReady, 'unanswered switch/device questions must block apply');
-    var ready = A.designNetworkNeeds({ profile: 'small', devices: 24, guest: true, managedSwitch: false });
+    var ready = A.designNetworkNeeds({ profile: 'small', devices: 24, guest: true, managedSwitch: false, availablePorts: ['ether2','ether3'] });
     assert(ready.generatorReady, 'fully specified supported plan should be ready');
     var large = A.designNetworkNeeds({ profile: 'home', devices: 150 });
     assert(large.warnings.some(function (w) { return w.indexOf('DHCP') !== -1; }), 'large device count should warn about default DHCP capacity');
