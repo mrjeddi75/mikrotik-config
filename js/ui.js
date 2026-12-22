@@ -226,6 +226,15 @@
     return result;
   }
 
+  function updateDesignQuestionVisibility() {
+    var enterpriseRow = $('design-enterprise-segments-row');
+    var remoteRow = $('design-remote-method-row');
+    var wanRow = $('design-wan-count-row');
+    if (enterpriseRow) enterpriseRow.classList.toggle('hidden', state.profile !== 'enterprise');
+    if (remoteRow) remoteRow.classList.toggle('hidden', !checked('design-remote-management'));
+    if (wanRow) wanRow.classList.toggle('hidden', !checked('design-internet-redundancy'));
+  }
+
   function runNetworkDesign() {
     var managedValue = val('design-managed-switch');
     var guest = checked('design-guest');
@@ -237,7 +246,11 @@
       guest: guest,
       cameras: cameras,
       managedSwitch: managedValue === 'unknown' ? undefined : managedValue === 'yes',
-      networkSegments: guest || cameras ? 'selected' : 'none'
+      networkSegments: state.profile === 'enterprise' ? val('design-enterprise-segments') : undefined,
+      remoteManagement: checked('design-remote-management'),
+      remoteAccessMethod: val('design-remote-method'),
+      internetRedundancy: checked('design-internet-redundancy'),
+      wanCount: val('design-wan-count')
     };
     var design = A.designNetworkNeeds(needs);
     var box = $('network-design-result');
@@ -254,11 +267,28 @@
       return;
     }
     if (design.questions.length) {
-      addLine('strong', 'برای نهایی‌کردن طرح، این موارد باید مشخص شوند:');
+      addLine('strong', 'برای نهایی‌کردن طرح، به پاسخ این موارد نیاز داریم:');
       design.questions.forEach(function (item) { addLine('p', item.question, 'design-question'); });
-      addLine('p', 'پاسخ‌ها را در همین بخش وارد کنید و دوباره تحلیل را بزنید.', 'hint');
+      addLine('p', 'پاسخ را در ورودی مربوط در همین بخش انتخاب کنید و دوباره تحلیل را بزنید.', 'hint');
       return;
     }
+
+    addLine('strong', 'خلاصه طرح پیشنهادی');
+    addLine('p', 'ساختار: ' + (design.design.layout === 'segmented' ? 'چند شبکه جدا' : 'یک شبکه مشترک'));
+    addLine('p', 'تعداد تقریبی دستگاه‌ها: ' + design.design.deviceCount);
+    if (design.design.layout === 'segmented') {
+      var names = design.design.groups.map(function (group) {
+        return group.name === 'staff' ? 'کارکنان' : (group.name === 'guest' ? 'مهمان' : 'دوربین‌ها');
+      });
+      addLine('p', 'بخش‌ها: ' + names.join('، ') + (design.generatorOptions.managedSwitch ? ' · اتصال Trunk به سوییچ VLANدار' : ' · پورت فیزیکی جدا برای هر بخش'));
+    }
+    design.warnings.forEach(function (item) { addLine('p', 'هشدار: ' + item, 'design-warning'); });
+
+    if (!design.generatorReady) {
+      addLine('p', 'طرح ثبت و تحلیل شد، اما به‌دلیل نیازهای پشتیبانی‌نشده به‌صورت خودکار روی Generator اعمال نشد. تنظیمات چند WAN یا VPN را دستی و با بررسی فنی انجام دهید.', 'design-warning');
+      return;
+    }
+
     collectConfig();
     var layout = design.generatorOptions.layout;
     $('lan-layout-' + layout).checked = true;
@@ -271,16 +301,8 @@
       addLine('p', applied && applied.message ? applied.message : 'اعمال طرح روی فرم ناموفق بود؛ تنظیمات شبکه را بررسی کنید.', 'design-error');
       return;
     }
-    addLine('strong', 'طرح شبکه به فرم Wizard اعمال شد.');
-    addLine('p', 'ساختار: ' + (layout === 'segmented' ? 'چند شبکه جدا' : 'یک شبکه مشترک') + ' · تعداد دستگاه: ' + design.design.deviceCount);
-    if (layout === 'segmented') {
-      var names = ['کارکنان'];
-      if (guest) names.push('مهمان');
-      if (cameras) names.push('دوربین‌ها');
-      addLine('p', 'بخش‌ها: ' + names.join('، ') + (design.generatorOptions.managedSwitch ? ' · یک اتصال Trunk به سوییچ VLANدار' : ' · پورت فیزیکی جدا برای هر بخش'));
-    }
-    design.warnings.forEach(function (item) { addLine('p', 'هشدار: ' + item, 'design-warning'); });
-    addLine('p', 'ادامه‌ی کار را در گام‌های WAN و LAN انجام دهید؛ سپس پیش‌نمایش و اعتبارسنجی نهایی را بررسی کنید.', 'hint');
+    addLine('strong', 'طرح قابل پشتیبانی به فرم Wizard اعمال شد.');
+    addLine('p', 'برای تولید فایل، مراحل WAN و LAN را تکمیل کنید و اعتبارسنجی نهایی را بررسی کنید.', 'hint');
   }
 
   function updateLanPlanSummary() {
@@ -1267,6 +1289,9 @@
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
+    ['design-remote-management','design-internet-redundancy'].forEach(function (id) {
+      $(id).addEventListener('change', updateDesignQuestionVisibility);
+    });
     $('btn-next').addEventListener('click', goNext);
     $('btn-prev').addEventListener('click', goPrev);
     $('btn-generate').addEventListener('click', doGenerate);
@@ -1286,6 +1311,7 @@
       button.addEventListener('click', function () {
         state.profile = button.dataset.profile;
         applyOnboardingChoices();
+        updateDesignQuestionVisibility();
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-level]'), function (button) {
@@ -1451,6 +1477,7 @@
     if(cfg.wan.connectionMode==='router')A.applyWanTopology(cfg,'router',cfg.wan.modemIp,cfg.wan.modemPrefix);
     applyConfig(cfg);
     updateOnboardingSummary();
+    updateDesignQuestionVisibility();
     refreshSavedList();
     if (autosave) status('آخرین وضعیت فرم بازیابی شد (ذخیره‌ی خودکار مرورگر).');
   }
