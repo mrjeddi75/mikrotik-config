@@ -1567,6 +1567,35 @@
     assert(r.indexOf('in-interface=vlan20-guest out-interface=wan action=accept') !== -1, 'guest internet access rule missing');
   });
 
+  test('Phase 3 design defaults home to one LAN', function () {
+    var r = A.designNetworkNeeds({ profile: 'home', devices: 8, guest: false, cameras: false, managedSwitch: false });
+    assert(r.ok, 'valid home design expected'); assertEq(r.design.layout, 'single', 'home should use one LAN');
+    assertEq(r.design.groups.length, 1, 'only staff group expected');
+  });
+  test('Phase 3 design maps guest and camera networks explicitly', function () {
+    var r = A.designNetworkNeeds({ profile: 'small', devices: 40, guest: true, cameras: true, managedSwitch: true });
+    assert(r.ok, 'valid segmented design expected'); assertEq(r.design.layout, 'segmented', 'segmentation expected');
+    assertEq(r.design.groups.length, 3, 'three groups expected'); assertEq(r.design.groups[1].vlanId, 20, 'guest VLAN');
+    assertEq(r.design.groups[2].vlanId, 30, 'camera VLAN'); assert(r.generatorOptions.managedSwitch, 'switch option lost');
+  });
+  test('Phase 3 asks before assuming a managed switch', function () {
+    var r = A.designNetworkNeeds({ profile: 'enterprise', devices: 120, guest: true });
+    assert(r.design.needsManagedSwitchConfirmation, 'switch availability must not be guessed');
+    assert(r.questions.some(function (q) { return q.key === 'managedSwitch'; }), 'switch question missing');
+  });
+  test('Phase 3 rejects invalid device counts', function () {
+    var r = A.designNetworkNeeds({ profile: 'small', devices: -2 }); assert(!r.ok, 'negative count must fail');
+  });
+  test('Phase 3 warns and asks about secure remote management', function () {
+    var r = A.designNetworkNeeds({ profile: 'small', devices: 20, remoteManagement: true });
+    assert(r.warnings.some(function (w) { return w.indexOf('VPN') !== -1; }), 'VPN warning missing');
+    assert(r.questions.some(function (q) { return q.key === 'remoteAccessMethod'; }), 'VPN method question missing');
+  });
+  test('Phase 3 does not force an unsupported single-group VLAN design for enterprise', function () {
+    var r = A.designNetworkNeeds({ profile: 'enterprise', devices: 120, managedSwitch: false });
+    assertEq(r.design.layout, 'single', 'do not create segmented plan without a second group');
+    assert(r.questions.some(function (q) { return q.key === 'networkSegments'; }), 'enterprise segmentation question missing');
+  });
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
