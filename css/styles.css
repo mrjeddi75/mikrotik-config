@@ -704,3 +704,8 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
 .network-design-result .design-error { color: #b42318; font-weight: 700; }
 .network-design-result .design-warning { color: #92400e; }
 .network-design-result .design-question { font-weight: 700; }
+
+/* Phase 3 guided questions */
+.network-design-assistant .form-row.hidden { display: none !important; }
+.network-design-assistant .design-needs-options { gap: .8rem 1rem; }
+.network-design-assistant .design-needs-options .check-label { line-height: 1.7; }
