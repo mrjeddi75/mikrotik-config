@@ -1596,6 +1596,13 @@
     assertEq(r.design.layout, 'single', 'do not create segmented plan without a second group');
     assert(r.questions.some(function (q) { return q.key === 'networkSegments'; }), 'enterprise segmentation question missing');
   });
+  test('Phase 3 accepts an explicitly confirmed single-segment enterprise network', function () {
+    var r = A.designNetworkNeeds({ profile: 'enterprise', devices: 120, networkSegments: 'none' });
+    assert(r.ok, 'confirmed single-segment enterprise design should be valid');
+    assertEq(r.design.layout, 'single', 'confirmed none should stay single LAN');
+    assert(!r.questions.some(function (q) { return q.key === 'networkSegments'; }), 'no segment question expected after explicit confirmation');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';

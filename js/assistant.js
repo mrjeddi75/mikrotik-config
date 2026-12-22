@@ -278,7 +278,7 @@
     if (devices !== null && (!Number.isInteger(devices) || devices < 1 || devices > 100000)) errors.push('تعداد دستگاه‌ها باید عدد صحیحی بین ۱ تا ۱۰۰۰۰۰ باشد.');
     var guest = n.guest === true, cameras = n.cameras === true;
     var segmented = guest || cameras;
-    if (profile === 'enterprise' && !segmented) {
+    if (profile === 'enterprise' && !segmented && n.networkSegments !== 'none') {
       questions.push({ key: 'networkSegments', question: 'برای سازمان، کدام بخش‌ها باید از شبکه کارکنان جدا باشند؟', choices: ['guest','cameras','both','none','not-decided'] });
     }
     var switchKnown = typeof n.managedSwitch === 'boolean';

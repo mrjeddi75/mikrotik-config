@@ -210,7 +210,7 @@
     if (!result.ok) {
       warning.textContent = result.message;
       show(warning);
-      return;
+      return result;
     }
     hide(warning);
     setChecked('feature-guest', !!(state.cfg.features && state.cfg.features.guest));
@@ -223,6 +223,64 @@
     updateLanPlanSummary();
     state.generated = null;
     liveValidationDebounced();
+    return result;
+  }
+
+  function runNetworkDesign() {
+    var managedValue = val('design-managed-switch');
+    var guest = checked('design-guest');
+    var cameras = checked('design-cameras');
+    var deviceText = val('design-device-count');
+    var needs = {
+      profile: state.profile,
+      devices: deviceText === '' ? null : Number(deviceText),
+      guest: guest,
+      cameras: cameras,
+      managedSwitch: managedValue === 'unknown' ? undefined : managedValue === 'yes',
+      networkSegments: guest || cameras ? 'selected' : 'none'
+    };
+    var design = A.designNetworkNeeds(needs);
+    var box = $('network-design-result');
+    box.innerHTML = '';
+    box.classList.remove('hidden');
+    function addLine(tag, value, className) {
+      var el = document.createElement(tag);
+      el.textContent = value;
+      if (className) el.className = className;
+      box.appendChild(el);
+    }
+    if (!design.ok) {
+      design.errors.forEach(function (item) { addLine('p', item, 'design-error'); });
+      return;
+    }
+    if (design.questions.length) {
+      addLine('strong', 'برای نهایی‌کردن طرح، این موارد باید مشخص شوند:');
+      design.questions.forEach(function (item) { addLine('p', item.question, 'design-question'); });
+      addLine('p', 'پاسخ‌ها را در همین بخش وارد کنید و دوباره تحلیل را بزنید.', 'hint');
+      return;
+    }
+    collectConfig();
+    var layout = design.generatorOptions.layout;
+    $('lan-layout-' + layout).checked = true;
+    setChecked('lan-segment-guest', design.generatorOptions.guest);
+    setChecked('lan-segment-cameras', design.generatorOptions.cameras);
+    $('lan-vlan-managed').checked = design.generatorOptions.managedSwitch;
+    $('lan-vlan-direct').checked = !design.generatorOptions.managedSwitch;
+    var applied = applyLanPlanFromForm();
+    if (!applied || !applied.ok) {
+      addLine('p', applied && applied.message ? applied.message : 'اعمال طرح روی فرم ناموفق بود؛ تنظیمات شبکه را بررسی کنید.', 'design-error');
+      return;
+    }
+    addLine('strong', 'طرح شبکه به فرم Wizard اعمال شد.');
+    addLine('p', 'ساختار: ' + (layout === 'segmented' ? 'چند شبکه جدا' : 'یک شبکه مشترک') + ' · تعداد دستگاه: ' + design.design.deviceCount);
+    if (layout === 'segmented') {
+      var names = ['کارکنان'];
+      if (guest) names.push('مهمان');
+      if (cameras) names.push('دوربین‌ها');
+      addLine('p', 'بخش‌ها: ' + names.join('، ') + (design.generatorOptions.managedSwitch ? ' · یک اتصال Trunk به سوییچ VLANدار' : ' · پورت فیزیکی جدا برای هر بخش'));
+    }
+    design.warnings.forEach(function (item) { addLine('p', 'هشدار: ' + item, 'design-warning'); });
+    addLine('p', 'ادامه‌ی کار را در گام‌های WAN و LAN انجام دهید؛ سپس پیش‌نمایش و اعتبارسنجی نهایی را بررسی کنید.', 'hint');
   }
 
   function updateLanPlanSummary() {
@@ -1208,6 +1266,7 @@
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
+    $('btn-design-network').addEventListener('click', runNetworkDesign);
     $('btn-next').addEventListener('click', goNext);
     $('btn-prev').addEventListener('click', goPrev);
     $('btn-generate').addEventListener('click', doGenerate);

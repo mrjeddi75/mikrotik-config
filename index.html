@@ -104,6 +104,31 @@
           خانه · تنظیمات ساده · RouterOS v7
         </div>
 
+        <div class="network-design-assistant onboarding-block">
+          <h3>طراحی هوشمند شبکه</h3>
+          <p class="hint">نیازهای اصلی را مشخص کنید تا دستیار یک طرح اولیه بسازد. اطلاعات نامشخص را حدس نمی‌زند و تنظیمات را به همان سازنده و اعتبارسنج فعلی می‌سپارد.</p>
+          <div class="form-grid compact">
+            <div class="form-row">
+              <label for="design-device-count">تعداد تقریبی دستگاه‌های شبکه</label>
+              <input id="design-device-count" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="مثلاً ۳۰">
+            </div>
+            <div class="form-row">
+              <label for="design-managed-switch">آیا سوییچ مدیریتی با پشتیبانی VLAN دارید؟</label>
+              <select id="design-managed-switch">
+                <option value="unknown">هنوز مشخص نیست</option>
+                <option value="yes">بله</option>
+                <option value="no">خیر</option>
+              </select>
+            </div>
+          </div>
+          <div class="checkbox-grid design-needs-options">
+            <label class="check-label"><input type="checkbox" id="design-guest"> شبکه جدا برای مهمان</label>
+            <label class="check-label"><input type="checkbox" id="design-cameras"> شبکه جدا برای دوربین‌ها</label>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-design-network">تحلیل نیاز و ساخت طرح شبکه</button>
+          <div id="network-design-result" class="network-design-result hidden" role="status" aria-live="polite"></div>
+        </div>
+
         <!-- گزینه‌های سازگاری با قالب‌ها و سناریوهای موجود -->
         <div class="legacy-config hidden" aria-hidden="true">
           <div id="vlan-choice">
