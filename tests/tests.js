@@ -1651,6 +1651,29 @@
     assert(cfg.ports[0].interface !== cfg.wan.interface, 'WAN must not be used as trunk');
   });
 
+  test('Phase 3 segmented design requires explicit physical LAN ports', function () {
+    var pending = A.designNetworkNeeds({ profile: 'small', devices: 30, guest: true, managedSwitch: false });
+    assert(pending.questions.some(function (q) { return q.key === 'availablePorts'; }), 'physical ports must not be guessed');
+    var ready = A.designNetworkNeeds({ profile: 'small', devices: 30, guest: true, managedSwitch: false, availablePorts: ['ether2','ether3'] });
+    assert(!ready.questions.some(function (q) { return q.key === 'availablePorts'; }), 'explicit ports should resolve the question');
+    assertEq(ready.generatorOptions.availablePorts.length, 2, 'provided physical ports should be retained');
+  });
+  test('Phase 3 generator uses only explicitly supplied physical LAN ports', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, availablePorts: ['ether3','ether5','ether6'] });
+    assert(r.ok, 'three supplied LAN ports should build the plan');
+    assertEq(cfg.ports.map(function (p) { return p.interface; }).join(','), 'ether3,ether5,ether6', 'use supplied physical ports in order');
+    cfg = T.defaultConfig('basic');
+    r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, availablePorts: ['ether3','ether5'] });
+    assert(!r.ok, 'insufficient physical ports must fail safely');
+  });
+  test('Phase 3 physical port selection rejects WAN and invalid interface names', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, managedSwitch: false, availablePorts: ['ether1','bad port','ether3'] });
+    assert(r.ok, 'one valid non-WAN port is enough for one segment');
+    assertEq(cfg.ports[0].interface, 'ether3', 'WAN and malformed names must be excluded');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
