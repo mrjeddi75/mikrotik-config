@@ -248,7 +248,7 @@
     var cameras = checked('design-cameras');
     var deviceText = val('design-device-count');
     var portText = val('design-available-ports');
-    var availablePorts = portText.split(/[\\s,،;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
+    var availablePorts = portText.split(/[\s,،;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
     var needs = {
       profile: state.profile,
       devices: deviceText === '' ? null : Number(deviceText),
