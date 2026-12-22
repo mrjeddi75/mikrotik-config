@@ -307,6 +307,11 @@
     if (segmented && n.managedSwitch === false) warnings.push('برای شبکه‌های جدا، تعداد پورت فیزیکی آزاد MikroTik باید بررسی شود.');
     if (segmented && n.managedSwitch === true) warnings.push('سوییچ مدیریتی باید جداگانه با VLANهای تولیدشده هماهنگ شود؛ این ابزار فعلاً سوییچ را خودکار تنظیم نمی‌کند.');
     if (cameras && n.nvr === false) warnings.push('وجود NVR تأیید نشده است؛ مسیر دسترسی مدیریتی دوربین‌ها باید جداگانه بررسی شود.');
+    var cameraInternet = cameras && n.cameraInternet === true;
+    if (cameras && typeof n.cameraInternet !== 'boolean') {
+      questions.push({ key: 'cameraInternet', question: 'آیا دوربین‌ها باید به اینترنت دسترسی داشته باشند؟', choices: ['yes','no'] });
+    }
+    if (cameras && !cameraInternet && typeof n.cameraInternet === 'boolean') warnings.push('دسترسی مستقیم دوربین‌ها به اینترنت غیرفعال می‌ماند؛ دسترسی NVR و سرویس‌های ضروری را جداگانه بررسی کنید.');
     if (devices === null) questions.push({ key: 'devices', question: 'تقریباً چند دستگاه به شبکه وصل می‌شوند؟', choices: ['1-10','11-50','51-200','200+'] });
     if (devices !== null && devices > 100) warnings.push('محدوده DHCP پیش‌فرض حدود ۱۰۱ آدرس دارد؛ برای این تعداد دستگاه باید اندازه Subnet و DHCP Pool متناسب تنظیم شود.');
 
@@ -338,6 +343,11 @@
       questions: questions,
       generatorReady: errors.length === 0 && questions.length === 0 && unsupportedFeatures.length === 0,
       unsupportedFeatures: unsupportedFeatures,
+      rationale: [
+        segmented ? 'شبکه‌های انتخاب‌شده با VLAN از شبکه کارکنان جدا می‌شوند تا دامنه دسترسی و Broadcast محدود شود.' : 'همه دستگاه‌های LAN در یک شبکه مشترک قرار می‌گیرند؛ برای مهمان یا دوربین‌ها جداسازی مستقلی ساخته نمی‌شود.',
+        segmented ? (n.managedSwitch === true ? 'یک پورت Trunk به سوییچ مدیریتی لازم است و VLANها باید روی سوییچ نیز تعریف شوند.' : 'برای هر بخش یک پورت Access مستقل از پورت‌های واقعی آزاد روتر لازم است.') : 'طرح تک‌شبکه‌ای به پورت فیزیکی جدا برای VLAN نیاز ندارد.',
+        cameras ? (cameraInternet ? 'دسترسی اینترنت دوربین‌ها طبق انتخاب کاربر مجاز خواهد بود.' : 'دسترسی مستقیم دوربین‌ها به اینترنت مسدود می‌ماند.') : 'بخش دوربین در این طرح فعال نیست.'
+      ],
       design: {
         profile: profile, deviceCount: devices, layout: segmented ? 'segmented' : 'single',
         groups: groups, managedSwitch: n.managedSwitch === true, availablePorts: availablePorts,
@@ -348,7 +358,7 @@
         internetRedundancy: n.internetRedundancy === true,
         wanCount: n.wanCount || null
       },
-      generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, managedSwitch: n.managedSwitch === true, availablePorts: availablePorts }
+      generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, cameraInternet: cameraInternet, managedSwitch: n.managedSwitch === true, availablePorts: availablePorts }
     };
   }
   return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan, designNetworkNeeds: designNetworkNeeds };
