@@ -268,42 +268,77 @@
     return { profile: profile, level: level };
   }
 
-  // Phase 3: translate a high-level network brief into an explicit, reviewable design.
-  // Unknown physical details become questions; optional services are never silently enabled.
+  // Phase 3: turn a high-level brief into a reviewable design without guessing unknowns.
   function designNetworkNeeds(needs) {
     var n = needs && typeof needs === 'object' ? needs : {};
-    var errors = [], warnings = [], questions = [];
+    var errors = [], warnings = [], questions = [], unsupportedFeatures = [];
     var profile = validProfile(n.profile) ? n.profile : 'home';
     var devices = n.devices === undefined || n.devices === null || n.devices === '' ? null : Number(n.devices);
-    if (devices !== null && (!Number.isInteger(devices) || devices < 1 || devices > 100000)) errors.push('تعداد دستگاه‌ها باید عدد صحیحی بین ۱ تا ۱۰۰۰۰۰ باشد.');
-    var guest = n.guest === true, cameras = n.cameras === true;
-    var segmented = guest || cameras;
-    if (profile === 'enterprise' && !segmented && n.networkSegments !== 'none') {
-      questions.push({ key: 'networkSegments', question: 'برای سازمان، کدام بخش‌ها باید از شبکه کارکنان جدا باشند؟', choices: ['guest','cameras','both','none','not-decided'] });
+    if (devices !== null && (!Number.isInteger(devices) || devices < 1 || devices > 100000)) {
+      errors.push('تعداد دستگاه‌ها باید عدد صحیحی بین ۱ تا ۱۰۰۰۰۰ باشد.');
     }
+
+    var guest = n.guest === true, cameras = n.cameras === true;
+    var segmentChoice = n.networkSegments;
+    if (profile === 'enterprise') {
+      if (['guest','cameras','both','none'].indexOf(segmentChoice) === -1) {
+        questions.push({ key: 'networkSegments', question: 'برای سازمان، کدام بخش‌ها باید از شبکه کارکنان جدا باشند؟', choices: ['guest','cameras','both','none'] });
+      } else {
+        guest = segmentChoice === 'guest' || segmentChoice === 'both';
+        cameras = segmentChoice === 'cameras' || segmentChoice === 'both';
+      }
+    }
+
+    var segmented = guest || cameras;
     var switchKnown = typeof n.managedSwitch === 'boolean';
-    if (segmented && !switchKnown) questions.push({ key: 'managedSwitch', question: 'آیا سوییچ مدیریتی با پشتیبانی VLAN دارید؟', choices: ['yes','no','unknown'] });
+    if (segmented && !switchKnown) {
+      questions.push({ key: 'managedSwitch', question: 'آیا سوییچ مدیریتی با پشتیبانی VLAN دارید؟', choices: ['yes','no'] });
+    }
     if (segmented && n.managedSwitch === false) warnings.push('برای شبکه‌های جدا، تعداد پورت فیزیکی آزاد MikroTik باید بررسی شود.');
     if (segmented && n.managedSwitch === true) warnings.push('سوییچ مدیریتی باید جداگانه با VLANهای تولیدشده هماهنگ شود؛ این ابزار فعلاً سوییچ را خودکار تنظیم نمی‌کند.');
-    if (cameras && n.nvr === false) warnings.push('وجود NVR تأیید نشده است؛ دسترسی مدیریتی دوربین‌ها ممکن است به طراحی جداگانه نیاز داشته باشد.');
-    if (n.remoteManagement === true) {
-      warnings.push('برای مدیریت راه دور از VPN امن و محدودسازی مبدأ استفاده کنید؛ WinBox/SSH را مستقیماً روی WAN باز نکنید.');
-      questions.push({ key: 'remoteAccessMethod', question: 'روش دسترسی امن از راه دور چیست؟', choices: ['wireguard','other-vpn','not-decided'] });
-    }
-    if (n.internetRedundancy === true) {
-      questions.push({ key: 'wanCount', question: 'برای اینترنت پشتیبان چند اتصال WAN دارید؟', choices: ['2','3-or-more','not-decided'] });
-      warnings.push('طراحی چند WAN هنوز در Generator فعلی کامل پشتیبانی نمی‌شود؛ فعلاً فقط نیاز ثبت می‌شود.');
-    }
+    if (cameras && n.nvr === false) warnings.push('وجود NVR تأیید نشده است؛ مسیر دسترسی مدیریتی دوربین‌ها باید جداگانه بررسی شود.');
     if (devices === null) questions.push({ key: 'devices', question: 'تقریباً چند دستگاه به شبکه وصل می‌شوند؟', choices: ['1-10','11-50','51-200','200+'] });
+
+    if (n.remoteManagement === true) {
+      var remoteMethod = n.remoteAccessMethod;
+      warnings.push('مدیریت راه دور باید فقط از طریق VPN امن و با محدودسازی مبدأ انجام شود؛ WinBox/SSH را مستقیماً روی WAN باز نکنید.');
+      if (remoteMethod !== 'wireguard' && remoteMethod !== 'other-vpn') {
+        questions.push({ key: 'remoteAccessMethod', question: 'برای مدیریت امن از راه دور از چه روشی استفاده می‌کنید؟', choices: ['wireguard','other-vpn'] });
+      }
+      unsupportedFeatures.push('remote-management-vpn');
+      warnings.push('این نسخه روش VPN را در فایل RouterOS پیکربندی نمی‌کند؛ تنظیمات دسترسی راه دور به‌صورت خودکار تولید نخواهد شد.');
+    }
+
+    if (n.internetRedundancy === true) {
+      if (n.wanCount !== '2' && n.wanCount !== '3-or-more') {
+        questions.push({ key: 'wanCount', question: 'چند اتصال اینترنت (WAN) برای پشتیبان‌گیری دارید؟', choices: ['2','3-or-more'] });
+      }
+      unsupportedFeatures.push('multi-wan');
+      warnings.push('پشتیبانی کامل چند WAN و Failover هنوز در Generator موجود نیست؛ هیچ مسیر پشتیبانی‌نشده‌ای تولید نمی‌شود.');
+    }
+
     var groups = [{ name: 'staff', vlanId: 10 }];
     if (guest) groups.push({ name: 'guest', vlanId: 20 });
     if (cameras) groups.push({ name: 'cameras', vlanId: 30 });
-    return { ok: errors.length === 0, errors: errors, warnings: warnings, questions: questions,
-      design: { profile: profile, deviceCount: devices, layout: segmented ? 'segmented' : 'single', groups: groups,
-        managedSwitch: n.managedSwitch === true, needsManagedSwitchConfirmation: segmented && !switchKnown,
-        guestIsolation: guest, cameraIsolation: cameras, remoteManagement: n.remoteManagement === true,
-        internetRedundancy: n.internetRedundancy === true },
-      generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, managedSwitch: n.managedSwitch === true } };
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      warnings: warnings,
+      questions: questions,
+      generatorReady: errors.length === 0 && questions.length === 0 && unsupportedFeatures.length === 0,
+      unsupportedFeatures: unsupportedFeatures,
+      design: {
+        profile: profile, deviceCount: devices, layout: segmented ? 'segmented' : 'single',
+        groups: groups, managedSwitch: n.managedSwitch === true,
+        needsManagedSwitchConfirmation: segmented && !switchKnown,
+        guestIsolation: guest, cameraIsolation: cameras,
+        remoteManagement: n.remoteManagement === true,
+        remoteAccessMethod: n.remoteAccessMethod || null,
+        internetRedundancy: n.internetRedundancy === true,
+        wanCount: n.wanCount || null
+      },
+      generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, managedSwitch: n.managedSwitch === true }
+    };
   }
   return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan, designNetworkNeeds: designNetworkNeeds };
 });
