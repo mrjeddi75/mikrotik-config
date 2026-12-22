@@ -1591,6 +1591,11 @@
     assert(r.warnings.some(function (w) { return w.indexOf('VPN') !== -1; }), 'VPN warning missing');
     assert(r.questions.some(function (q) { return q.key === 'remoteAccessMethod'; }), 'VPN method question missing');
   });
+  test('Phase 3 does not force an unsupported single-group VLAN design for enterprise', function () {
+    var r = A.designNetworkNeeds({ profile: 'enterprise', devices: 120, managedSwitch: false });
+    assertEq(r.design.layout, 'single', 'do not create segmented plan without a second group');
+    assert(r.questions.some(function (q) { return q.key === 'networkSegments'; }), 'enterprise segmentation question missing');
+  });
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
