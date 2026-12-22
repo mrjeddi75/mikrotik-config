@@ -228,9 +228,11 @@
 
   function updateDesignQuestionVisibility() {
     var enterpriseRow = $('design-enterprise-segments-row');
+    var commonSegmentsRow = $('design-common-segments-row');
     var remoteRow = $('design-remote-method-row');
     var wanRow = $('design-wan-count-row');
     if (enterpriseRow) enterpriseRow.classList.toggle('hidden', state.profile !== 'enterprise');
+    if (commonSegmentsRow) commonSegmentsRow.classList.toggle('hidden', state.profile === 'enterprise');
     if (remoteRow) remoteRow.classList.toggle('hidden', !checked('design-remote-management'));
     if (wanRow) wanRow.classList.toggle('hidden', !checked('design-internet-redundancy'));
   }
@@ -302,6 +304,13 @@
       return;
     }
     addLine('strong', 'طرح قابل پشتیبانی به فرم Wizard اعمال شد.');
+    if (layout === 'segmented' && Array.isArray(state.cfg.vlans)) {
+      state.cfg.vlans.forEach(function (vlan) {
+        addLine('p', 'VLAN ' + vlan.id + ' · ' + vlan.name + ' · ' + vlan.subnet + ' · Gateway: ' + vlan.gateway);
+      });
+    } else if (state.cfg.lan && state.cfg.lan.ip) {
+      addLine('p', 'شبکه داخلی: ' + state.cfg.lan.ip + ' · DHCP: ' + state.cfg.lan.dhcpStart + ' تا ' + state.cfg.lan.dhcpEnd);
+    }
     addLine('p', 'برای تولید فایل، مراحل WAN و LAN را تکمیل کنید و اعتبارسنجی نهایی را بررسی کنید.', 'hint');
   }
 
