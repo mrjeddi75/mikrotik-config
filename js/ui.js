@@ -190,7 +190,7 @@
 
   /* --------------------------- خواندن/نوشتن فرم -------------------------- */
 
-  function applyLanPlanFromForm() {
+  function applyLanPlanFromForm(extraOptions) {
     collectConfig();
     var layout = document.querySelector('input[name="lan-layout"]:checked');
     var method = document.querySelector('input[name="lan-vlan-method"]:checked');
@@ -205,6 +205,7 @@
       nvrUdpPorts: val('lan-nvr-udp-ports'),
       cameraInternet: checked('lan-camera-internet')
     };
+    if (extraOptions && Array.isArray(extraOptions.availablePorts)) options.availablePorts = extraOptions.availablePorts;
     var result = A.configureLanPlan(state.cfg, options);
     var warning = $('lan-plan-warning');
     if (!result.ok) {
@@ -231,10 +232,14 @@
     var commonSegmentsRow = $('design-common-segments-row');
     var remoteRow = $('design-remote-method-row');
     var wanRow = $('design-wan-count-row');
+    var portsRow = $('design-available-ports-row');
+    var cameraInternetRow = $('design-camera-internet-row');
     if (enterpriseRow) enterpriseRow.classList.toggle('hidden', state.profile !== 'enterprise');
     if (commonSegmentsRow) commonSegmentsRow.classList.toggle('hidden', state.profile === 'enterprise');
     if (remoteRow) remoteRow.classList.toggle('hidden', !checked('design-remote-management'));
     if (wanRow) wanRow.classList.toggle('hidden', !checked('design-internet-redundancy'));
+    if (portsRow) portsRow.classList.toggle('hidden', !(checked('design-guest') || checked('design-cameras') || (state.profile === 'enterprise' && val('design-enterprise-segments') !== 'none')));
+    if (cameraInternetRow) cameraInternetRow.classList.toggle('hidden', !checked('design-cameras') && !(state.profile === 'enterprise' && ['cameras','both'].indexOf(val('design-enterprise-segments')) !== -1));
   }
 
   function runNetworkDesign() {
@@ -242,16 +247,20 @@
     var guest = checked('design-guest');
     var cameras = checked('design-cameras');
     var deviceText = val('design-device-count');
+    var portText = val('design-available-ports');
+    var availablePorts = portText.split(/[\s,،;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
     var needs = {
       profile: state.profile,
       devices: deviceText === '' ? null : Number(deviceText),
       guest: guest,
       cameras: cameras,
       managedSwitch: managedValue === 'unknown' ? undefined : managedValue === 'yes',
+      availablePorts: availablePorts,
       networkSegments: state.profile === 'enterprise' ? val('design-enterprise-segments') : undefined,
       remoteManagement: checked('design-remote-management'),
       remoteAccessMethod: val('design-remote-method'),
       internetRedundancy: checked('design-internet-redundancy'),
+      cameraInternet: checked('design-camera-internet'),
       wanCount: val('design-wan-count')
     };
     var design = A.designNetworkNeeds(needs);
@@ -276,6 +285,7 @@
     }
 
     addLine('strong', 'خلاصه طرح پیشنهادی');
+    (design.rationale || []).forEach(function (item) { addLine('p', 'دلیل طراحی: ' + item); });
     addLine('p', 'ساختار: ' + (design.design.layout === 'segmented' ? 'چند شبکه جدا' : 'یک شبکه مشترک'));
     addLine('p', 'تعداد تقریبی دستگاه‌ها: ' + design.design.deviceCount);
     if (design.design.layout === 'segmented') {
@@ -298,7 +308,8 @@
     setChecked('lan-segment-cameras', design.generatorOptions.cameras);
     $('lan-vlan-managed').checked = design.generatorOptions.managedSwitch;
     $('lan-vlan-direct').checked = !design.generatorOptions.managedSwitch;
-    var applied = applyLanPlanFromForm();
+    setChecked('lan-camera-internet', design.generatorOptions.cameraInternet);
+    var applied = applyLanPlanFromForm({ availablePorts: design.generatorOptions.availablePorts });
     if (!applied || !applied.ok) {
       addLine('p', applied && applied.message ? applied.message : 'اعمال طرح روی فرم ناموفق بود؛ تنظیمات شبکه را بررسی کنید.', 'design-error');
       return;
@@ -306,12 +317,28 @@
     addLine('strong', 'طرح قابل پشتیبانی به فرم Wizard اعمال شد.');
     if (layout === 'segmented' && Array.isArray(state.cfg.vlans)) {
       state.cfg.vlans.forEach(function (vlan) {
-        addLine('p', 'VLAN ' + vlan.id + ' · ' + vlan.name + ' · ' + vlan.subnet + ' · Gateway: ' + vlan.gateway);
+        addLine('p', 'VLAN ' + vlan.id + ' · ' + vlan.name + ' · ' + vlan.subnet + ' · Gateway: ' + vlan.gateway + ' · DHCP: ' + vlan.dhcpStart + ' تا ' + vlan.dhcpEnd);
       });
+      addLine('strong', 'اتصال فیزیکی پیشنهادی');
+      (state.cfg.ports || []).forEach(function (port) {
+        if (port.isTrunk) {
+          addLine('p', port.interface + ': پورت Trunk با VLANهای Tagged ' + (port.tagged || []).join('، '));
+        } else {
+          var vlan = state.cfg.vlans.filter(function (item) { return Number(item.id) === Number(port.untagged); })[0];
+          addLine('p', port.interface + ': پورت Access برای ' + (vlan ? vlan.name + ' (VLAN ' + vlan.id + ')' : 'VLAN ' + port.untagged));
+        }
+      });
+      if (design.generatorOptions.managedSwitch) {
+        addLine('p', 'روی سوییچ نیز باید VLANهای بالا تعریف و پورت متصل به MikroTik به‌صورت Trunk تنظیم شود. این ابزار سوییچ را پیکربندی نمی‌کند.', 'design-warning');
+      } else {
+        addLine('p', 'هر بخش به یک پورت فیزیکی مستقل MikroTik نیاز دارد؛ پیش از اعمال، کابل‌کشی و پورت‌های آزاد را با این نقشه تطبیق دهید.', 'design-warning');
+      }
     } else if (state.cfg.lan && state.cfg.lan.ip) {
       addLine('p', 'شبکه داخلی: ' + state.cfg.lan.ip + ' · DHCP: ' + state.cfg.lan.dhcpStart + ' تا ' + state.cfg.lan.dhcpEnd);
+      addLine('p', 'پورت‌های LAN: ' + ((state.cfg.lan.ports || []).join('، ') || 'طبق تنظیمات فعلی'));
+      addLine('p', 'در طرح تک‌شبکه، همه دستگاه‌های LAN در یک شبکه و دامنه Broadcast مشترک قرار می‌گیرند.');
     }
-    addLine('p', 'برای تولید فایل، مراحل WAN و LAN را تکمیل کنید و اعتبارسنجی نهایی را بررسی کنید.', 'hint');
+    addLine('p', 'این نقشه، طرح منطقی است؛ پیش از تولید فایل، WAN، کابل‌کشی، مدل روتر و سوییچ را با آن تطبیق دهید. سپس اعتبارسنجی نهایی را بررسی کنید.', 'hint');
   }
 
   function updateLanPlanSummary() {
@@ -1298,7 +1325,7 @@
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
-    ['design-remote-management','design-internet-redundancy'].forEach(function (id) {
+    ['design-remote-management','design-internet-redundancy','design-guest','design-cameras','design-enterprise-segments','design-camera-internet'].forEach(function (id) {
       $(id).addEventListener('change', updateDesignQuestionVisibility);
     });
     $('btn-next').addEventListener('click', goNext);

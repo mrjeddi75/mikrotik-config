@@ -1626,10 +1626,62 @@
   test('Phase 3 supported basic design is marked generator-ready only after questions are answered', function () {
     var pending = A.designNetworkNeeds({ profile: 'small', guest: true });
     assert(!pending.generatorReady, 'unanswered switch/device questions must block apply');
-    var ready = A.designNetworkNeeds({ profile: 'small', devices: 24, guest: true, managedSwitch: false });
+    var ready = A.designNetworkNeeds({ profile: 'small', devices: 24, guest: true, managedSwitch: false, availablePorts: ['ether2','ether3'] });
     assert(ready.generatorReady, 'fully specified supported plan should be ready');
     var large = A.designNetworkNeeds({ profile: 'home', devices: 150 });
     assert(large.warnings.some(function (w) { return w.indexOf('DHCP') !== -1; }), 'large device count should warn about default DHCP capacity');
+  });
+
+  test('Phase 3 topology preview inputs: direct ports map one-to-one to VLAN groups', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false });
+    assert(r.ok, 'direct-port topology should be constructible');
+    assertEq(cfg.ports.length, 3, 'three segments need three access ports');
+    assert(cfg.ports.every(function (p) { return p.isAccess && !p.isTrunk; }), 'direct ports must be access ports');
+    assert(cfg.ports.every(function (p) { return p.interface !== cfg.wan.interface; }), 'WAN must not be assigned to LAN segment');
+    assertEq(cfg.ports.map(function (p) { return Number(p.untagged); }).join(','), '10,20,30', 'each segment should map to its intended VLAN');
+  });
+  test('Phase 3 topology preview inputs: managed switch uses one tagged trunk', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: true });
+    assert(r.ok, 'managed-switch topology should be constructible');
+    assertEq(cfg.ports.length, 1, 'managed switch should use one router trunk');
+    assert(cfg.ports[0].isTrunk && !cfg.ports[0].isAccess, 'router port should be trunk');
+    assertEq(cfg.ports[0].tagged.join(','), '10,20,30', 'all selected VLANs should be tagged');
+    assert(cfg.ports[0].interface !== cfg.wan.interface, 'WAN must not be used as trunk');
+  });
+
+  test('Phase 3 segmented design requires explicit physical LAN ports', function () {
+    var pending = A.designNetworkNeeds({ profile: 'small', devices: 30, guest: true, managedSwitch: false });
+    assert(pending.questions.some(function (q) { return q.key === 'availablePorts'; }), 'physical ports must not be guessed');
+    var ready = A.designNetworkNeeds({ profile: 'small', devices: 30, guest: true, managedSwitch: false, availablePorts: ['ether2','ether3'] });
+    assert(!ready.questions.some(function (q) { return q.key === 'availablePorts'; }), 'explicit ports should resolve the question');
+    assertEq(ready.generatorOptions.availablePorts.length, 2, 'provided physical ports should be retained');
+  });
+  test('Phase 3 generator uses only explicitly supplied physical LAN ports', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, availablePorts: ['ether3','ether5','ether6'] });
+    assert(r.ok, 'three supplied LAN ports should build the plan');
+    assertEq(cfg.ports.map(function (p) { return p.interface; }).join(','), 'ether3,ether5,ether6', 'use supplied physical ports in order');
+    cfg = T.defaultConfig('basic');
+    r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: true, managedSwitch: false, availablePorts: ['ether3','ether5'] });
+    assert(!r.ok, 'insufficient physical ports must fail safely');
+  });
+  test('Phase 3 physical port selection rejects WAN and invalid interface names', function () {
+    var cfg = T.defaultConfig('basic');
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, managedSwitch: false, availablePorts: ['ether1','bad port','ether3','ether4'] });
+    assert(r.ok, 'one valid non-WAN port is enough for one segment');
+    assertEq(cfg.ports[0].interface, 'ether3', 'WAN and malformed names must be excluded');
+  });
+
+  test('Phase 3 camera internet access requires an explicit user choice', function () {
+    var pending = A.designNetworkNeeds({ profile: 'small', devices: 25, cameras: true, managedSwitch: false, availablePorts: ['ether2','ether3'] });
+    assert(pending.questions.some(function (q) { return q.key === 'cameraInternet'; }), 'camera internet policy must be explicit');
+    var blocked = A.designNetworkNeeds({ profile: 'small', devices: 25, cameras: true, managedSwitch: false, availablePorts: ['ether2','ether3'], cameraInternet: false });
+    assert(!blocked.design.cameraInternet, 'camera internet should remain disabled when not allowed');
+    assert(blocked.warnings.some(function (w) { return w.indexOf('غیرفعال می‌ماند') !== -1; }), 'disabled camera internet rationale missing');
+    var allowed = A.designNetworkNeeds({ profile: 'small', devices: 25, cameras: true, managedSwitch: false, availablePorts: ['ether2','ether3'], cameraInternet: true });
+    assert(allowed.design.cameraInternet, 'explicitly allowed camera internet should be reflected');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */

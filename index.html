@@ -135,6 +135,15 @@
             <label class="check-label"><input type="checkbox" id="design-guest"> شبکه جدا برای مهمان</label>
             <label class="check-label"><input type="checkbox" id="design-cameras"> شبکه جدا برای دوربین‌ها</label>
           </div>
+          <div class="form-row hidden" id="design-camera-internet-row">
+            <label class="check-label"><input type="checkbox" id="design-camera-internet"> اجازه دسترسی دوربین‌ها به اینترنت را می‌دهم</label>
+            <small class="hint">در حالت خاموش، دسترسی مستقیم دوربین‌ها به اینترنت مسدود می‌ماند.</small>
+          </div>
+          <div class="form-row hidden" id="design-available-ports-row">
+            <label for="design-available-ports">نام پورت‌های آزاد LAN روتر</label>
+            <input id="design-available-ports" type="text" placeholder="مثلاً ether2, ether3, ether4">
+            <small class="hint">نام پورت‌ها را مطابق مدل واقعی روتر و بدون پورت WAN وارد کنید. برای طرح چندشبکه‌ای این اطلاعات لازم است.</small>
+          </div>
           <div class="checkbox-grid design-needs-options">
             <label class="check-label"><input type="checkbox" id="design-remote-management"> نیاز به مدیریت امن از راه دور دارم</label>
             <label class="check-label"><input type="checkbox" id="design-internet-redundancy"> اینترنت پشتیبان / چند WAN لازم دارم</label>
