@@ -298,6 +298,7 @@
     if (segmented && n.managedSwitch === true) warnings.push('سوییچ مدیریتی باید جداگانه با VLANهای تولیدشده هماهنگ شود؛ این ابزار فعلاً سوییچ را خودکار تنظیم نمی‌کند.');
     if (cameras && n.nvr === false) warnings.push('وجود NVR تأیید نشده است؛ مسیر دسترسی مدیریتی دوربین‌ها باید جداگانه بررسی شود.');
     if (devices === null) questions.push({ key: 'devices', question: 'تقریباً چند دستگاه به شبکه وصل می‌شوند؟', choices: ['1-10','11-50','51-200','200+'] });
+    if (devices !== null && devices > 100) warnings.push('محدوده DHCP پیش‌فرض حدود ۱۰۱ آدرس دارد؛ برای این تعداد دستگاه باید اندازه Subnet و DHCP Pool متناسب تنظیم شود.');
 
     if (n.remoteManagement === true) {
       var remoteMethod = n.remoteAccessMethod;
