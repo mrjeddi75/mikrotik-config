@@ -1679,7 +1679,7 @@
     assert(pending.questions.some(function (q) { return q.key === 'cameraInternet'; }), 'camera internet policy must be explicit');
     var blocked = A.designNetworkNeeds({ profile: 'small', devices: 25, cameras: true, managedSwitch: false, availablePorts: ['ether2','ether3'], cameraInternet: false });
     assert(!blocked.design.cameraInternet, 'camera internet should remain disabled when not allowed');
-    assert(blocked.warnings.some(function (w) { return w.indexOf('اینترنت دوربین‌ها') !== -1; }), 'disabled camera internet rationale missing');
+    assert(blocked.warnings.some(function (w) { return w.indexOf('غیرفعال می‌ماند') !== -1; }), 'disabled camera internet rationale missing');
     var allowed = A.designNetworkNeeds({ profile: 'small', devices: 25, cameras: true, managedSwitch: false, availablePorts: ['ether2','ether3'], cameraInternet: true });
     assert(allowed.design.cameraInternet, 'explicitly allowed camera internet should be reflected');
   });
