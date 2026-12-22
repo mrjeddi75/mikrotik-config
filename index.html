@@ -121,9 +121,39 @@
               </select>
             </div>
           </div>
-          <div class="checkbox-grid design-needs-options">
+          <div class="form-row hidden" id="design-enterprise-segments-row">
+            <label for="design-enterprise-segments">برای سازمان، چه شبکه‌هایی باید جدا باشند؟</label>
+            <select id="design-enterprise-segments">
+              <option value="not-decided">هنوز تصمیم نگرفته‌ام</option>
+              <option value="none">هیچ‌کدام؛ یک شبکه کافی است</option>
+              <option value="guest">فقط مهمان</option>
+              <option value="cameras">فقط دوربین‌ها</option>
+              <option value="both">مهمان و دوربین‌ها</option>
+            </select>
+          </div>
+          <div class="checkbox-grid design-needs-options" id="design-common-segments-row">
             <label class="check-label"><input type="checkbox" id="design-guest"> شبکه جدا برای مهمان</label>
             <label class="check-label"><input type="checkbox" id="design-cameras"> شبکه جدا برای دوربین‌ها</label>
+          </div>
+          <div class="checkbox-grid design-needs-options">
+            <label class="check-label"><input type="checkbox" id="design-remote-management"> نیاز به مدیریت امن از راه دور دارم</label>
+            <label class="check-label"><input type="checkbox" id="design-internet-redundancy"> اینترنت پشتیبان / چند WAN لازم دارم</label>
+          </div>
+          <div class="form-row hidden" id="design-remote-method-row">
+            <label for="design-remote-method">روش VPN برای مدیریت راه دور</label>
+            <select id="design-remote-method">
+              <option value="not-decided">هنوز مشخص نیست</option>
+              <option value="wireguard">WireGuard</option>
+              <option value="other-vpn">VPN دیگری از قبل دارم</option>
+            </select>
+          </div>
+          <div class="form-row hidden" id="design-wan-count-row">
+            <label for="design-wan-count">تعداد اتصال اینترنت</label>
+            <select id="design-wan-count">
+              <option value="not-decided">هنوز مشخص نیست</option>
+              <option value="2">دو اتصال</option>
+              <option value="3-or-more">سه اتصال یا بیشتر</option>
+            </select>
           </div>
           <button type="button" class="btn btn-primary" id="btn-design-network">تحلیل نیاز و ساخت طرح شبکه</button>
           <div id="network-design-result" class="network-design-result hidden" role="status" aria-live="polite"></div>
