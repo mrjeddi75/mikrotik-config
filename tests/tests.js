@@ -1603,6 +1603,33 @@
     assert(!r.questions.some(function (q) { return q.key === 'networkSegments'; }), 'no segment question expected after explicit confirmation');
   });
 
+  test('Phase 3 enterprise design requires an explicit segment decision', function () {
+    var r = A.designNetworkNeeds({ profile: 'enterprise', devices: 120 });
+    assert(r.questions.some(function (q) { return q.key === 'networkSegments'; }), 'enterprise must ask instead of assuming one LAN');
+    r = A.designNetworkNeeds({ profile: 'enterprise', devices: 120, networkSegments: 'none' });
+    assertEq(r.design.layout, 'single', 'explicit none should produce one LAN');
+    r = A.designNetworkNeeds({ profile: 'enterprise', devices: 120, networkSegments: 'both', managedSwitch: true });
+    assertEq(r.design.layout, 'segmented', 'both segments should be applied');
+    assert(r.design.guestIsolation && r.design.cameraIsolation, 'both segment flags should be enabled');
+  });
+  test('Phase 3 remote VPN and multi-WAN are never silently generated', function () {
+    var remote = A.designNetworkNeeds({ profile: 'small', devices: 30, remoteManagement: true });
+    assert(remote.questions.some(function (q) { return q.key === 'remoteAccessMethod'; }), 'remote VPN method should be requested');
+    remote = A.designNetworkNeeds({ profile: 'small', devices: 30, remoteManagement: true, remoteAccessMethod: 'wireguard' });
+    assert(!remote.questions.length, 'answered VPN question should be resolved');
+    assert(!remote.generatorReady && remote.unsupportedFeatures.indexOf('remote-management-vpn') !== -1, 'VPN must remain outside generator scope');
+    var multi = A.designNetworkNeeds({ profile: 'small', devices: 30, internetRedundancy: true });
+    assert(multi.questions.some(function (q) { return q.key === 'wanCount'; }), 'WAN count should be requested');
+    multi = A.designNetworkNeeds({ profile: 'small', devices: 30, internetRedundancy: true, wanCount: '2' });
+    assert(!multi.generatorReady && multi.unsupportedFeatures.indexOf('multi-wan') !== -1, 'multi-WAN must not be auto-generated');
+  });
+  test('Phase 3 supported basic design is marked generator-ready only after questions are answered', function () {
+    var pending = A.designNetworkNeeds({ profile: 'small', guest: true });
+    assert(!pending.generatorReady, 'unanswered switch/device questions must block apply');
+    var ready = A.designNetworkNeeds({ profile: 'small', devices: 24, guest: true, managedSwitch: false });
+    assert(ready.generatorReady, 'fully specified supported plan should be ready');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
