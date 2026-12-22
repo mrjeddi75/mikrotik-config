@@ -693,3 +693,14 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
 #lan-segment-options { margin-top:.8rem; padding-top:.7rem; border-top:1px solid var(--border); }
 #lan-segment-options .checkbox-grid { margin:.6rem 0; }
 #lan-plan-summary { margin-top:.8rem; }
+
+
+/* Phase 3: guided network design intake and result feedback. */
+.network-design-assistant { margin-top: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, #fff); }
+.network-design-assistant h3 { margin-top: 0; }
+.design-needs-options { margin: .65rem 0; }
+.network-design-result { margin-top: .85rem; padding: .8rem; border-radius: 9px; background: #f1f5f9; line-height: 1.8; }
+.network-design-result p { margin: .35rem 0; }
+.network-design-result .design-error { color: #b42318; font-weight: 700; }
+.network-design-result .design-warning { color: #92400e; }
+.network-design-result .design-question { font-weight: 700; }
