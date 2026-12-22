@@ -233,7 +233,13 @@
     }
 
     var wanPorts = [String(c.wan.interface || '').trim(), String(c.wan.name || '').trim()];
-    var free = ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (p) {
+    var suppliedPorts = Array.isArray(o.availablePorts) ? o.availablePorts : null;
+    if (suppliedPorts) {
+      suppliedPorts = suppliedPorts.map(function (p) { return String(p || '').trim(); }).filter(function (p, i, all) {
+        return /^[A-Za-z0-9_.-]{1,32}$/.test(p) && all.indexOf(p) === i && wanPorts.indexOf(p) === -1;
+      });
+    }
+    var free = suppliedPorts || ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (p) {
       return wanPorts.indexOf(p) === -1;
     });
     var required = o.managedSwitch === true ? 1 : groups.length;
@@ -294,6 +300,10 @@
     if (segmented && !switchKnown) {
       questions.push({ key: 'managedSwitch', question: 'آیا سوییچ مدیریتی با پشتیبانی VLAN دارید؟', choices: ['yes','no'] });
     }
+    var availablePorts = Array.isArray(n.availablePorts) ? n.availablePorts : [];
+    if (segmented && availablePorts.length === 0) {
+      questions.push({ key: 'availablePorts', question: 'نام پورت‌های فیزیکی آزاد LAN روی مدل روتر شما چیست؟ (مثلاً ether2,ether3,ether4)', choices: [] });
+    }
     if (segmented && n.managedSwitch === false) warnings.push('برای شبکه‌های جدا، تعداد پورت فیزیکی آزاد MikroTik باید بررسی شود.');
     if (segmented && n.managedSwitch === true) warnings.push('سوییچ مدیریتی باید جداگانه با VLANهای تولیدشده هماهنگ شود؛ این ابزار فعلاً سوییچ را خودکار تنظیم نمی‌کند.');
     if (cameras && n.nvr === false) warnings.push('وجود NVR تأیید نشده است؛ مسیر دسترسی مدیریتی دوربین‌ها باید جداگانه بررسی شود.');
@@ -330,7 +340,7 @@
       unsupportedFeatures: unsupportedFeatures,
       design: {
         profile: profile, deviceCount: devices, layout: segmented ? 'segmented' : 'single',
-        groups: groups, managedSwitch: n.managedSwitch === true,
+        groups: groups, managedSwitch: n.managedSwitch === true, availablePorts: availablePorts,
         needsManagedSwitchConfirmation: segmented && !switchKnown,
         guestIsolation: guest, cameraIsolation: cameras,
         remoteManagement: n.remoteManagement === true,
@@ -338,7 +348,7 @@
         internetRedundancy: n.internetRedundancy === true,
         wanCount: n.wanCount || null
       },
-      generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, managedSwitch: n.managedSwitch === true }
+      generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, managedSwitch: n.managedSwitch === true, availablePorts: availablePorts }
     };
   }
   return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan, designNetworkNeeds: designNetworkNeeds };
