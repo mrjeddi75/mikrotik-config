@@ -233,11 +233,13 @@
     var remoteRow = $('design-remote-method-row');
     var wanRow = $('design-wan-count-row');
     var portsRow = $('design-available-ports-row');
+    var cameraInternetRow = $('design-camera-internet-row');
     if (enterpriseRow) enterpriseRow.classList.toggle('hidden', state.profile !== 'enterprise');
     if (commonSegmentsRow) commonSegmentsRow.classList.toggle('hidden', state.profile === 'enterprise');
     if (remoteRow) remoteRow.classList.toggle('hidden', !checked('design-remote-management'));
     if (wanRow) wanRow.classList.toggle('hidden', !checked('design-internet-redundancy'));
     if (portsRow) portsRow.classList.toggle('hidden', !(checked('design-guest') || checked('design-cameras') || (state.profile === 'enterprise' && val('design-enterprise-segments') !== 'none')));
+    if (cameraInternetRow) cameraInternetRow.classList.toggle('hidden', !checked('design-cameras') && !(state.profile === 'enterprise' && ['cameras','both'].indexOf(val('design-enterprise-segments')) !== -1));
   }
 
   function runNetworkDesign() {
@@ -258,6 +260,7 @@
       remoteManagement: checked('design-remote-management'),
       remoteAccessMethod: val('design-remote-method'),
       internetRedundancy: checked('design-internet-redundancy'),
+      cameraInternet: checked('design-camera-internet'),
       wanCount: val('design-wan-count')
     };
     var design = A.designNetworkNeeds(needs);
@@ -282,6 +285,7 @@
     }
 
     addLine('strong', 'خلاصه طرح پیشنهادی');
+    (design.rationale || []).forEach(function (item) { addLine('p', 'دلیل طراحی: ' + item); });
     addLine('p', 'ساختار: ' + (design.design.layout === 'segmented' ? 'چند شبکه جدا' : 'یک شبکه مشترک'));
     addLine('p', 'تعداد تقریبی دستگاه‌ها: ' + design.design.deviceCount);
     if (design.design.layout === 'segmented') {
@@ -304,6 +308,7 @@
     setChecked('lan-segment-cameras', design.generatorOptions.cameras);
     $('lan-vlan-managed').checked = design.generatorOptions.managedSwitch;
     $('lan-vlan-direct').checked = !design.generatorOptions.managedSwitch;
+    setChecked('lan-camera-internet', design.generatorOptions.cameraInternet);
     var applied = applyLanPlanFromForm({ availablePorts: design.generatorOptions.availablePorts });
     if (!applied || !applied.ok) {
       addLine('p', applied && applied.message ? applied.message : 'اعمال طرح روی فرم ناموفق بود؛ تنظیمات شبکه را بررسی کنید.', 'design-error');
@@ -1320,7 +1325,7 @@
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
-    ['design-remote-management','design-internet-redundancy','design-guest','design-cameras','design-enterprise-segments'].forEach(function (id) {
+    ['design-remote-management','design-internet-redundancy','design-guest','design-cameras','design-enterprise-segments','design-camera-internet'].forEach(function (id) {
       $(id).addEventListener('change', updateDesignQuestionVisibility);
     });
     $('btn-next').addEventListener('click', goNext);
