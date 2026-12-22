@@ -1669,7 +1669,7 @@
   });
   test('Phase 3 physical port selection rejects WAN and invalid interface names', function () {
     var cfg = T.defaultConfig('basic');
-    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, managedSwitch: false, availablePorts: ['ether1','bad port','ether3'] });
+    var r = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, managedSwitch: false, availablePorts: ['ether1','bad port','ether3','ether4'] });
     assert(r.ok, 'one valid non-WAN port is enough for one segment');
     assertEq(cfg.ports[0].interface, 'ether3', 'WAN and malformed names must be excluded');
   });
