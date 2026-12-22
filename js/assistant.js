@@ -352,7 +352,7 @@
         profile: profile, deviceCount: devices, layout: segmented ? 'segmented' : 'single',
         groups: groups, managedSwitch: n.managedSwitch === true, availablePorts: availablePorts,
         needsManagedSwitchConfirmation: segmented && !switchKnown,
-        guestIsolation: guest, cameraIsolation: cameras,
+        guestIsolation: guest, cameraIsolation: cameras, cameraInternet: cameraInternet,
         remoteManagement: n.remoteManagement === true,
         remoteAccessMethod: n.remoteAccessMethod || null,
         internetRedundancy: n.internetRedundancy === true,
