@@ -277,7 +277,10 @@
     var devices = n.devices === undefined || n.devices === null || n.devices === '' ? null : Number(n.devices);
     if (devices !== null && (!Number.isInteger(devices) || devices < 1 || devices > 100000)) errors.push('تعداد دستگاه‌ها باید عدد صحیحی بین ۱ تا ۱۰۰۰۰۰ باشد.');
     var guest = n.guest === true, cameras = n.cameras === true;
-    var segmented = profile === 'enterprise' || guest || cameras;
+    var segmented = guest || cameras;
+    if (profile === 'enterprise' && !segmented) {
+      questions.push({ key: 'networkSegments', question: 'برای سازمان، کدام بخش‌ها باید از شبکه کارکنان جدا باشند؟', choices: ['guest','cameras','both','none','not-decided'] });
+    }
     var switchKnown = typeof n.managedSwitch === 'boolean';
     if (segmented && !switchKnown) questions.push({ key: 'managedSwitch', question: 'آیا سوییچ مدیریتی با پشتیبانی VLAN دارید؟', choices: ['yes','no','unknown'] });
     if (segmented && n.managedSwitch === false) warnings.push('برای شبکه‌های جدا، تعداد پورت فیزیکی آزاد MikroTik باید بررسی شود.');
