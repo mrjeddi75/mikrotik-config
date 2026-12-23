@@ -555,6 +555,47 @@
     S.saveSettings({ mode: state.mode, level: state.level, profile: state.profile, routerosVersion: state.cfg.routerosVersion });
   }
 
+  function escapeHtml(value) {
+    return String(value === undefined || value === null ? '' : value).replace(/[&<>\"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function renderMultiWanRows(plan) {
+    var container = $('multiwan-rows');
+    if (!container) return;
+    var rows = plan && Array.isArray(plan.connections) ? plan.connections : [];
+    container.innerHTML = '';
+    rows.forEach(function (wan, index) {
+      var row = document.createElement('div');
+      row.className = 'multiwan-row';
+      row.dataset.index = String(index);
+      row.innerHTML = '<div class="multiwan-row-heading"><strong>WAN ' + (index + 1) + '</strong>' +
+        '<button type="button" class="btn btn-small btn-ghost multiwan-remove" data-index="' + index + '"' + (rows.length <= 2 ? ' disabled' : '') + '>حذف</button></div>' +
+        '<div class="form-grid">' +
+        '<div class="form-row"><label>اینترفیس فیزیکی</label><input data-field="interface" dir="ltr" list="iface-options" value="' + escapeHtml(wan.interface) + '"></div>' +
+        '<div class="form-row"><label>نام منطقی WAN</label><input data-field="name" dir="ltr" value="' + escapeHtml(wan.name) + '"></div>' +
+        '<div class="form-row"><label>نوع اتصال</label><select data-field="type"><option value="dhcp"' + (wan.type === 'dhcp' ? ' selected' : '') + '>DHCP</option><option value="static"' + (wan.type === 'static' ? ' selected' : '') + '>Static</option><option value="pppoe"' + (wan.type === 'pppoe' ? ' selected' : '') + '>PPPoE</option></select></div>' +
+        '<div class="form-row"><label>اولویت (۱ = اصلی)</label><input data-field="priority" type="number" min="1" max="4" value="' + escapeHtml(wan.priority) + '"></div>' +
+        '<div class="form-row"><label>مقصد بررسی سلامت (IPv4)</label><input data-field="checkTarget" dir="ltr" value="' + escapeHtml(wan.checkTarget) + '"></div>' +
+        '<div class="form-row"><label>IP ثابت با Prefix</label><input data-field="ip" dir="ltr" value="' + escapeHtml(wan.ip) + '" placeholder="203.0.113.2/24"></div>' +
+        '<div class="form-row"><label>Gateway ثابت</label><input data-field="gateway" dir="ltr" value="' + escapeHtml(wan.gateway) + '" placeholder="203.0.113.1"></div>' +
+        '<div class="form-row"><label>نام کاربری PPPoE</label><input data-field="pppoeUser" dir="ltr" value="' + escapeHtml(wan.pppoeUser) + '"></div>' +
+        '<div class="form-row"><label>نام سرویس PPPoE (اختیاری)</label><input data-field="pppoeService" dir="ltr" value="' + escapeHtml(wan.pppoeService) + '"></div>' +
+        '<div class="form-row"><label class="check-label"><input data-field="usePeerDns" type="checkbox"' + (wan.usePeerDns !== false ? ' checked' : '') + '> دریافت DNS از این WAN</label></div>' +
+        '</div>';
+      container.appendChild(row);
+    });
+    $('multiwan-add').disabled = rows.length >= 4;
+  }
+
+  function updateMultiWanVisibility() {
+    var enabled = checked('multiwan-enabled');
+    var single = $('wan-single-fields'), multi = $('multiwan-fields');
+    if (single) single.classList.toggle('hidden', enabled);
+    if (multi) multi.classList.toggle('hidden', !enabled);
+  }
+
   function updateWanFields() {
     var tr=document.querySelector('input[name="wan-topology"]:checked'),router=!tr||tr.value==='router',box=$('wan-router-fields');
     document.body.classList.toggle('wan-router-mode', router);
@@ -612,6 +653,31 @@
     cfg.wan.usePeerDns = checked('wan-peer-dns');
     cfg.wan.pppoeUser = val('wan-pppoe-user');
     cfg.wan.pppoeService = val('wan-pppoe-service');
+
+    var multiEnabled = checked('multiwan-enabled');
+    var multiPlan = state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan();
+    multiPlan.enabled = multiEnabled;
+    multiPlan.mode = 'failover';
+    multiPlan.healthCheck = { method: 'ping', interval: val('multiwan-interval') || '10s', timeout: val('multiwan-timeout') || '2s' };
+    multiPlan.connections = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#multiwan-rows .multiwan-row'), function (row) {
+      function field(name) { var el = row.querySelector('[data-field="' + name + '"]'); return el ? el.value.trim() : ''; }
+      var peer = row.querySelector('[data-field="usePeerDns"]');
+      multiPlan.connections.push({
+        id: 'wan' + (multiPlan.connections.length + 1), interface: field('interface'), name: field('name'),
+        type: field('type'), priority: Number(field('priority')), checkTarget: field('checkTarget'),
+        ip: field('ip'), gateway: field('gateway'), pppoeUser: field('pppoeUser'), pppoeService: field('pppoeService'),
+        usePeerDns: !!(peer && peer.checked)
+      });
+    });
+    cfg.multiWan = multiPlan;
+    if (multiEnabled && multiPlan.connections.length) {
+      var primary = multiPlan.connections.filter(function (w) { return Number(w.priority) === 1; })[0] || multiPlan.connections[0];
+      cfg.wan.interface = primary.interface; cfg.wan.name = primary.name; cfg.wan.type = primary.type;
+      cfg.wan.ip = primary.ip; cfg.wan.gateway = primary.gateway; cfg.wan.pppoeUser = primary.pppoeUser;
+      cfg.wan.pppoeService = primary.pppoeService; cfg.wan.usePeerDns = primary.usePeerDns;
+      cfg.wan.connectionMode = primary.type === 'dhcp' ? 'router' : 'bridge';
+    }
 
     cfg.lan.name = val('lan-name');
     cfg.lan.ip = val('lan-ip');
@@ -771,6 +837,12 @@
     setVal('wan-pppoe-user', state.cfg.wan.pppoeUser);
     setVal('wan-pppoe-service', state.cfg.wan.pppoeService);
     updateWanFields();
+    var multiPlan = state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan();
+    setChecked('multiwan-enabled', multiPlan.enabled === true);
+    setVal('multiwan-interval', multiPlan.healthCheck && multiPlan.healthCheck.interval || '10s');
+    setVal('multiwan-timeout', multiPlan.healthCheck && multiPlan.healthCheck.timeout || '2s');
+    renderMultiWanRows(multiPlan);
+    updateMultiWanVisibility();
 
     setVal('lan-name', state.cfg.lan.name);
     setVal('lan-ip', state.cfg.lan.ip);
@@ -1357,6 +1429,25 @@
       });
     });
     $('sel-version').addEventListener('change', updateOnboardingSummary);
+    $('multiwan-enabled').addEventListener('change', function () { updateMultiWanVisibility(); onFormChanged(); });
+    $('multiwan-add').addEventListener('click', function () {
+      collectConfig();
+      var p = state.cfg.multiWan;
+      if (p.connections.length >= 4) return;
+      var n = p.connections.length + 1;
+      p.connections.push({ id: 'wan' + n, interface: 'ether' + (n + 1), name: 'wan' + n, type: 'dhcp', priority: n,
+        checkTarget: ['1.1.1.1','8.8.8.8','9.9.9.9','208.67.222.222'][n - 1], usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' });
+      renderMultiWanRows(p); onFormChanged();
+    });
+    $('multiwan-rows').addEventListener('click', function (e) {
+      if (!e.target.classList.contains('multiwan-remove')) return;
+      collectConfig();
+      var p = state.cfg.multiWan, index = Number(e.target.dataset.index);
+      if (p.connections.length <= 2 || !Number.isInteger(index)) return;
+      p.connections.splice(index, 1);
+      p.connections.forEach(function (wan, i) { wan.id = 'wan' + (i + 1); });
+      renderMultiWanRows(p); onFormChanged();
+    });
     ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed','lan-camera-internet'].forEach(function(id){
       $(id).addEventListener('change', function(){ applyLanPlanFromForm(); updateLanPlanSummary(); });
     });
