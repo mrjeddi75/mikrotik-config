@@ -635,6 +635,29 @@
         out.push({ level: issue.level, field: issue.field, message: issue.message });
       });
     }
+    if (cfg.vpn && cfg.vpn.enabled === true) {
+      var vpnApi = typeof module !== 'undefined' && module.exports
+        ? require('./vpn.js')
+        : (typeof window !== 'undefined' ? window.MikroTikVpn : null);
+      if (vpnApi) {
+        var vpnLocalNetworks = [];
+        if ((scenario === 'basic' || scenario === 'beginner') && cfg.lan && cfg.lan.ip) {
+          vpnLocalNetworks.push(cfg.lan.ip);
+        }
+        if (scenario === 'vlan' || scenario === 'vlan-guest') {
+          (cfg.vlans || []).forEach(function (item) {
+            if (item && item.subnet) vpnLocalNetworks.push(item.subnet);
+          });
+        }
+        if (scenario === 'hotspot' && cfg.hotspot && cfg.hotspot.network) {
+          vpnLocalNetworks.push(cfg.hotspot.network);
+        }
+        vpnApi.validate(cfg.vpn, cfg.routerosVersion, vpnLocalNetworks).forEach(function (issue) {
+          out.push({ level: issue.level, field: issue.field, message: issue.message });
+        });
+      }
+    }
+
     checkOptionalBoolean(cfg.lan, 'dhcpEnabled', 'lan.dhcpEnabled', out, 'DHCP شبکه LAN');
     checkOptionalBoolean(cfg.features, 'guest', 'features.guest', out, 'قابلیت شبکه مهمان');
     checkOptionalBoolean(cfg.features, 'hotspot', 'features.hotspot', out, 'قابلیت Hotspot');
