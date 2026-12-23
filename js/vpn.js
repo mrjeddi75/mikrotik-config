@@ -103,8 +103,14 @@
 
     var locals = Array.isArray(p.localNetworks) ? p.localNetworks.slice() : [];
     (Array.isArray(localNetworks) ? localNetworks : []).forEach(function (value) {
-      if (locals.indexOf(value) === -1) locals.push(value);
+      var candidate = parseCidr(value);
+      var alreadyPresent = locals.some(function (item) {
+        var existing = parseCidr(item);
+        return candidate && existing && candidate.start === existing.start && candidate.end === existing.end;
+      });
+      if (!alreadyPresent) locals.push(value);
     });
+    if (locals.length === 0) error('vpn.localNetworks', 'حداقل یک شبکه محلی پشت روتر را مشخص کنید.');
     var remote = Array.isArray(p.remoteNetworks) ? p.remoteNetworks : [];
     var allowed = p.access && Array.isArray(p.access.allowedNetworks) ? p.access.allowedNetworks : [];
     var seen = [];
@@ -199,7 +205,7 @@
       if (peer.allowedAddresses !== undefined && !Array.isArray(peer.allowedAddresses)) {
         error(row + '.allowedAddresses', 'Allowed Addressها باید به شکل فهرست CIDR باشند.');
       } else {
-        checkNetworkList(peer.allowedAddresses || [], row + '.allowedAddresses', 'Allowed Address');
+        checkNetworkList(peer.allowedAddresses || [], row + '.allowedAddresses', 'Allowed Address', false);
       }
     });
 
