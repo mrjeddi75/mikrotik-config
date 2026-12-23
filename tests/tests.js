@@ -1952,6 +1952,16 @@
     assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn.access.allowedNetworks.0', 'داخل یکی از شبکه‌های محلی'), 'out-of-scope access network must be rejected');
   });
 
+  test('Phase 5.1 VPN: فعال‌سازی مدل بدون Generator، خروجی را مسدود می‌کند', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true;
+    p.localNetworks = ['192.168.10.0/24'];
+    p.remoteNetworks = ['192.168.20.0/24'];
+    p.tunnelAddress = '10.255.0.1/30';
+    p.endpointAddress = 'vpn.example.com';
+    assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn', 'تولید کانفیگ VPN هنوز'), 'VPN export must stay blocked until generator support exists');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
