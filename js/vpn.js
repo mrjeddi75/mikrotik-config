@@ -75,6 +75,10 @@
     function warning(field, message) { issues.push({ level: 'warning', field: field, message: message }); }
     if (p.enabled !== true) return issues;
 
+    // Phase 5.1 only establishes the model and validation; never let a project
+    // silently export a configuration while VPN generation is not implemented.
+    error('vpn', 'مدل VPN ثبت و اعتبارسنجی می‌شود، اما تولید کانفیگ VPN هنوز در مرحله بعدی فاز پنجم فعال خواهد شد؛ خروجی فعلاً مسدود است.');
+
     if (['wireguard', 'ipsec-ikev2'].indexOf(p.protocol) === -1) {
       error('vpn.protocol', 'پروتکل VPN پشتیبانی‌نشده است.');
     }
