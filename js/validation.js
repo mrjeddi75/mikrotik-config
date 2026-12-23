@@ -586,6 +586,17 @@
     checkOptionalBoolean(cfg.nat, 'masquerade', 'nat.masquerade', out, 'Masquerade');
     checkOptionalBoolean(cfg.wan, 'usePeerDns', 'wan.usePeerDns', out, 'استفاده از DNS اپراتور');
     if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      var wanPorts = (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest')
+        ? (cfg.ports || []).map(function (p) { return p && p.interface; })
+        : ((cfg.lan && cfg.lan.ports) || []);
+      (cfg.multiWan.connections || []).forEach(function (wan, index) {
+        if (wan && wanPorts.indexOf(wan.interface) !== -1) {
+          out.push(err('multiWan.connections.' + index + '.interface',
+            'این پورت هم‌زمان در شبکه LAN/VLAN استفاده شده است؛ برای WAN یک پورت فیزیکی جدا انتخاب کنید: ' + wan.interface));
+        }
+      });
+    }
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
       var multiWanApi = typeof module !== 'undefined' && module.exports
         ? require('./multiwan.js')
         : (typeof window !== 'undefined' ? window.MikroTikMultiWan : null);
