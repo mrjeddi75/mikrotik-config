@@ -135,6 +135,7 @@
     if (intervalMs === null || intervalMs < 100 || intervalMs > 600000) error('multiWan.healthCheck.interval', 'فاصله بررسی باید بین 100ms تا 10m باشد؛ نمونه: 10s.');
     if (timeoutMs === null || timeoutMs < 1 || timeoutMs > 1000) error('multiWan.healthCheck.timeout', 'مهلت پاسخ باید بین 1ms تا 1s باشد؛ نمونه: 500ms یا 1s.');
     warning('multiWan.healthCheck', 'تشخیص قطعی با Ping به پاسخ‌گویی مقصدهای بررسی وابسته است؛ پیش از استفاده عملی باید مقصدهای قابل‌دسترسی اپراتور آزمایش شوند.');
+    if (routerosVersion === '7') warning('multiWan.healthCheck.global', 'تنظیم interval/timeout در RouterOS v7 سراسری است و زمان بررسی سایر Routeهای دارای check-gateway=ping را نیز تغییر می‌دهد.');
     warning('multiWan.runtime', 'Failover به‌صورت مسیر‌یابی بازگشتی تولید می‌شود؛ پیش از استفاده واقعی، مسیرهای هر WAN و پاسخ‌گویی مقصدهای Ping را در CHR یا محیط آزمایشی بررسی کنید.');
     if (routerosVersion === '6') warning('multiWan.healthCheck.compatibility', 'RouterOS v6 زمان‌بندی Ping مسیر را با مقادیر داخلی خود مدیریت می‌کند؛ interval و timeout سفارشی فقط در v7 اعمال می‌شوند.');
     return issues;
