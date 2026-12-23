@@ -101,28 +101,45 @@
       error('vpn.tunnelAddress', 'آدرس تونل باید IPv4 CIDR معتبر با Prefix بین /16 و /30 باشد.');
     }
 
-    var locals = Array.isArray(localNetworks) ? localNetworks.slice() : [];
+    var locals = Array.isArray(p.localNetworks) ? p.localNetworks.slice() : [];
+    (Array.isArray(localNetworks) ? localNetworks : []).forEach(function (value) {
+      if (locals.indexOf(value) === -1) locals.push(value);
+    });
     var remote = Array.isArray(p.remoteNetworks) ? p.remoteNetworks : [];
     var allowed = p.access && Array.isArray(p.access.allowedNetworks) ? p.access.allowedNetworks : [];
     var seen = [];
-    function checkNetworkList(list, field, label) {
+    function checkNetworkList(list, field, label, compareOverlap) {
       list.forEach(function (value, index) {
         var parsed = parseCidr(value);
         if (!parsed) {
           error(field + '.' + index, label + ' باید IPv4 CIDR معتبر باشد؛ نمونه: 192.168.20.0/24.');
           return;
         }
-        seen.forEach(function (previous) {
-          if (overlaps(parsed, previous.parsed)) {
-            error(field + '.' + index, 'این شبکه با ' + previous.field + ' هم‌پوشانی دارد؛ شبکه‌های تونل و دو سمت VPN باید مجزا باشند.');
-          }
-        });
-        seen.push({ parsed: parsed, field: field + '.' + index });
+        if (compareOverlap !== false) {
+          seen.forEach(function (previous) {
+            if (overlaps(parsed, previous.parsed)) {
+              error(field + '.' + index, 'این شبکه با ' + previous.field + ' هم‌پوشانی دارد؛ شبکه‌های تونل و دو سمت VPN باید مجزا باشند.');
+            }
+          });
+          seen.push({ parsed: parsed, field: field + '.' + index });
+        }
+        return parsed;
       });
     }
-    checkNetworkList(locals, 'vpn.localNetworks', 'شبکه محلی');
-    checkNetworkList(remote, 'vpn.remoteNetworks', 'شبکه سمت مقابل');
-    checkNetworkList(allowed, 'vpn.access.allowedNetworks', 'شبکه مجاز');
+    checkNetworkList(locals, 'vpn.localNetworks', 'شبکه محلی', true);
+    checkNetworkList(remote, 'vpn.remoteNetworks', 'شبکه سمت مقابل', true);
+    checkNetworkList(allowed, 'vpn.access.allowedNetworks', 'شبکه مجاز', false);
+    if (allowed.length) {
+      allowed.forEach(function (value, index) {
+        var range = parseCidr(value);
+        if (range && locals.length && !locals.some(function (local) {
+          var localRange = parseCidr(local);
+          return localRange && range.start >= localRange.start && range.end <= localRange.end;
+        })) {
+          error('vpn.access.allowedNetworks.' + index, 'شبکه مجاز باید داخل یکی از شبکه‌های محلی تعریف‌شده باشد.');
+        }
+      });
+    }
     if (tunnel) {
       seen.forEach(function (entry) {
         if (overlaps(tunnel, entry.parsed)) {
