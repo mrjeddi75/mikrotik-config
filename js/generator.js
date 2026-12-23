@@ -40,6 +40,71 @@
     return cfg.wan && cfg.wan.type === 'pppoe' ? 'pppoe-out1' : cfg.wan.name;
   }
 
+  function wanOutputInterfaces(cfg) {
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      return (cfg.multiWan.connections || []).map(function (wan) {
+        return wan.type === 'pppoe' ? 'pppoe-' + wan.name : wan.name;
+      });
+    }
+    return [outIface(cfg)];
+  }
+
+  function multiWanSection(cfg) {
+    var plan = cfg.multiWan;
+    var list = plan.connections || [];
+    var out = [];
+    out.push('# --- Multi-WAN Failover: مسیر‌یابی بازگشتی با بررسی دسترسی اینترنت ---');
+    out.push('# هر مقصد بررسی فقط از WAN خودش قابل دسترسی است؛ Default Route با distance اولویت را تعیین می‌کند.');
+    out.push('# مسیرهای probe دارای scope=10 و مسیرهای پیش‌فرض دارای target-scope=11 هستند.');
+    list.slice().sort(function (a, b) { return Number(a.priority) - Number(b.priority); }).forEach(function (wan) {
+      var physical = wan.interface;
+      var logical = wan.name;
+      var pppoe = 'pppoe-' + logical;
+      var probeComment = 'mw-probe-' + logical;
+      var defaultComment = 'mw-default-' + logical;
+      var targetRoute = '/ip route add dst-address=' + wan.checkTarget + '/32 ';
+      out.push('');
+      out.push('# WAN ' + wan.priority + ': ' + logical + ' (' + wan.type.toUpperCase() + ') — مقصد سلامت ' + wan.checkTarget);
+      if (physical !== logical) out.push('/interface set [find name=' + physical + '] name=' + logical);
+      if (wan.type === 'dhcp') {
+        var peerDns = wan.usePeerDns === false ? 'no' : 'yes';
+        var script = ':local r [/ip route find where comment="' + probeComment + '"]; ' +
+          ':if ($bound = 1) do={ :if ([:len $r] = 0) do={ /ip route add dst-address=' + wan.checkTarget + '/32 gateway=$"gateway-address" scope=10 comment="' + probeComment + '"; } else={ /ip route set $r gateway=$"gateway-address"; } } else={ :if ([:len $r] > 0) do={ /ip route remove $r; } };';
+        out.push('/ip dhcp-client add interface=' + logical + ' add-default-route=no use-peer-dns=' + peerDns +
+          ' disabled=no script={' + script + '} comment=' + q('Multi-WAN DHCP ' + logical));
+        out.push('# با هر Lease یا تغییر Gateway، مسیر probe به‌روز می‌شود؛ هنگام قطع Lease حذف خواهد شد.');
+      } else if (wan.type === 'static') {
+        out.push('/ip address add address=' + wan.ip + ' interface=' + logical + ' comment=' + q('Multi-WAN Static ' + logical));
+        out.push(targetRoute + 'gateway=' + wan.gateway + ' scope=10 comment=' + q(probeComment));
+      } else if (wan.type === 'pppoe') {
+        var svc = wan.pppoeService ? ' service-name=' + q(wan.pppoeService) : '';
+        out.push('/interface pppoe-client add name=' + pppoe + ' interface=' + logical + ' user=' + q(wan.pppoeUser) +
+          svc + ' add-default-route=no disabled=no comment=' + q('Multi-WAN PPPoE ' + logical));
+        out.push('# رمز PPPoE را پس از ساخت، فقط در خود روتر و از طریق WinBox تنظیم کنید؛ این ابزار رمز دریافت نمی‌کند.');
+        out.push(targetRoute + 'gateway=' + pppoe + ' scope=10 comment=' + q(probeComment));
+      }
+      out.push('/ip route add dst-address=0.0.0.0/0 gateway=' + wan.checkTarget +
+        ' target-scope=11 check-gateway=ping distance=' + wan.priority + ' comment=' + q(defaultComment));
+    });
+    if (cfg.routerosVersion === '7') {
+      var hc = plan.healthCheck || {};
+      out.push('');
+      out.push('# تنظیم سراسری زمان‌بندی بررسی Ping برای مسیرها (بر RouterOS v7).');
+      out.push('/routing/settings set check-gateway-ping-interval=' + hc.interval + ' check-gateway-ping-timeout=' + hc.timeout);
+    } else {
+      out.push('');
+      out.push('# RouterOS v6: زمان‌بندی check-gateway=ping با مقادیر داخلی خود RouterOS انجام می‌شود؛');
+      out.push('# مقادیر interval/timeout فرم در v6 اعمال نمی‌شوند.');
+    }
+    out.push('# با بازگشت پاسخ مقصد WAN اصلی، route با distance کمتر دوباره Active و ترجیح داده می‌شود.');
+    out.push('# Failover مسیرهای جدید را جابه‌جا می‌کند؛ نشست‌های فعال ممکن است هنگام تغییر WAN قطع شوند.');
+    return out;
+  }
+
+  function wanSetupLines(cfg) {
+    return cfg.multiWan && cfg.multiWan.enabled === true ? multiWanSection(cfg) : wanSection(cfg);
+  }
+
   function identCmd(cfg) {
     var out = [];
     out.push('# --- هویت روتر ---');
@@ -154,6 +219,10 @@
       out.push('# NAT غیرفعال شده است؛ بدون NAT دسترسی به اینترنت ممکن نیست مگر مسیریابی دستی.');
     } else if (extraSrc) {
       out.push('/ip firewall nat add chain=srcnat src-address=' + extraSrc + ' action=masquerade comment=' + q('NAT شبکه داخلی'));
+    } else if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      wanOutputInterfaces(cfg).forEach(function (iface) {
+        out.push('/ip firewall nat add chain=srcnat out-interface=' + iface + ' action=masquerade comment=' + q('NAT Multi-WAN: ' + iface));
+      });
     } else {
       out.push('/ip firewall nat add chain=srcnat out-interface=' + outIface(cfg) + ' action=masquerade comment=' + q('NAT: اینترنت برای شبکه داخلی'));
     }
@@ -168,7 +237,9 @@
     out.push('/interface list add name=LAN');
     if (guestIfaces && guestIfaces.length) out.push('/interface list add name=GUEST');
     if (cameraIfaces && cameraIfaces.length) out.push('/interface list add name=CAMERAS');
-    out.push('/interface list member add list=WAN interface=' + outIface(cfg));
+    wanOutputInterfaces(cfg).forEach(function (iface) {
+      out.push('/interface list member add list=WAN interface=' + iface);
+    });
     lanIfaces.forEach(function (i) {
       out.push('/interface list member add list=LAN interface=' + i);
     });
@@ -203,7 +274,7 @@
     var sections = [];
 
     sections.push({ title: 'هویت روتر', lines: identCmd(cfg) });
-    sections.push({ title: 'اینترفیس WAN', lines: wanSection(cfg) });
+    sections.push({ title: 'اینترفیس WAN', lines: wanSetupLines(cfg) });
 
     var bridge = lanBridgeSection(cfg, { bridgeName: lan.name, ports: lan.ports, vlanFiltering: null });
     bridge.push('');
@@ -236,7 +307,7 @@
     var sections = [];
 
     sections.push({ title: 'هویت روتر', lines: identCmd(cfg) });
-    sections.push({ title: 'اینترفیس WAN', lines: wanSection(cfg) });
+    sections.push({ title: 'اینترفیس WAN', lines: wanSetupLines(cfg) });
 
     // بریج و پورت‌ها
     var b = [];
@@ -511,7 +582,7 @@
     var netCidr = require_cidr(h.network);
 
     sections.push({ title: 'هویت روتر', lines: identCmd(cfg) });
-    sections.push({ title: 'اینترفیس WAN', lines: wanSection(cfg) });
+    sections.push({ title: 'اینترفیس WAN', lines: wanSetupLines(cfg) });
 
     var core = [];
     var existingVlan = (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest')
