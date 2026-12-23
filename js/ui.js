@@ -1445,7 +1445,7 @@
       var p = state.cfg.multiWan, index = Number(e.target.dataset.index);
       if (p.connections.length <= 2 || !Number.isInteger(index)) return;
       p.connections.splice(index, 1);
-      p.connections.forEach(function (wan, i) { wan.id = 'wan' + (i + 1); });
+      p.connections.forEach(function (wan, i) { wan.id = 'wan' + (i + 1); wan.priority = i + 1; });
       renderMultiWanRows(p); onFormChanged();
     });
     ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed','lan-camera-internet'].forEach(function(id){
