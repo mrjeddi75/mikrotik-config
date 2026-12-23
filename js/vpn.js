@@ -1,0 +1,207 @@
+/*
+ * vpn.js — مدل داده و اعتبارسنجی مستقل VPN برای RouterOS
+ * Pure validation; no DOM, network access, key generation or secret storage.
+ */
+(function (root, factory) {
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.MikroTikVpn = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var IFACE_RE = /^[A-Za-z0-9_.-]{1,31}$/;
+  var NAME_RE = /^[A-Za-z0-9_.-]{1,32}$/;
+  var KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
+
+  function defaultPlan() {
+    return {
+      enabled: false,
+      protocol: 'wireguard',
+      mode: 'site-to-site',
+      interfaceName: 'wireguard1',
+      listenPort: 51820,
+      tunnelAddress: '',
+      localNetworks: [],
+      remoteNetworks: [],
+      endpointAddress: '',
+      endpointPort: 51820,
+      peers: [],
+      access: { allowRouterManagement: false, allowedNetworks: [] }
+    };
+  }
+
+  function ipv4Number(ip) {
+    var parts = String(ip || '').trim().split('.');
+    if (parts.length !== 4) return null;
+    var n = 0;
+    for (var i = 0; i < 4; i++) {
+      if (!/^\d{1,3}$/.test(parts[i]) || Number(parts[i]) > 255 ||
+          (parts[i].length > 1 && parts[i][0] === '0')) return null;
+      n = n * 256 + Number(parts[i]);
+    }
+    return n;
+  }
+
+  function parseCidr(value) {
+    var parts = String(value || '').trim().split('/');
+    if (parts.length !== 2) return null;
+    var ip = ipv4Number(parts[0]), prefix = Number(parts[1]);
+    if (ip === null || !/^\d{1,2}$/.test(parts[1]) || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return null;
+    var size = Math.pow(2, 32 - prefix);
+    var start = Math.floor(ip / size) * size;
+    return { start: start, end: start + size - 1, prefix: prefix, ip: ip };
+  }
+
+  function overlaps(a, b) {
+    return !!(a && b && a.start <= b.end && b.start <= a.end);
+  }
+
+  function validEndpoint(value) {
+    var s = String(value || '').trim();
+    if (!s || s.length > 253 || /[\s/:]/.test(s)) return false;
+    if (ipv4Number(s) !== null) return true;
+    if (!/^[A-Za-z0-9.-]+$/.test(s) || s.indexOf('..') !== -1) return false;
+    return s.split('.').every(function (label) {
+      return label.length >= 1 && label.length <= 63 &&
+        /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
+    });
+  }
+
+  function validate(plan, routerosVersion, localNetworks) {
+    var p = plan || {}, issues = [];
+    function error(field, message) { issues.push({ level: 'error', field: field, message: message }); }
+    function warning(field, message) { issues.push({ level: 'warning', field: field, message: message }); }
+    if (p.enabled !== true) return issues;
+
+    if (['wireguard', 'ipsec-ikev2'].indexOf(p.protocol) === -1) {
+      error('vpn.protocol', 'پروتکل VPN پشتیبانی‌نشده است.');
+    }
+    if (p.protocol === 'wireguard' && routerosVersion !== '7') {
+      error('vpn.protocol', 'WireGuard فقط در RouterOS v7 پشتیبانی می‌شود؛ برای RouterOS v6 باید IPsec/IKEv2 انتخاب شود.');
+    }
+    if (['site-to-site', 'road-warrior'].indexOf(p.mode) === -1) {
+      error('vpn.mode', 'نوع ارتباط باید Site-to-Site یا Remote Access باشد.');
+    }
+    if (!IFACE_RE.test(String(p.interfaceName || ''))) {
+      error('vpn.interfaceName', 'نام اینترفیس VPN نامعتبر است.');
+    }
+    function validPort(value) {
+      var n = Number(value);
+      return Number.isInteger(n) && n >= 1 && n <= 65535;
+    }
+    if (!validPort(p.listenPort)) error('vpn.listenPort', 'پورت Listen باید عددی بین 1 تا 65535 باشد.');
+    if (p.protocol === 'wireguard' && !validPort(p.endpointPort)) {
+      error('vpn.endpointPort', 'پورت Endpoint باید عددی بین 1 تا 65535 باشد.');
+    }
+
+    var tunnel = parseCidr(p.tunnelAddress);
+    if (!tunnel || tunnel.prefix < 16 || tunnel.prefix > 30) {
+      error('vpn.tunnelAddress', 'آدرس تونل باید IPv4 CIDR معتبر با Prefix بین /16 و /30 باشد.');
+    }
+
+    var locals = Array.isArray(localNetworks) ? localNetworks.slice() : [];
+    var remote = Array.isArray(p.remoteNetworks) ? p.remoteNetworks : [];
+    var allowed = p.access && Array.isArray(p.access.allowedNetworks) ? p.access.allowedNetworks : [];
+    var seen = [];
+    function checkNetworkList(list, field, label) {
+      list.forEach(function (value, index) {
+        var parsed = parseCidr(value);
+        if (!parsed) {
+          error(field + '.' + index, label + ' باید IPv4 CIDR معتبر باشد؛ نمونه: 192.168.20.0/24.');
+          return;
+        }
+        seen.forEach(function (previous) {
+          if (overlaps(parsed, previous.parsed)) {
+            error(field + '.' + index, 'این شبکه با ' + previous.field + ' هم‌پوشانی دارد؛ شبکه‌های تونل و دو سمت VPN باید مجزا باشند.');
+          }
+        });
+        seen.push({ parsed: parsed, field: field + '.' + index });
+      });
+    }
+    checkNetworkList(locals, 'vpn.localNetworks', 'شبکه محلی');
+    checkNetworkList(remote, 'vpn.remoteNetworks', 'شبکه سمت مقابل');
+    checkNetworkList(allowed, 'vpn.access.allowedNetworks', 'شبکه مجاز');
+    if (tunnel) {
+      seen.forEach(function (entry) {
+        if (overlaps(tunnel, entry.parsed)) {
+          error('vpn.tunnelAddress', 'Subnet تونل با ' + entry.field + ' هم‌پوشانی دارد.');
+        }
+      });
+    }
+
+    if (p.mode === 'site-to-site') {
+      if (!validEndpoint(p.endpointAddress)) {
+        error('vpn.endpointAddress', 'برای Site-to-Site آدرس IP یا نام دامنه معتبر سمت مقابل لازم است.');
+      }
+      if (!Array.isArray(p.remoteNetworks) || p.remoteNetworks.length === 0) {
+        error('vpn.remoteNetworks', 'حداقل یک شبکه LAN/VLAN در سمت مقابل وارد کنید.');
+      }
+    } else {
+      if (p.protocol === 'wireguard' && (!Array.isArray(p.peers) || p.peers.length === 0)) {
+        error('vpn.peers', 'برای Remote Access حداقل یک دستگاه/Peer تعریف کنید.');
+      }
+    }
+
+    var peers = Array.isArray(p.peers) ? p.peers : [];
+    var peerNames = {}, peerAddresses = {}, peerKeys = {};
+    peers.forEach(function (peer, index) {
+      var row = 'vpn.peers.' + index;
+      if (!peer || typeof peer !== 'object') {
+        error(row, 'اطلاعات Peer نامعتبر است.');
+        return;
+      }
+      var name = String(peer.name || '').trim();
+      if (!NAME_RE.test(name)) error(row + '.name', 'نام Peer فقط می‌تواند شامل حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط باشد.');
+      else if (peerNames[name]) error(row + '.name', 'نام Peer تکراری است.');
+      peerNames[name] = true;
+
+      var address = String(peer.tunnelAddress || '').trim();
+      var parsedAddress = parseCidr(address);
+      if (!parsedAddress || parsedAddress.prefix !== 32) {
+        error(row + '.tunnelAddress', 'آدرس هر Peer باید یک IPv4 با Prefix /32 باشد.');
+      } else {
+        if (tunnel && (parsedAddress.ip < tunnel.start || parsedAddress.ip > tunnel.end)) {
+          error(row + '.tunnelAddress', 'آدرس Peer باید داخل Subnet تونل باشد.');
+        }
+        if (peerAddresses[address]) error(row + '.tunnelAddress', 'آدرس تونل Peer تکراری است.');
+        peerAddresses[address] = true;
+      }
+
+      if (p.protocol === 'wireguard' && peer.publicKey && !KEY_RE.test(String(peer.publicKey).trim())) {
+        error(row + '.publicKey', 'Public Key واردشده قالب Base64 معتبر WireGuard ندارد.');
+      }
+      if (p.protocol === 'wireguard' && p.mode === 'road-warrior' && !String(peer.publicKey || '').trim()) {
+        error(row + '.publicKey', 'برای هر دستگاه، Public Key تولیدشده در برنامه WireGuard آن دستگاه لازم است.');
+      }
+      if (peer.publicKey) {
+        if (peerKeys[peer.publicKey]) error(row + '.publicKey', 'Public Key بین Peerها تکراری است.');
+        peerKeys[peer.publicKey] = true;
+      }
+      if (peer.allowedAddresses !== undefined && !Array.isArray(peer.allowedAddresses)) {
+        error(row + '.allowedAddresses', 'Allowed Addressها باید به شکل فهرست CIDR باشند.');
+      } else {
+        checkNetworkList(peer.allowedAddresses || [], row + '.allowedAddresses', 'Allowed Address');
+      }
+    });
+
+    if (p.protocol === 'ipsec-ikev2') {
+      warning('vpn.ipsec', 'اعتبارسنجی اولیه IPsec فقط ساختار ورودی را بررسی می‌کند؛ تولید IKE profile، proposal، identity و policy تا تکمیل زیرمرحله IPsec فعال نیست.');
+    }
+    if (p.protocol === 'wireguard') {
+      warning('vpn.keys', 'کلید خصوصی فقط باید داخل خود RouterOS یا برنامه WireGuard تولید شود؛ آن را در این ابزار، فایل JSON یا چت وارد نکنید.');
+      warning('vpn.firewall', 'پورت UDP تونل باید پیش از قواعد Drop ورودی و فقط روی WAN مجاز شود؛ دسترسی مدیریتی از WAN باز نخواهد شد.');
+      warning('vpn.runtime', 'این اعتبارسنجی آفلاین است و جایگزین آزمون Handshake، Route، Firewall و NAT روی RouterOS/CHR نیست.');
+    }
+    return issues;
+  }
+
+  return {
+    defaultPlan: defaultPlan,
+    validate: validate,
+    parseCidr: parseCidr,
+    overlaps: overlaps,
+    validEndpoint: validEndpoint
+  };
+});
