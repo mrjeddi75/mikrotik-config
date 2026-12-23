@@ -1802,7 +1802,7 @@
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
     cfg.multiWan.connections[1].interface = cfg.multiWan.connections[0].interface;
-    assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'تکراری'), 'project validation must include Multi-WAN errors');
+    assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'نمی‌تواند'), 'project validation must include Multi-WAN errors');
   });
 
   test('Phase 4 RouterOS v6 omits v7-only global ping timing settings', function () {
