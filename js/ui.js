@@ -677,7 +677,7 @@
       cfg.wan.interface = primary.interface; cfg.wan.name = primary.name; cfg.wan.type = primary.type;
       cfg.wan.ip = primary.ip; cfg.wan.gateway = primary.gateway; cfg.wan.pppoeUser = primary.pppoeUser;
       cfg.wan.pppoeService = primary.pppoeService; cfg.wan.usePeerDns = primary.usePeerDns;
-      cfg.wan.connectionMode = primary.type === 'dhcp' ? 'router' : 'bridge';
+      cfg.wan.connectionMode = 'bridge'; // Multi-WAN does not use the legacy single-modem topology wizard.
     }
 
     cfg.lan.name = val('lan-name');
