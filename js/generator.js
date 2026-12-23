@@ -49,6 +49,18 @@
     return [outIface(cfg)];
   }
 
+  function wanOutputMatch(cfg) {
+    return cfg.multiWan && cfg.multiWan.enabled === true
+      ? 'out-interface-list=WAN'
+      : 'out-interface=' + outIface(cfg);
+  }
+
+  function wanInputMatch(cfg) {
+    return cfg.multiWan && cfg.multiWan.enabled === true
+      ? 'in-interface-list=WAN'
+      : 'in-interface=' + outIface(cfg);
+  }
+
   function multiWanSection(cfg) {
     var plan = cfg.multiWan;
     var list = plan.connections || [];
@@ -425,7 +437,7 @@
       fr.push(':local guestForwardRules [/ip firewall filter find where chain=forward]');
       fr.push(':if ([:len $guestForwardRules] > 0) do={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:guest-forward-anchor" place-before=[:pick $guestForwardRules 0] } else={ /ip firewall filter add chain=forward action=accept disabled=yes comment="mikrotik-config:guest-forward-anchor" }');
       fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface-list=LAN action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: ممنوعیت دسترسی به شبکه داخلی'));
-      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' out-interface=' + outIface(cfg) + ' action=accept place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: اجازه‌ی دسترسی به اینترنت'));
+      fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' ' + wanOutputMatch(cfg) + ' action=accept place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: اجازه‌ی دسترسی به اینترنت'));
       // مهمان به هیچ شبکه داخلی دسترسی ندارد؛ شبکه کارکنان نیز به‌صورت پیش‌فرض به مهمان دسترسی نمی‌گیرد.
       fr.push('/ip firewall filter add chain=forward in-interface-list=LAN out-interface=' + guestIf + ' action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('کارکنان: جلوگیری از دسترسی مستقیم به شبکه مهمان'));
       fr.push('/ip firewall filter add chain=forward in-interface=' + guestIf + ' action=drop place-before=[find where comment="mikrotik-config:guest-forward-anchor"] comment=' + q('مهمان: مسدودسازی سایر مقصدها'));
@@ -740,7 +752,7 @@
         var protos = (r.protocol === 'tcp,udp' || r.protocol === 'both') ? ['tcp', 'udp'] : [r.protocol];
         protos.forEach(function (pr) {
           l.push('/ip firewall nat add chain=dstnat protocol=' + pr + ' dst-address-type=local dst-port=' + r.dstPort +
-            ' in-interface=' + outIface(cfg) + ' action=dst-nat to-addresses=' + r.toIp +
+            ' ' + wanInputMatch(cfg) + ' action=dst-nat to-addresses=' + r.toIp +
             ' to-ports=' + (r.toPort || r.dstPort) + ' comment=' + q('فوروارد ' + (r.name || 'سرویس داخلی')));
           if (pf.hairpin === true) {
             l.push('/ip firewall nat add chain=dstnat protocol=' + pr + ' dst-address-type=local dst-port=' + r.dstPort +
