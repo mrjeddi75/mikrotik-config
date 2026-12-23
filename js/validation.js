@@ -585,6 +585,14 @@
     checkOptionalBoolean(cfg.dns, 'allowRemote', 'dns.allowRemote', out, 'دسترسی DNS از راه دور');
     checkOptionalBoolean(cfg.nat, 'masquerade', 'nat.masquerade', out, 'Masquerade');
     checkOptionalBoolean(cfg.wan, 'usePeerDns', 'wan.usePeerDns', out, 'استفاده از DNS اپراتور');
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      var multiWanApi = typeof module !== 'undefined' && module.exports
+        ? require('./multiwan.js')
+        : (typeof window !== 'undefined' ? window.MikroTikMultiWan : null);
+      if (multiWanApi) multiWanApi.validate(cfg.multiWan, cfg.routerosVersion).forEach(function (issue) {
+        out.push({ level: issue.level, field: issue.field, message: issue.message });
+      });
+    }
     checkOptionalBoolean(cfg.lan, 'dhcpEnabled', 'lan.dhcpEnabled', out, 'DHCP شبکه LAN');
     checkOptionalBoolean(cfg.features, 'guest', 'features.guest', out, 'قابلیت شبکه مهمان');
     checkOptionalBoolean(cfg.features, 'hotspot', 'features.hotspot', out, 'قابلیت Hotspot');
