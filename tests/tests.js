@@ -1814,6 +1814,26 @@
     assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'recursive route must exist on v6');
   });
 
+
+  test('Phase 4 rejects WAN interfaces that are also assigned to LAN ports', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[1].interface = 'ether3';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'هم‌زمان در شبکه LAN'), 'WAN/LAN port overlap must be blocked');
+  });
+
+  test('Phase 4 rejects RouterOS v7 ping timeout values above one second', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true; plan.healthCheck.timeout = '2s';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', 'healthCheck.timeout', 'بین 1ms تا 1s'), 'unsupported timeout should be rejected');
+  });
+
+  test('Phase 4 default WAN backup port does not collide with default LAN ports', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    var issues = V.validateProject(cfg).filter(function (e) { return e.field.indexOf('multiWan') === 0 && e.level === 'error'; });
+    assertEq(issues.length, 0, 'default Multi-WAN port mapping');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
