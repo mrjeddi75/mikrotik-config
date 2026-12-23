@@ -1760,6 +1760,60 @@
     assert(hasIssue(issues, 'error', 'connections', 'پیوسته'), 'priority gap');
   });
 
+
+  test('Phase 4 generator: DHCP WANs use lease-bound probe routes and recursive failover defaults', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('add-default-route=no') !== -1, 'DHCP must not create competing dynamic default routes');
+    assert(r.indexOf('gateway=$"gateway-address" scope=10') !== -1, 'DHCP lease script must bind probe route to its own gateway');
+    assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'primary recursive default route missing');
+    assert(r.indexOf('gateway=8.8.8.8 target-scope=11 check-gateway=ping distance=2') !== -1, 'backup recursive default route missing');
+    assert(r.indexOf('/routing/settings set check-gateway-ping-interval=10s check-gateway-ping-timeout=2s') !== -1, 'v7 ping timing must be applied');
+  });
+
+  test('Phase 4 generator: Static and PPPoE WANs create interface-bound probe routes', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].type = 'static';
+    cfg.multiWan.connections[0].ip = '203.0.113.2/24';
+    cfg.multiWan.connections[0].gateway = '203.0.113.1';
+    cfg.multiWan.connections[1].type = 'pppoe';
+    cfg.multiWan.connections[1].pppoeUser = 'isp-user';
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('gateway=203.0.113.1 scope=10') !== -1, 'Static probe route must use configured gateway');
+    assert(r.indexOf('name=pppoe-wan2 interface=wan2 user="isp-user" add-default-route=no') !== -1, 'PPPoE client must not add its own default route');
+    assert(r.indexOf('gateway=pppoe-wan2 scope=10') !== -1, 'PPPoE probe route must use its own interface');
+  });
+
+  test('Phase 4 generator: NAT and WAN interface list include every failover egress', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[1].type = 'pppoe';
+    cfg.multiWan.connections[1].pppoeUser = 'backup-user';
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('out-interface=wan1 action=masquerade') !== -1, 'primary WAN NAT missing');
+    assert(r.indexOf('out-interface=pppoe-wan2 action=masquerade') !== -1, 'PPPoE WAN NAT missing');
+    assert(r.indexOf('list=WAN interface=wan1') !== -1, 'primary WAN interface list membership missing');
+    assert(r.indexOf('list=WAN interface=pppoe-wan2') !== -1, 'PPPoE WAN interface list membership missing');
+  });
+
+  test('Phase 4 project validation blocks invalid enabled Multi-WAN plans', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[1].interface = cfg.multiWan.connections[0].interface;
+    assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'تکراری'), 'project validation must include Multi-WAN errors');
+  });
+
+  test('Phase 4 RouterOS v6 omits v7-only global ping timing settings', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.routerosVersion = '6';
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/routing/settings set') === -1, 'v7 routing settings must not be emitted on v6');
+    assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'recursive route must exist on v6');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
