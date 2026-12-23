@@ -567,6 +567,7 @@
     var rows = plan && Array.isArray(plan.connections) ? plan.connections : [];
     container.innerHTML = '';
     rows.forEach(function (wan, index) {
+      wan = wan || {};
       var row = document.createElement('div');
       row.className = 'multiwan-row';
       row.dataset.index = String(index);
