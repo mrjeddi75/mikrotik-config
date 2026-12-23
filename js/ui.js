@@ -1436,8 +1436,17 @@
       var p = state.cfg.multiWan;
       if (p.connections.length >= 4) return;
       var n = p.connections.length + 1;
-      p.connections.push({ id: 'wan' + n, interface: ['ether1','ether6','ether7','ether8'][n - 1] || '', name: 'wan' + n, type: 'dhcp', priority: n,
-        checkTarget: ['1.1.1.1','8.8.8.8','9.9.9.9','208.67.222.222'][n - 1], usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' });
+      var usedNames = p.connections.map(function (w) { return w.name; });
+      var usedIfaces = p.connections.map(function (w) { return w.interface; });
+      var usedTargets = p.connections.map(function (w) { return w.checkTarget; });
+      var logicalName = 'wan' + n;
+      while (usedNames.indexOf(logicalName) !== -1) { n++; logicalName = 'wan' + n; }
+      var ifaceOptions = ['ether1','ether6','ether7','ether8'];
+      var targetOptions = ['1.1.1.1','8.8.8.8','9.9.9.9','208.67.222.222'];
+      var iface = ifaceOptions.filter(function (x) { return usedIfaces.indexOf(x) === -1; })[0] || '';
+      var target = targetOptions.filter(function (x) { return usedTargets.indexOf(x) === -1; })[0] || '';
+      p.connections.push({ id: 'wan' + (p.connections.length + 1), interface: iface, name: logicalName, type: 'dhcp', priority: p.connections.length + 1,
+        checkTarget: target, usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' });
       renderMultiWanRows(p); onFormChanged();
     });
     $('multiwan-rows').addEventListener('click', function (e) {
