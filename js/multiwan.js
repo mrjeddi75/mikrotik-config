@@ -42,10 +42,10 @@
     return {
       enabled: false,
       mode: 'failover',
-      healthCheck: { method: 'ping', interval: '10s', timeout: '2s' },
+      healthCheck: { method: 'ping', interval: '10s', timeout: '1s' },
       connections: [
         { id: 'wan1', interface: 'ether1', name: 'wan1', type: 'dhcp', priority: 1, checkTarget: '1.1.1.1', usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' },
-        { id: 'wan2', interface: 'ether2', name: 'wan2', type: 'dhcp', priority: 2, checkTarget: '8.8.8.8', usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' }
+        { id: 'wan2', interface: 'ether6', name: 'wan2', type: 'dhcp', priority: 2, checkTarget: '8.8.8.8', usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' }
       ]
     };
   }
@@ -106,8 +106,8 @@
         if (!isIPv4(String(wan.gateway || ''))) error(row + '.gateway', 'Gateway اتصال Static باید IPv4 معتبر باشد.');
         else if (cidr) {
           var gw = ipNumber(String(wan.gateway));
-          if (gw < cidr.network || gw > cidr.broadcast || (cidr.prefix <= 30 && (gw === cidr.network || gw === cidr.broadcast))) {
-            error(row + '.gateway', 'Gateway باید یک آدرس قابل استفاده در همان زیرشبکه IP ثابت باشد.');
+          if (gw === cidr.ip || gw < cidr.network || gw > cidr.broadcast || (cidr.prefix <= 30 && (gw === cidr.network || gw === cidr.broadcast))) {
+            error(row + '.gateway', 'Gateway باید آدرسی قابل استفاده و متفاوت از IP روتر در همان زیرشبکه باشد.');
           }
         }
       }
@@ -125,8 +125,15 @@
 
     var health = p.healthCheck || {};
     if (health.method !== 'ping') error('multiWan.healthCheck.method', 'در این مرحله بررسی سلامت فقط با Ping پشتیبانی می‌شود.');
-    if (!/^([1-9]\d*)(ms|s)$/.test(String(health.interval || ''))) error('multiWan.healthCheck.interval', 'فاصله بررسی باید مانند 1000ms یا 10s باشد.');
-    if (!/^([1-9]\d*)(ms|s)$/.test(String(health.timeout || ''))) error('multiWan.healthCheck.timeout', 'مهلت پاسخ باید مانند 500ms یا 2s باشد.');
+    function durationMs(value) {
+      var match = String(value || '').match(/^([1-9]\\d*)(ms|s)$/);
+      if (!match) return null;
+      return Number(match[1]) * (match[2] === 's' ? 1000 : 1);
+    }
+    var intervalMs = durationMs(health.interval);
+    var timeoutMs = durationMs(health.timeout);
+    if (intervalMs === null || intervalMs < 100 || intervalMs > 600000) error('multiWan.healthCheck.interval', 'فاصله بررسی باید بین 100ms تا 10m باشد؛ نمونه: 10s.');
+    if (timeoutMs === null || timeoutMs < 1 || timeoutMs > 1000) error('multiWan.healthCheck.timeout', 'مهلت پاسخ باید بین 1ms تا 1s باشد؛ نمونه: 500ms یا 1s.');
     warning('multiWan.healthCheck', 'تشخیص قطعی با Ping به پاسخ‌گویی مقصدهای بررسی وابسته است؛ پیش از استفاده عملی باید مقصدهای قابل‌دسترسی اپراتور آزمایش شوند.');
     warning('multiWan.runtime', 'Failover به‌صورت مسیر‌یابی بازگشتی تولید می‌شود؛ پیش از استفاده واقعی، مسیرهای هر WAN و پاسخ‌گویی مقصدهای Ping را در CHR یا محیط آزمایشی بررسی کنید.');
     if (routerosVersion === '6') warning('multiWan.healthCheck.compatibility', 'RouterOS v6 زمان‌بندی Ping مسیر را با مقادیر داخلی خود مدیریت می‌کند؛ interval و timeout سفارشی فقط در v7 اعمال می‌شوند.');
