@@ -1008,7 +1008,13 @@
     items.push({ label: 'سناریو', value: SCENARIO_TITLES[cfg.scenario] || cfg.scenario });
     if (cfg.identity) items.push({ label: 'نام روتر', value: cfg.identity });
 
-    if (cfg.wan) {
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      items = g('اینترنت (Multi-WAN Failover)');
+      (cfg.multiWan.connections || []).slice().sort(function (a, b) { return Number(a.priority) - Number(b.priority); }).forEach(function (wan) {
+        items.push({ label: 'WAN ' + wan.priority + ' — ' + wan.name, value: wan.type.toUpperCase() + ' / ' + wan.interface + ' / Probe: ' + wan.checkTarget });
+      });
+      items.push({ label: 'بازگشت به خط اصلی', value: 'خودکار پس از بازیابی مسیر با اولویت بالاتر' });
+    } else if (cfg.wan) {
       items = g('اینترنت (WAN)');
       items.push({ label: 'پورت فیزیکی', value: cfg.wan.interface });
       items.push({ label: 'نام اینترفیس', value: cfg.wan.name });
@@ -1113,7 +1119,9 @@
     var eff = [];
     eff.push({ choice: 'نسخه‌ی RouterOS v' + cfg.routerosVersion, effect: 'توضیحات و هشدارهای نسخه‌محور به خروجی اضافه می‌شود؛ دستورهای اصلی برای هر دو نسخه یکسان‌اند.' });
     if (cfg.identity) eff.push({ choice: 'نام روتر: ' + cfg.identity, effect: 'دستور /system identity set name=... اضافه می‌شود.' });
-    if (cfg.wan) {
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      eff.push({ choice: 'Multi-WAN Failover با ' + cfg.multiWan.connections.length + ' اتصال', effect: 'برای هر خط مسیر بررسی مستقل ساخته می‌شود؛ مسیر با اولویت کمتر فعال می‌ماند و پس از بازیابی دوباره ترجیح داده می‌شود.' });
+    } else if (cfg.wan) {
       eff.push({ choice: 'WAN روی ' + cfg.wan.interface + ' با نام ' + cfg.wan.name, effect: 'تغییر نام اینترفیس و راه‌اندازی درگاه اینترنت اضافه می‌شود.' });
       eff.push({
         choice: 'نوع اتصال اینترنت: ' + (cfg.wan.type === 'dhcp' ? 'خودکار (DHCP)' : cfg.wan.type === 'pppoe' ? 'PPPoE' : 'ایستا'),
