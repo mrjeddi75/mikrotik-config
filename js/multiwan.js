@@ -128,7 +128,8 @@
     if (!/^([1-9]\d*)(ms|s)$/.test(String(health.interval || ''))) error('multiWan.healthCheck.interval', 'فاصله بررسی باید مانند 1000ms یا 10s باشد.');
     if (!/^([1-9]\d*)(ms|s)$/.test(String(health.timeout || ''))) error('multiWan.healthCheck.timeout', 'مهلت پاسخ باید مانند 500ms یا 2s باشد.');
     warning('multiWan.healthCheck', 'تشخیص قطعی با Ping به پاسخ‌گویی مقصدهای بررسی وابسته است؛ پیش از استفاده عملی باید مقصدهای قابل‌دسترسی اپراتور آزمایش شوند.');
-    warning('multiWan.runtime', 'این مدل هنوز به Generator متصل نشده است؛ تا تکمیل مراحل بعدی هیچ دستور Multi-WAN تولید یا اجرا نمی‌شود.');
+    warning('multiWan.runtime', 'Failover به‌صورت مسیر‌یابی بازگشتی تولید می‌شود؛ پیش از استفاده واقعی، مسیرهای هر WAN و پاسخ‌گویی مقصدهای Ping را در CHR یا محیط آزمایشی بررسی کنید.');
+    if (routerosVersion === '6') warning('multiWan.healthCheck.compatibility', 'RouterOS v6 زمان‌بندی Ping مسیر را با مقادیر داخلی خود مدیریت می‌کند؛ interval و timeout سفارشی فقط در v7 اعمال می‌شوند.');
     return issues;
   }
 
