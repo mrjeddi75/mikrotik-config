@@ -126,7 +126,7 @@
     var health = p.healthCheck || {};
     if (health.method !== 'ping') error('multiWan.healthCheck.method', 'در این مرحله بررسی سلامت فقط با Ping پشتیبانی می‌شود.');
     function durationMs(value) {
-      var match = String(value || '').match(/^([1-9]\\d*)(ms|s)$/);
+      var match = String(value || '').match(/^([1-9]\d*)(ms|s)$/);
       if (!match) return null;
       return Number(match[1]) * (match[2] === 's' ? 1000 : 1);
     }
