@@ -1684,6 +1684,203 @@
     assert(allowed.design.cameraInternet, 'explicitly allowed camera internet should be reflected');
   });
 
+
+  /* ------------------------ Phase 4: Multi-WAN foundation ------------------------ */
+  var MW = isNode ? require('../js/multiwan.js') : window.MikroTikMultiWan;
+
+  test('Phase 4 default Multi-WAN plan is disabled and contains two ordered WANs', function () {
+    var plan = MW.defaultPlan();
+    assertEq(plan.enabled, false, 'default must preserve single-WAN behavior');
+    assertEq(plan.connections.length, 2, 'two WAN entries expected');
+    assertEq(plan.connections[0].priority, 1, 'primary priority');
+    assertEq(plan.connections[1].priority, 2, 'backup priority');
+    noErrors(MW.validate(plan, '7'), 'disabled plan');
+  });
+
+  test('Phase 4 accepts a valid two-DHCP failover model', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    noErrors(MW.validate(plan, '7'), 'two DHCP WANs');
+  });
+
+  test('Phase 4 rejects fewer than two and more than four WANs', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true; plan.connections = [plan.connections[0]];
+    assert(hasIssue(MW.validate(plan, '7'), 'error', 'connections', 'دست‌کم دو'), 'one WAN must be rejected');
+    plan.connections = [1,2,3,4,5].map(function (n) {
+      return { id:'wan'+n, interface:'ether'+n, name:'wan'+n, type:'dhcp', priority:n, checkTarget:'1.1.1.'+n };
+    });
+    assert(hasIssue(MW.validate(plan, '7'), 'error', 'connections', 'حداکثر چهار'), 'five WANs must be rejected');
+  });
+
+  test('Phase 4 rejects duplicate interfaces, names, targets and priorities', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[1].interface = plan.connections[0].interface;
+    plan.connections[1].name = plan.connections[0].name;
+    plan.connections[1].checkTarget = plan.connections[0].checkTarget;
+    plan.connections[1].priority = plan.connections[0].priority;
+    var issues = MW.validate(plan, '7');
+    assert(hasIssue(issues, 'error', '.interface', 'نمی‌تواند'), 'duplicate physical interface');
+    assert(hasIssue(issues, 'error', '.name', 'تکراری'), 'duplicate logical name');
+    assert(hasIssue(issues, 'error', '.checkTarget', 'یکتا'), 'duplicate health target');
+    assert(hasIssue(issues, 'error', '.priority', 'تکراری'), 'duplicate priority');
+  });
+
+  test('Phase 4 validates Static WAN subnet and gateway relationship', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.2/24'; plan.connections[0].gateway = '203.0.113.1';
+    noErrors(MW.validate(plan, '7'), 'valid static WAN');
+    plan.connections[0].gateway = '198.51.100.1';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.gateway', 'همان زیرشبکه'), 'out-of-subnet gateway');
+  });
+
+  test('Phase 4 requires PPPoE username but never asks for a password', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].type = 'pppoe'; plan.connections[0].pppoeUser = '';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.pppoeUser', 'نام کاربری'), 'empty PPPoE username');
+    plan.connections[0].pppoeUser = 'subscriber@example';
+    noErrors(MW.validate(plan, '7'), 'valid PPPoE username');
+    assert(JSON.stringify(plan).indexOf('password') === -1, 'Multi-WAN model must not contain password fields');
+  });
+
+  test('Phase 4 rejects unsupported mode, RouterOS version and invalid health-check values', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true; plan.mode = 'load-balance';
+    plan.healthCheck.interval = 'soon'; plan.healthCheck.timeout = '0s';
+    var issues = MW.validate(plan, '8');
+    assert(hasIssue(issues, 'error', 'mode', 'Load Balancing'), 'load balancing must remain unsupported');
+    assert(hasIssue(issues, 'error', 'routerosVersion', '۶ یا ۷'), 'unknown RouterOS version');
+    assert(hasIssue(issues, 'error', 'interval', 'فاصله'), 'invalid interval');
+    assert(hasIssue(issues, 'error', 'timeout', 'مهلت'), 'invalid timeout');
+  });
+
+  test('Phase 4 rejects invalid health targets and non-contiguous priorities', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].checkTarget = '224.0.0.1';
+    plan.connections[1].priority = 3;
+    var issues = MW.validate(plan, '6');
+    assert(hasIssue(issues, 'error', '.checkTarget', 'Unicast'), 'multicast health target');
+    assert(hasIssue(issues, 'error', 'connections', 'پیوسته'), 'priority gap');
+  });
+
+
+  test('Phase 4 generator: DHCP WANs use lease-bound probe routes and recursive failover defaults', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('add-default-route=no') !== -1, 'DHCP must not create competing dynamic default routes');
+    assert(r.indexOf('gateway=$"gateway-address" scope=10') !== -1, 'DHCP lease script must bind probe route to its own gateway');
+    assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'primary recursive default route missing');
+    assert(r.indexOf('gateway=8.8.8.8 target-scope=11 check-gateway=ping distance=2') !== -1, 'backup recursive default route missing');
+    assert(r.indexOf('/routing/settings set check-gateway-ping-interval=10s check-gateway-ping-timeout=1s') !== -1, 'v7 ping timing must be applied');
+  });
+
+  test('Phase 4 generator: Static and PPPoE WANs create interface-bound probe routes', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].type = 'static';
+    cfg.multiWan.connections[0].ip = '203.0.113.2/24';
+    cfg.multiWan.connections[0].gateway = '203.0.113.1';
+    cfg.multiWan.connections[1].type = 'pppoe';
+    cfg.multiWan.connections[1].pppoeUser = 'isp-user';
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('gateway=203.0.113.1 scope=10') !== -1, 'Static probe route must use configured gateway');
+    assert(r.indexOf('name=pppoe-wan2 interface=wan2 user="isp-user" add-default-route=no') !== -1, 'PPPoE client must not add its own default route');
+    assert(r.indexOf('gateway=pppoe-wan2 scope=10') !== -1, 'PPPoE probe route must use its own interface');
+  });
+
+  test('Phase 4 generator: NAT and WAN interface list include every failover egress', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[1].type = 'pppoe';
+    cfg.multiWan.connections[1].pppoeUser = 'backup-user';
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('out-interface=wan1 action=masquerade') !== -1, 'primary WAN NAT missing');
+    assert(r.indexOf('out-interface=pppoe-wan2 action=masquerade') !== -1, 'PPPoE WAN NAT missing');
+    assert(r.indexOf('list=WAN interface=wan1') !== -1, 'primary WAN interface list membership missing');
+    assert(r.indexOf('list=WAN interface=pppoe-wan2') !== -1, 'PPPoE WAN interface list membership missing');
+  });
+
+  test('Phase 4 project validation blocks invalid enabled Multi-WAN plans', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[1].interface = cfg.multiWan.connections[0].interface;
+    assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'نمی‌تواند'), 'project validation must include Multi-WAN errors');
+  });
+
+  test('Phase 4 RouterOS v6 omits v7-only global ping timing settings', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.routerosVersion = '6';
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/routing/settings set') === -1, 'v7 routing settings must not be emitted on v6');
+    assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'recursive route must exist on v6');
+  });
+
+
+  test('Phase 4 rejects WAN interfaces that are also assigned to LAN ports', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[1].interface = 'ether3';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'هم‌زمان در شبکه LAN'), 'WAN/LAN port overlap must be blocked');
+  });
+
+  test('Phase 4 rejects RouterOS v7 ping timeout values above one second', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true; plan.healthCheck.timeout = '2s';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', 'healthCheck.timeout', 'بین 1ms تا 1s'), 'unsupported timeout should be rejected');
+  });
+
+  test('Phase 4 default WAN backup port does not collide with default LAN ports', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    var issues = V.validateProject(cfg).filter(function (e) { return e.field.indexOf('multiWan') === 0 && e.level === 'error'; });
+    assertEq(issues.length, 0, 'default Multi-WAN port mapping');
+  });
+
+  test('Phase 4 Multi-WAN applies guest and port-forward rules to all WANs', function () {
+    var cfg = T.defaultConfig('vlan-guest');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.extras.portForward = { enabled: true, hairpin: false, rules: [
+      { name: 'web', protocol: 'tcp', dstPort: '8080', toIp: '192.168.10.10', toPort: '80' }
+    ] };
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('out-interface-list=WAN action=accept') !== -1, 'guest internet rule must allow every failover WAN');
+    assert(r.indexOf('in-interface-list=WAN action=dst-nat') !== -1, 'port forward must accept traffic from every WAN');
+  });
+
+
+  test('Phase 4 rejects Static WAN subnet overlap with LAN and another WAN', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].type = 'static';
+    cfg.multiWan.connections[0].ip = '192.168.1.2/24';
+    cfg.multiWan.connections[0].gateway = '192.168.1.254';
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'multiWan.connections.0.ip', 'با lan.ip'), 'Static WAN/LAN overlap must be blocked');
+
+    cfg.multiWan.connections[0].ip = '203.0.113.2/24';
+    cfg.multiWan.connections[0].gateway = '203.0.113.1';
+    cfg.multiWan.connections[1].type = 'static';
+    cfg.multiWan.connections[1].ip = '203.0.113.3/24';
+    cfg.multiWan.connections[1].gateway = '203.0.113.1';
+    issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'multiWan.connections.1.ip', 'با WAN شماره 1'), 'Static WAN/WAN overlap must be blocked');
+  });
+
+  test('Phase 4 rejects Static WAN network and broadcast addresses', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.0/24'; plan.connections[0].gateway = '203.0.113.1';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.ip', 'Network یا Broadcast'), 'network address must be rejected');
+    plan.connections[0].ip = '203.0.113.255/24';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.ip', 'Network یا Broadcast'), 'broadcast address must be rejected');
+  });
+
+  test('Phase 4 preserves legacy single-WAN output when Multi-WAN is disabled', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan();
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('mw-probe-') === -1, 'disabled Multi-WAN must not add probe routes');
+    assert(r.indexOf('/ip dhcp-client add interface=wan disabled=no') !== -1, 'legacy DHCP client generation must remain unchanged');
+    assert(r.indexOf('out-interface=wan action=masquerade') !== -1, 'legacy single-WAN NAT must remain unchanged');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';

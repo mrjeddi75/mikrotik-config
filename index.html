@@ -193,6 +193,11 @@
           <strong>LAN</strong> یعنی شبکه‌ی داخلی شما (کامپیوترها، موبایل‌ها و…).
         </p>
 
+        <div class="form-row multiwan-toggle">
+          <label class="check-label"><input type="checkbox" id="multiwan-enabled"> چند اینترنت با Failover خودکار (۲ تا ۴ WAN)</label>
+          <small class="hint">در صورت قطع دسترسی اینترنت خط اصلی، اتصال بعدی فعال می‌شود و پس از بازیابی، اولویت به خط اصلی برمی‌گردد. Load Balancing در این مرحله پشتیبانی نمی‌شود.</small>
+        </div>
+        <div id="wan-single-fields">
         <div class="form-grid">
           <div class="form-row">
             <span class="label-like">مودم شما در چه حالتی است؟</span>
@@ -261,6 +266,17 @@
 
         <div class="warning-box hidden" id="wan-conflict-warning">
           ⚠️ این پورت با پورت‌های شبکه‌ی داخلی هم‌زمان انتخاب شده است.
+        </div>
+        </div>
+        <div id="multiwan-fields" class="hidden">
+          <div class="info-box"><strong>حالت Failover:</strong> ترتیب اولویت را با عدد ۱ برای خط اصلی و اعداد بعدی برای خطوط پشتیبان مشخص کنید. مقصد Ping هر WAN باید متفاوت و از اینترنت همان خط قابل دسترسی باشد. نام پورت‌ها باید با سخت‌افزار واقعی روتر شما مطابقت داشته باشد؛ ether6 فقط مقدار پیشنهادی اولیه است. پورت WAN نباید هم‌زمان عضو Bridge یا VLANهای شبکه داخلی باشد.</div>
+          <div id="multiwan-rows"></div>
+          <button type="button" class="btn btn-small btn-ghost" id="multiwan-add">افزودن WAN</button>
+          <div class="form-grid">
+            <div class="form-row"><label for="multiwan-interval">فاصله بررسی سلامت (RouterOS v7)</label><input id="multiwan-interval" dir="ltr" value="10s" placeholder="10s"></div>
+            <div class="form-row"><label for="multiwan-timeout">مهلت پاسخ Ping (RouterOS v7)</label><input id="multiwan-timeout" dir="ltr" value="1s" placeholder="1s"></div>
+          </div>
+          <small class="hint">در RouterOS v6 زمان‌بندی Ping با تنظیمات داخلی روتر انجام می‌شود. برای PPPoE رمز را بعداً در WinBox وارد کنید؛ رمز در این فرم ذخیره نمی‌شود.</small>
         </div>
       </section>
 
@@ -682,6 +698,7 @@
   </datalist>
 
   <script src="js/validation.js"></script>
+  <script src="js/multiwan.js"></script>
   <script src="js/generator.js"></script>
   <script src="js/templates.js"></script>
   <script src="js/storage.js"></script>

@@ -585,6 +585,56 @@
     checkOptionalBoolean(cfg.dns, 'allowRemote', 'dns.allowRemote', out, 'دسترسی DNS از راه دور');
     checkOptionalBoolean(cfg.nat, 'masquerade', 'nat.masquerade', out, 'Masquerade');
     checkOptionalBoolean(cfg.wan, 'usePeerDns', 'wan.usePeerDns', out, 'استفاده از DNS اپراتور');
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      var lanNetworks = [];
+      if (cfg.scenario === 'basic' || cfg.scenario === 'beginner') {
+        if (cfg.lan && cfg.lan.ip) lanNetworks.push({ field: 'lan.ip', cidr: cfg.lan.ip });
+      }
+      if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') {
+        (cfg.vlans || []).forEach(function (item, index) {
+          if (item && item.subnet) lanNetworks.push({ field: 'vlans.' + index + '.subnet', cidr: item.subnet });
+        });
+      }
+      if ((cfg.scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) && cfg.hotspot && cfg.hotspot.network) {
+        lanNetworks.push({ field: 'hotspot.network', cidr: cfg.hotspot.network });
+      }
+      var staticWanNetworks = [];
+      (cfg.multiWan.connections || []).forEach(function (wan, index) {
+        if (!wan || wan.type !== 'static' || !isValidCIDR(wan.ip)) return;
+        lanNetworks.forEach(function (network) {
+          if (cidrsOverlap(wan.ip, network.cidr)) {
+            out.push(err('multiWan.connections.' + index + '.ip',
+              'زیرشبکه WAN ثابت با ' + network.field + ' هم‌پوشانی دارد؛ دو شبکه باید جدا باشند.'));
+          }
+        });
+        staticWanNetworks.forEach(function (previous) {
+          if (cidrsOverlap(wan.ip, previous.cidr)) {
+            out.push(err('multiWan.connections.' + index + '.ip',
+              'زیرشبکه این WAN ثابت با WAN شماره ' + (previous.index + 1) + ' هم‌پوشانی دارد.'));
+          }
+        });
+        staticWanNetworks.push({ index: index, cidr: wan.ip });
+      });
+    }
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      var wanPorts = (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest')
+        ? (cfg.ports || []).map(function (p) { return p && p.interface; })
+        : ((cfg.lan && cfg.lan.ports) || []);
+      (cfg.multiWan.connections || []).forEach(function (wan, index) {
+        if (wan && wanPorts.indexOf(wan.interface) !== -1) {
+          out.push(err('multiWan.connections.' + index + '.interface',
+            'این پورت هم‌زمان در شبکه LAN/VLAN استفاده شده است؛ برای WAN یک پورت فیزیکی جدا انتخاب کنید: ' + wan.interface));
+        }
+      });
+    }
+    if (cfg.multiWan && cfg.multiWan.enabled === true) {
+      var multiWanApi = typeof module !== 'undefined' && module.exports
+        ? require('./multiwan.js')
+        : (typeof window !== 'undefined' ? window.MikroTikMultiWan : null);
+      if (multiWanApi) multiWanApi.validate(cfg.multiWan, cfg.routerosVersion).forEach(function (issue) {
+        out.push({ level: issue.level, field: issue.field, message: issue.message });
+      });
+    }
     checkOptionalBoolean(cfg.lan, 'dhcpEnabled', 'lan.dhcpEnabled', out, 'DHCP شبکه LAN');
     checkOptionalBoolean(cfg.features, 'guest', 'features.guest', out, 'قابلیت شبکه مهمان');
     checkOptionalBoolean(cfg.features, 'hotspot', 'features.hotspot', out, 'قابلیت Hotspot');
