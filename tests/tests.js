@@ -1845,6 +1845,33 @@
     assert(r.indexOf('in-interface-list=WAN action=dst-nat') !== -1, 'port forward must accept traffic from every WAN');
   });
 
+
+  test('Phase 4 rejects Static WAN subnet overlap with LAN and another WAN', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].type = 'static';
+    cfg.multiWan.connections[0].ip = '192.168.1.2/24';
+    cfg.multiWan.connections[0].gateway = '192.168.1.254';
+    var issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'multiWan.connections.0.ip', 'با lan.ip'), 'Static WAN/LAN overlap must be blocked');
+
+    cfg.multiWan.connections[0].ip = '203.0.113.2/24';
+    cfg.multiWan.connections[0].gateway = '203.0.113.1';
+    cfg.multiWan.connections[1].type = 'static';
+    cfg.multiWan.connections[1].ip = '203.0.113.3/24';
+    cfg.multiWan.connections[1].gateway = '203.0.113.1';
+    issues = V.validateProject(cfg);
+    assert(hasIssue(issues, 'error', 'multiWan.connections.1.ip', 'با WAN شماره 1'), 'Static WAN/WAN overlap must be blocked');
+  });
+
+  test('Phase 4 rejects Static WAN network and broadcast addresses', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.0/24'; plan.connections[0].gateway = '203.0.113.1';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.ip', 'Network یا Broadcast'), 'network address must be rejected');
+    plan.connections[0].ip = '203.0.113.255/24';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.ip', 'Network یا Broadcast'), 'broadcast address must be rejected');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
