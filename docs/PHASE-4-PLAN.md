@@ -13,11 +13,11 @@
 - بدون اتصال به روتر یا اجرای دستور.
 
 ## مراحل
-1. **مدل داده و اعتبارسنجی** — تعریف ۲ تا ۴ WAN، نوع اتصال، اینترفیس، اولویت و مقصد بررسی سلامت. (انجام شد)
-2. **تولید دستور** — مسیرهای Recursive برای Static، DHCP lease-script و PPPoE interface؛ کنترل Default Routeهای خودکار و فاصله مسیرها. (پیاده‌سازی اولیه انجام شد؛ نیازمند تست خودکار و بازبینی)
-3. **رابط کاربری** — فعال/غیرفعال‌کردن Failover، افزودن/حذف WAN، نوع اتصال، اولویت، Probe و تنظیمات بررسی سلامت. (پیاده‌سازی اولیه انجام شد)
-4. **یکپارچه‌سازی** — اتصال به اعتبارسنجی و Generator فعلی، NAT و WAN interface-list؛ حفظ رفتار تک-WAN و JSON. (در حال بازبینی)
-5. **تست و مستندات** — تست‌های خودکار برای مدل و متن تولیدی، RouterOS v6/v7. CHR واقعی و بررسی عملی failover/recovery همچنان در فاز نهایی است.
+1. **مدل داده و اعتبارسنجی** — تعریف ۲ تا ۴ WAN، نوع اتصال، اینترفیس، اولویت، مقصد بررسی سلامت و کنترل تداخل پورت/زیرشبکه. (تکمیل)
+2. **تولید دستور** — مسیرهای Recursive برای Static، DHCP lease-script و PPPoE interface؛ کنترل Default Routeهای خودکار، فاصله مسیرها و بازگشت خودکار. (تکمیل)
+3. **رابط کاربری** — فعال/غیرفعال‌کردن Failover، افزودن/حذف WAN، نوع اتصال، اولویت، Probe و تنظیمات بررسی سلامت. (تکمیل)
+4. **یکپارچه‌سازی** — اتصال به اعتبارسنجی و Generator فعلی، NAT، WAN interface-list، Guest و Port Forward؛ حفظ رفتار تک-WAN و ذخیره/بازیابی JSON. (تکمیل)
+5. **تست و مستندات** — تست‌های خودکار مدل، اعتبارسنجی و متن تولیدی برای RouterOS v6/v7. (تکمیل؛ ۱۸۸ تست موفق در CI شماره ۱۸۵). تست عملی CHR و بررسی واقعی قطع/بازیابی لینک همچنان در فاز نهایی الزامی است.
 
 ## تصمیم‌های ایمنی فنی
 - DHCP Client نباید چند Default Route ناخواسته بسازد؛ Generator باید کنترل مسیرهای پیش‌فرض را صریحاً در دست بگیرد.
@@ -28,3 +28,9 @@
 - در PPPoE، Default Route خودکار خاموش است و Probe از طریق اینترفیس PPPoE همان WAN مسیریابی می‌شود.
 - تنظیم زمان Ping در RouterOS v7 سراسری است؛ در RouterOS v6 از زمان‌بندی داخلی RouterOS استفاده می‌شود.
 - تا پایان CI و بازبینی نهایی، خروجی Multi-WAN نباید روی روتر واقعی اعمال شود؛ تست عملی CHR در فاز نهایی الزامی است.
+
+
+## منابع رسمی MikroTik
+- [Failover با مسیرهای Recursive و Check Gateway](https://manual.mikrotik.com/docs/high-availability-solutions/load-balancing/failover-wan-backup/)
+- [DHCP Client و Lease Script برای مدیریت Gateway پویا](https://manual.mikrotik.com/docs/network-management/dhcp/client/)
+- [تنظیمات Routing و زمان‌بندی Check Gateway در RouterOS v7](https://help.mikrotik.com/docs/spaces/ROS/pages/331612248/routing%2Bsettings)
