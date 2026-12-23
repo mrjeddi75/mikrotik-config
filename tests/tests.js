@@ -1684,6 +1684,82 @@
     assert(allowed.design.cameraInternet, 'explicitly allowed camera internet should be reflected');
   });
 
+
+  /* ------------------------ Phase 4: Multi-WAN foundation ------------------------ */
+  var MW = isNode ? require('../js/multiwan.js') : window.MikroTikMultiWan;
+
+  test('Phase 4 default Multi-WAN plan is disabled and contains two ordered WANs', function () {
+    var plan = MW.defaultPlan();
+    assertEq(plan.enabled, false, 'default must preserve single-WAN behavior');
+    assertEq(plan.connections.length, 2, 'two WAN entries expected');
+    assertEq(plan.connections[0].priority, 1, 'primary priority');
+    assertEq(plan.connections[1].priority, 2, 'backup priority');
+    noErrors(MW.validate(plan, '7'), 'disabled plan');
+  });
+
+  test('Phase 4 accepts a valid two-DHCP failover model', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    noErrors(MW.validate(plan, '7'), 'two DHCP WANs');
+  });
+
+  test('Phase 4 rejects fewer than two and more than four WANs', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true; plan.connections = [plan.connections[0]];
+    assert(hasIssue(MW.validate(plan, '7'), 'error', 'connections', 'دست‌کم دو'), 'one WAN must be rejected');
+    plan.connections = [1,2,3,4,5].map(function (n) {
+      return { id:'wan'+n, interface:'ether'+n, name:'wan'+n, type:'dhcp', priority:n, checkTarget:'1.1.1.'+n };
+    });
+    assert(hasIssue(MW.validate(plan, '7'), 'error', 'connections', 'حداکثر چهار'), 'five WANs must be rejected');
+  });
+
+  test('Phase 4 rejects duplicate interfaces, names, targets and priorities', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[1].interface = plan.connections[0].interface;
+    plan.connections[1].name = plan.connections[0].name;
+    plan.connections[1].checkTarget = plan.connections[0].checkTarget;
+    plan.connections[1].priority = plan.connections[0].priority;
+    var issues = MW.validate(plan, '7');
+    assert(hasIssue(issues, 'error', '.interface', 'نمی‌تواند'), 'duplicate physical interface');
+    assert(hasIssue(issues, 'error', '.name', 'تکراری'), 'duplicate logical name');
+    assert(hasIssue(issues, 'error', '.checkTarget', 'یکتا'), 'duplicate health target');
+    assert(hasIssue(issues, 'error', '.priority', 'تکراری'), 'duplicate priority');
+  });
+
+  test('Phase 4 validates Static WAN subnet and gateway relationship', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.2/24'; plan.connections[0].gateway = '203.0.113.1';
+    noErrors(MW.validate(plan, '7'), 'valid static WAN');
+    plan.connections[0].gateway = '198.51.100.1';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.gateway', 'همان زیرشبکه'), 'out-of-subnet gateway');
+  });
+
+  test('Phase 4 requires PPPoE username but never asks for a password', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].type = 'pppoe'; plan.connections[0].pppoeUser = '';
+    assert(hasIssue(MW.validate(plan, '7'), 'error', '.pppoeUser', 'نام کاربری'), 'empty PPPoE username');
+    plan.connections[0].pppoeUser = 'subscriber@example';
+    noErrors(MW.validate(plan, '7'), 'valid PPPoE username');
+    assert(JSON.stringify(plan).indexOf('password') === -1, 'Multi-WAN model must not contain password fields');
+  });
+
+  test('Phase 4 rejects unsupported mode, RouterOS version and invalid health-check values', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true; plan.mode = 'load-balance';
+    plan.healthCheck.interval = 'soon'; plan.healthCheck.timeout = '0s';
+    var issues = MW.validate(plan, '8');
+    assert(hasIssue(issues, 'error', 'mode', 'Load Balancing'), 'load balancing must remain unsupported');
+    assert(hasIssue(issues, 'error', 'routerosVersion', '۶ یا ۷'), 'unknown RouterOS version');
+    assert(hasIssue(issues, 'error', 'interval', 'فاصله'), 'invalid interval');
+    assert(hasIssue(issues, 'error', 'timeout', 'مهلت'), 'invalid timeout');
+  });
+
+  test('Phase 4 rejects invalid health targets and non-contiguous priorities', function () {
+    var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].checkTarget = '224.0.0.1';
+    plan.connections[1].priority = 3;
+    var issues = MW.validate(plan, '6');
+    assert(hasIssue(issues, 'error', '.checkTarget', 'Unicast'), 'multicast health target');
+    assert(hasIssue(issues, 'error', 'connections', 'پیوسته'), 'priority gap');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
