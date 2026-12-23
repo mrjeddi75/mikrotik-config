@@ -103,6 +103,7 @@
       if (wan.type === 'static') {
         var cidr = parseCidr(wan.ip);
         if (!cidr) error(row + '.ip', 'IP ثابت باید همراه Prefix معتبر باشد؛ نمونه: 203.0.113.2/24.');
+        else if (cidr.prefix <= 30 && (cidr.ip === cidr.network || cidr.ip === cidr.broadcast)) error(row + '.ip', 'آدرس IP ثابت نباید آدرس Network یا Broadcast زیرشبکه باشد.');
         if (!isIPv4(String(wan.gateway || ''))) error(row + '.gateway', 'Gateway اتصال Static باید IPv4 معتبر باشد.');
         else if (cidr) {
           var gw = ipNumber(String(wan.gateway));
