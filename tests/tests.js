@@ -1834,6 +1834,17 @@
     assertEq(issues.length, 0, 'default Multi-WAN port mapping');
   });
 
+  test('Phase 4 Multi-WAN applies guest and port-forward rules to all WANs', function () {
+    var cfg = T.defaultConfig('vlan-guest');
+    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.extras.portForward = { enabled: true, hairpin: false, rules: [
+      { name: 'web', protocol: 'tcp', dstPort: '8080', toIp: '192.168.10.10', toPort: '80' }
+    ] };
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('out-interface-list=WAN action=accept') !== -1, 'guest internet rule must allow every failover WAN');
+    assert(r.indexOf('in-interface-list=WAN action=dst-nat') !== -1, 'port forward must accept traffic from every WAN');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
