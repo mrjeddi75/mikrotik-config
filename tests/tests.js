@@ -12,6 +12,7 @@
   var G = isNode ? require('../js/generator.js') : window.MikroTikGenerator;
   var T = isNode ? require('../js/templates.js') : window.MikroTikTemplates;
   var A = isNode ? require('../js/assistant.js') : window.MikroTikAssistant;
+  var VPN = isNode ? require('../js/vpn.js') : window.MikroTikVpn;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -1879,6 +1880,76 @@
     assert(r.indexOf('mw-probe-') === -1, 'disabled Multi-WAN must not add probe routes');
     assert(r.indexOf('/ip dhcp-client add interface=wan disabled=no') !== -1, 'legacy DHCP client generation must remain unchanged');
     assert(r.indexOf('out-interface=wan action=masquerade') !== -1, 'legacy single-WAN NAT must remain unchanged');
+  });
+
+  test('Phase 5.1 VPN: طرح غیرفعال هیچ خطایی تولید نمی‌کند', function () {
+    assertEq(VPN.validate(VPN.defaultPlan(), '7').length, 0, 'disabled VPN should be inert');
+  });
+
+  test('Phase 5.1 VPN: WireGuard روی RouterOS v6 رد می‌شود', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true;
+    p.protocol = 'wireguard';
+    p.mode = 'site-to-site';
+    p.localNetworks = ['192.168.10.0/24'];
+    p.remoteNetworks = ['192.168.20.0/24'];
+    p.tunnelAddress = '10.255.0.1/30';
+    p.endpointAddress = 'vpn.example.com';
+    assert(hasIssue(VPN.validate(p, '6'), 'error', 'vpn.protocol', 'فقط در RouterOS v7'), 'WireGuard must be blocked on v6');
+  });
+
+  test('Phase 5.1 VPN: هم‌پوشانی شبکه محلی و سمت مقابل مسدود می‌شود', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true;
+    p.localNetworks = ['192.168.10.0/24'];
+    p.remoteNetworks = ['192.168.10.128/25'];
+    p.tunnelAddress = '10.255.0.1/30';
+    p.endpointAddress = '198.51.100.10';
+    assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn.remoteNetworks', 'هم‌پوشانی'), 'overlapping site networks must be rejected');
+  });
+
+  test('Phase 5.1 VPN: Subnet تونل نباید با LAN تداخل داشته باشد', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true;
+    p.localNetworks = ['10.255.0.0/24'];
+    p.remoteNetworks = ['192.168.20.0/24'];
+    p.tunnelAddress = '10.255.0.1/30';
+    p.endpointAddress = '198.51.100.10';
+    assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn.tunnelAddress', 'هم‌پوشانی'), 'tunnel subnet overlap must be rejected');
+  });
+
+  test('Phase 5.1 VPN: Remote Access به Public Key معتبر هر دستگاه نیاز دارد', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true;
+    p.mode = 'road-warrior';
+    p.localNetworks = ['192.168.10.0/24'];
+    p.tunnelAddress = '10.255.0.1/24';
+    p.peers = [{ name: 'laptop-1', tunnelAddress: '10.255.0.2/32', publicKey: '' }];
+    assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn.peers.0.publicKey', 'Public Key'), 'peer public key must be required');
+  });
+
+  test('Phase 5.1 VPN: آدرس Endpoint و پورت خارج از محدوده رد می‌شوند', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true;
+    p.localNetworks = ['192.168.10.0/24'];
+    p.remoteNetworks = ['192.168.20.0/24'];
+    p.tunnelAddress = '10.255.0.1/30';
+    p.endpointAddress = 'bad host name';
+    p.endpointPort = 70000;
+    var issues = VPN.validate(p, '7');
+    assert(hasIssue(issues, 'error', 'vpn.endpointAddress', 'آدرس IP یا نام دامنه'), 'invalid endpoint must be rejected');
+    assert(hasIssue(issues, 'error', 'vpn.endpointPort', '1 تا 65535'), 'invalid port must be rejected');
+  });
+
+  test('Phase 5.1 VPN: شبکه‌های مجاز باید زیرمجموعه LAN انتخاب‌شده باشند', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true;
+    p.mode = 'road-warrior';
+    p.localNetworks = ['192.168.10.0/24'];
+    p.tunnelAddress = '10.255.0.1/24';
+    p.peers = [{ name: 'laptop-1', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    p.access.allowedNetworks = ['192.168.20.0/24'];
+    assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn.access.allowedNetworks.0', 'داخل یکی از شبکه‌های محلی'), 'out-of-scope access network must be rejected');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
