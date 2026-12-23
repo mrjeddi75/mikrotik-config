@@ -1872,6 +1872,15 @@
     assert(hasIssue(MW.validate(plan, '7'), 'error', '.ip', 'Network یا Broadcast'), 'broadcast address must be rejected');
   });
 
+  test('Phase 4 preserves legacy single-WAN output when Multi-WAN is disabled', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.multiWan = MW.defaultPlan();
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('mw-probe-') === -1, 'disabled Multi-WAN must not add probe routes');
+    assert(r.indexOf('/ip dhcp-client add interface=wan disabled=no') !== -1, 'legacy DHCP client generation must remain unchanged');
+    assert(r.indexOf('out-interface=wan action=masquerade') !== -1, 'legacy single-WAN NAT must remain unchanged');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
