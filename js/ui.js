@@ -658,7 +658,7 @@
     var multiPlan = state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan();
     multiPlan.enabled = multiEnabled;
     multiPlan.mode = 'failover';
-    multiPlan.healthCheck = { method: 'ping', interval: val('multiwan-interval') || '10s', timeout: val('multiwan-timeout') || '2s' };
+    multiPlan.healthCheck = { method: 'ping', interval: val('multiwan-interval') || '10s', timeout: val('multiwan-timeout') || '1s' };
     multiPlan.connections = [];
     Array.prototype.forEach.call(document.querySelectorAll('#multiwan-rows .multiwan-row'), function (row) {
       function field(name) { var el = row.querySelector('[data-field="' + name + '"]'); return el ? el.value.trim() : ''; }
@@ -840,7 +840,7 @@
     var multiPlan = state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan();
     setChecked('multiwan-enabled', multiPlan.enabled === true);
     setVal('multiwan-interval', multiPlan.healthCheck && multiPlan.healthCheck.interval || '10s');
-    setVal('multiwan-timeout', multiPlan.healthCheck && multiPlan.healthCheck.timeout || '2s');
+    setVal('multiwan-timeout', multiPlan.healthCheck && multiPlan.healthCheck.timeout || '1s');
     renderMultiWanRows(multiPlan);
     updateMultiWanVisibility();
 
@@ -1435,7 +1435,7 @@
       var p = state.cfg.multiWan;
       if (p.connections.length >= 4) return;
       var n = p.connections.length + 1;
-      p.connections.push({ id: 'wan' + n, interface: 'ether' + (n + 1), name: 'wan' + n, type: 'dhcp', priority: n,
+      p.connections.push({ id: 'wan' + n, interface: ['ether1','ether6','ether7','ether8'][n - 1] || '', name: 'wan' + n, type: 'dhcp', priority: n,
         checkTarget: ['1.1.1.1','8.8.8.8','9.9.9.9','208.67.222.222'][n - 1], usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' });
       renderMultiWanRows(p); onFormChanged();
     });
