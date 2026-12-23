@@ -1769,7 +1769,7 @@
     assert(r.indexOf('gateway=$"gateway-address" scope=10') !== -1, 'DHCP lease script must bind probe route to its own gateway');
     assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'primary recursive default route missing');
     assert(r.indexOf('gateway=8.8.8.8 target-scope=11 check-gateway=ping distance=2') !== -1, 'backup recursive default route missing');
-    assert(r.indexOf('/routing/settings set check-gateway-ping-interval=10s check-gateway-ping-timeout=2s') !== -1, 'v7 ping timing must be applied');
+    assert(r.indexOf('/routing/settings set check-gateway-ping-interval=10s check-gateway-ping-timeout=1s') !== -1, 'v7 ping timing must be applied');
   });
 
   test('Phase 4 generator: Static and PPPoE WANs create interface-bound probe routes', function () {
