@@ -1952,14 +1952,29 @@
     assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn.access.allowedNetworks.0', 'داخل یکی از شبکه‌های محلی'), 'out-of-scope access network must be rejected');
   });
 
-  test('Phase 5.1 VPN: فعال‌سازی مدل بدون Generator، خروجی را مسدود می‌کند', function () {
-    var p = VPN.defaultPlan();
-    p.enabled = true;
-    p.localNetworks = ['192.168.10.0/24'];
-    p.remoteNetworks = ['192.168.20.0/24'];
-    p.tunnelAddress = '10.255.0.1/30';
-    p.endpointAddress = 'vpn.example.com';
-    assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn', 'تولید کانفیگ VPN هنوز'), 'VPN export must stay blocked until generator support exists');
+  test('Phase 5.2 VPN: Site-to-Site معتبر بدون خطای مسدودکننده اعتبارسنجی می‌شود', function () {
+    var p = VPN.defaultPlan(); p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+    p.localNetworks = ['192.168.10.0/24']; p.remoteNetworks = ['192.168.20.0/24']; p.tunnelAddress = '10.255.0.1/30';
+    p.endpointAddress = 'vpn.example.net'; p.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    assert(!VPN.validate(p, '7').some(function (x) { return x.level === 'error'; }), 'valid S2S plan should pass');
+  });
+
+  test('Phase 5.2 VPN: Site-to-Site خروجی WireGuard و Route شبکه مقابل را تولید می‌کند', function () {
+    var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.vpn.localNetworks = ['192.168.88.0/24']; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
+    cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/interface wireguard add name=wireguard1 listen-port=51820') !== -1, 'WireGuard interface missing');
+    assert(r.indexOf('allowed-address=10.255.0.2/32,192.168.20.0/24') !== -1, 'peer allowed-address missing');
+    assert(r.indexOf('dst-address=192.168.20.0/24 gateway=wireguard1') !== -1, 'remote route missing');
+    assert(r.indexOf('action=accept place-before=0') < r.indexOf('action=masquerade'), 'NAT bypass must precede masquerade');
+    assert(r.indexOf('private-key=') === -1, 'private key must never be generated or stored');
+  });
+
+  test('Phase 5.2 VPN: Multi-WAN ترکیب VPN را مسدود می‌کند', function () {
+    var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.multiWan = { enabled: true, mode: 'failover', connections: [] };
+    assert(hasIssue(V.validateProject(cfg), 'error', 'vpn', 'Multi-WAN'), 'VPN with Multi-WAN must fail closed');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
