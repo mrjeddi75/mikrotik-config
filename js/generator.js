@@ -225,7 +225,12 @@
 
   function vpnLocalNetworks(cfg) {
     var p = cfg.vpn || {}, list = Array.isArray(p.localNetworks) ? p.localNetworks.slice() : [];
-    function add(value) { if (value && list.indexOf(value) === -1) list.push(value); }
+    function add(value) {
+      if (!value) return;
+      var parsed = require_cidr(value);
+      var normalized = parsed ? parsed.network + '/' + parsed.prefix : value;
+      if (list.indexOf(normalized) === -1) list.push(normalized);
+    }
     if ((cfg.scenario === 'basic' || cfg.scenario === 'beginner') && cfg.lan) add(cfg.lan.ip);
     if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') (cfg.vlans || []).forEach(function (item) { if (item) add(item.subnet); });
     if ((cfg.scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) && cfg.hotspot) add(cfg.hotspot.network);
