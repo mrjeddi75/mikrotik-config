@@ -226,6 +226,13 @@
   function natSection(cfg, extraSrc) {
     var out = [];
     out.push('# --- NAT (دسترسی به اینترنت) ---');
+    if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') {
+      var vp = cfg.vpn;
+      (vp.localNetworks || []).forEach(function (local) { (vp.remoteNetworks || []).forEach(function (remote) {
+        out.push('/ip firewall nat add chain=srcnat src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN'));
+        out.push('/ip firewall nat add chain=srcnat src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN معکوس'));
+      }); });
+    }
     out.push('# masquerade آدرس شبکه‌ی داخلی را برای خروج به اینترنت ترجمه می‌کند (در هر دو نسخه یکسان).');
     if (cfg.nat && cfg.nat.masquerade === false) {
       out.push('# NAT غیرفعال شده است؛ بدون NAT دسترسی به اینترنت ممکن نیست مگر مسیریابی دستی.');
@@ -730,6 +737,28 @@
     return targets;
   }
 
+  function wireguardSiteToSiteSection(cfg) {
+    var p = cfg.vpn, peer = p.peers[0], out = [];
+    var allowed = [peer.tunnelAddress].concat(p.remoteNetworks || []).join(',');
+    out.push('# --- WireGuard Site-to-Site (RouterOS v7) ---');
+    out.push('# این بخش فقط روی همین روتر اجرا می‌شود؛ برای سمت مقابل، مقادیر محلی/راه‌دور را معکوس کنید.');
+    out.push('# ابتدا Interface را بسازید؛ Private Key توسط خود RouterOS تولید می‌شود و هرگز در این فایل قرار نمی‌گیرد.');
+    out.push('/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WireGuard Site-to-Site'));
+    out.push('/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('آدرس تونل WireGuard'));
+    out.push('# پس از ساخت Interface، Public Key محلی را با دستور زیر مشاهده کنید:');
+    out.push('# /interface wireguard print detail where name=' + p.interfaceName);
+    out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('Peer سمت مقابل'));
+    (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('Route شبکه راه‌دور WireGuard')); });
+    if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP فقط از WAN'));
+    (p.localNetworks || []).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
+      out.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard راه‌دور به LAN'));
+      out.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard LAN به راه‌دور'));
+    }); });
+    out.push('# اینترفیس WireGuard عضو LAN یا Interface List مدیریت نمی‌شود؛ دسترسی مدیریتی از تونل باز نیست.');
+    out.push('# سمت مقابل باید به‌صورت معکوس تنظیم شود و Public Key این روتر را به‌عنوان Peer ثبت کند.');
+    return [{ title: 'WireGuard Site-to-Site', lines: out }];
+  }
+
   function buildExtras(cfg) {
     var out = [];
     var ex = cfg.extras || {};
@@ -799,6 +828,7 @@
         }
         s.push('/ip firewall filter add chain=input in-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('دوربین‌ها: مسدودسازی دسترسی مدیریتی به روتر'));
       }
+      if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') s.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(cfg.vpn.listenPort) + ' action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('WireGuard UDP فقط از WAN'));
       s.push('/ip firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه اتصالات برقرار و مرتبط'));
       s.push('/ip firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: حذف بسته‌های نامعتبر'));
       s.push('/ip firewall filter add chain=input in-interface-list=LAN action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه دسترسی از شبکه داخلی'));
@@ -934,6 +964,7 @@
       sections.splice(sections.length - 1, 0, ...hs);
     }
     var extras = buildExtras(cfg).concat(buildSystemSections(cfg));
+    if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') extras = extras.concat(wireguardSiteToSiteSection(cfg));
     if (extras.length) sections.splice(sections.length - 1, 0, ...extras);
     if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') {
       sections.push({ title: 'فعال‌سازی نهایی VLAN Filtering', lines: [
