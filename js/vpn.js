@@ -161,6 +161,7 @@
 
     if (p.mode === 'site-to-site') {
       if (!Array.isArray(p.peers) || p.peers.length !== 1) error('vpn.peers', 'برای Site-to-Site باید دقیقاً یک Peer سمت مقابل تعریف کنید.');
+      if (!p.access || !Array.isArray(p.access.allowedNetworks) || p.access.allowedNetworks.length === 0) error('vpn.access.allowedNetworks', 'برای امنیت، حداقل یک شبکه محلی مجاز برای دسترسی از سمت مقابل را صریحاً انتخاب کنید.');
       if (p.peers && p.peers[0] && !String(p.peers[0].publicKey || '').trim()) error('vpn.peers.0.publicKey', 'Public Key سمت مقابل را پس از ساخت Interface در روتر مقابل وارد کنید.');
       if (!validEndpoint(p.endpointAddress)) {
         error('vpn.endpointAddress', 'برای Site-to-Site آدرس IP یا نام دامنه معتبر سمت مقابل لازم است.');
