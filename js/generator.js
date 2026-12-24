@@ -223,12 +223,21 @@
     return out;
   }
 
+  function vpnLocalNetworks(cfg) {
+    var p = cfg.vpn || {}, list = Array.isArray(p.localNetworks) ? p.localNetworks.slice() : [];
+    function add(value) { if (value && list.indexOf(value) === -1) list.push(value); }
+    if ((cfg.scenario === 'basic' || cfg.scenario === 'beginner') && cfg.lan) add(cfg.lan.ip);
+    if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') (cfg.vlans || []).forEach(function (item) { if (item) add(item.subnet); });
+    if ((cfg.scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) && cfg.hotspot) add(cfg.hotspot.network);
+    return list;
+  }
+
   function natSection(cfg, extraSrc) {
     var out = [];
     out.push('# --- NAT (دسترسی به اینترنت) ---');
     if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') {
       var vp = cfg.vpn;
-      (vp.localNetworks || []).forEach(function (local) { (vp.remoteNetworks || []).forEach(function (remote) {
+      vpnLocalNetworks(cfg).forEach(function (local) { (vp.remoteNetworks || []).forEach(function (remote) {
         out.push('/ip firewall nat add chain=srcnat src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN'));
         out.push('/ip firewall nat add chain=srcnat src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN معکوس'));
       }); });
@@ -750,7 +759,7 @@
     out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('Peer سمت مقابل'));
     (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('Route شبکه راه‌دور WireGuard')); });
     if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP فقط از WAN'));
-    (p.localNetworks || []).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
+    vpnLocalNetworks(cfg).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
       out.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard راه‌دور به LAN'));
       out.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard LAN به راه‌دور'));
     }); });
