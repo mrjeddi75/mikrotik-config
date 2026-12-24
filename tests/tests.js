@@ -1975,6 +1975,7 @@
     var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
     cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
     cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    cfg.vpn.access.allowedNetworks = ['192.168.88.0/24'];
     cfg.extras.security.enabled = true;
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     var allow = r.indexOf('protocol=udp dst-port=51820 action=accept place-before=[find where comment="mikrotik-config:input-anchor"]');
