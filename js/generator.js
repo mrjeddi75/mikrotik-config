@@ -242,7 +242,7 @@
     out.push('# --- NAT (دسترسی به اینترنت) ---');
     if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') {
       var vp = cfg.vpn;
-      vpnLocalNetworks(cfg).forEach(function (local) { (vp.remoteNetworks || []).forEach(function (remote) {
+      ((vp.access && vp.access.allowedNetworks) || []).forEach(function (local) { (vp.remoteNetworks || []).forEach(function (remote) {
         out.push('/ip firewall nat add chain=srcnat src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN'));
         out.push('/ip firewall nat add chain=srcnat src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN معکوس'));
       }); });
@@ -764,7 +764,7 @@
     out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('Peer سمت مقابل'));
     (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('Route شبکه راه‌دور WireGuard')); });
     if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP فقط از WAN'));
-    vpnLocalNetworks(cfg).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
+    ((p.access && p.access.allowedNetworks) || []).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
       out.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard راه‌دور به LAN'));
       out.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard LAN به راه‌دور'));
     }); });
