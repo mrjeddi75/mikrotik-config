@@ -636,6 +636,7 @@
       });
     }
     if (cfg.vpn && cfg.vpn.enabled === true) {
+      if (cfg.multiWan && cfg.multiWan.enabled === true) out.push(err('vpn', 'در این نسخه ترکیب WireGuard با Multi-WAN تا پیاده‌سازی و آزمون Policy Routing مسدود است؛ ابتدا Multi-WAN را غیرفعال کنید.'));
       var vpnApi = typeof module !== 'undefined' && module.exports
         ? require('./vpn.js')
         : (typeof window !== 'undefined' ? window.MikroTikVpn : null);
