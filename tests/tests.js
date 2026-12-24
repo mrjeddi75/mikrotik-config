@@ -1961,7 +1961,7 @@
 
   test('Phase 5.2 VPN: Site-to-Site خروجی WireGuard و Route شبکه مقابل را تولید می‌کند', function () {
     var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
-    cfg.vpn.localNetworks = ['192.168.88.0/24']; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
+    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
     cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     assert(r.indexOf('/interface wireguard add name=wireguard1 listen-port=51820') !== -1, 'WireGuard interface missing');
@@ -1969,6 +1969,18 @@
     assert(r.indexOf('dst-address=192.168.20.0/24 gateway=wireguard1') !== -1, 'remote route missing');
     assert(r.indexOf('action=accept place-before=0') < r.indexOf('action=masquerade'), 'NAT bypass must precede masquerade');
     assert(r.indexOf('private-key=') === -1, 'private key must never be generated or stored');
+  });
+
+  test('Phase 5.2 VPN: Rule ورودی WireGuard قبل از Drop فایروال امنیتی درج می‌شود', function () {
+    var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
+    cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    cfg.extras.security.enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    var allow = r.indexOf('protocol=udp dst-port=51820 action=accept place-before=[find where comment="mikrotik-config:input-anchor"]');
+    var drop = r.indexOf('chain=input action=drop place-before=[find where comment="mikrotik-config:input-anchor"]');
+    assert(allow !== -1 && drop !== -1 && allow < drop, 'WireGuard input allow must precede final input drop');
+    assert(r.indexOf('src-address=192.168.88.0/24 dst-address=192.168.20.0/24 action=accept') !== -1, 'forward rules must infer LAN from project topology');
   });
 
   test('Phase 5.2 VPN: Multi-WAN ترکیب VPN را مسدود می‌کند', function () {
