@@ -1954,14 +1954,14 @@
 
   test('Phase 5.2 VPN: Site-to-Site معتبر بدون خطای مسدودکننده اعتبارسنجی می‌شود', function () {
     var p = VPN.defaultPlan(); p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
-    p.localNetworks = ['192.168.10.0/24']; p.remoteNetworks = ['192.168.20.0/24']; p.tunnelAddress = '10.255.0.1/30';
+    p.localNetworks = ['192.168.10.0/24']; p.remoteNetworks = ['192.168.20.0/24']; p.tunnelAddress = '10.255.0.1/30'; p.access.allowedNetworks = ['192.168.10.0/24'];
     p.endpointAddress = 'vpn.example.net'; p.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
     assert(!VPN.validate(p, '7').some(function (x) { return x.level === 'error'; }), 'valid S2S plan should pass');
   });
 
   test('Phase 5.2 VPN: Site-to-Site خروجی WireGuard و Route شبکه مقابل را تولید می‌کند', function () {
     var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
-    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
+    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30'; cfg.vpn.access.allowedNetworks = ['192.168.88.0/24']; cfg.vpn.access.allowedNetworks = ['192.168.88.0/24'];
     cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     assert(r.indexOf('/interface wireguard add name=wireguard1 listen-port=51820') !== -1, 'WireGuard interface missing');
@@ -1981,6 +1981,14 @@
     var drop = r.indexOf('chain=input action=drop place-before=[find where comment="mikrotik-config:input-anchor"]');
     assert(allow !== -1 && drop !== -1 && allow < drop, 'WireGuard input allow must precede final input drop');
     assert(r.indexOf('src-address=192.168.88.0/24 dst-address=192.168.20.0/24 action=accept') !== -1, 'forward rules must infer LAN from project topology');
+  });
+
+  test('Phase 5.2 VPN: دسترسی به VLAN مهمان و دوربین برای جلوگیری از دور زدن جداسازی مسدود است', function () {
+    var cfg = T.defaultConfig('vlan-guest'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['10.90.0.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
+    cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    cfg.vpn.access.allowedNetworks = ['192.168.20.0/24'];
+    assert(hasIssue(V.validateProject(cfg), 'error', 'vpn.access.allowedNetworks.0', 'دور زده نشود'), 'guest VLAN must not be exposed through VPN');
   });
 
   test('Phase 5.2 VPN: Multi-WAN ترکیب VPN را مسدود می‌کند', function () {
