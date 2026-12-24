@@ -75,9 +75,10 @@
     function warning(field, message) { issues.push({ level: 'warning', field: field, message: message }); }
     if (p.enabled !== true) return issues;
 
-    // Phase 5.1 only establishes the model and validation; never let a project
-    // silently export a configuration while VPN generation is not implemented.
-    error('vpn', 'مدل VPN ثبت و اعتبارسنجی می‌شود، اما تولید کانفیگ VPN هنوز در مرحله بعدی فاز پنجم فعال خواهد شد؛ خروجی فعلاً مسدود است.');
+    // Phase 5.2 supports WireGuard Site-to-Site only.
+    if (p.mode === 'road-warrior') error('vpn.mode', 'تولید Road Warrior در زیرمرحله بعدی فعال می‌شود؛ فعلاً فقط Site-to-Site پشتیبانی می‌شود.');
+    if (p.protocol !== 'wireguard') error('vpn.protocol', 'در زیرمرحله ۵.۲ فقط WireGuard پشتیبانی می‌شود؛ IPsec/IKEv2 در زیرمرحله مستقل پیاده‌سازی خواهد شد.');
+    if (p.access && p.access.allowRouterManagement === true) error('vpn.access.allowRouterManagement', 'دسترسی مدیریتی از VPN در این مرحله پشتیبانی نمی‌شود؛ آن را غیرفعال کنید.');
 
     if (['wireguard', 'ipsec-ikev2'].indexOf(p.protocol) === -1) {
       error('vpn.protocol', 'پروتکل VPN پشتیبانی‌نشده است.');
@@ -159,6 +160,8 @@
     }
 
     if (p.mode === 'site-to-site') {
+      if (!Array.isArray(p.peers) || p.peers.length !== 1) error('vpn.peers', 'برای Site-to-Site باید دقیقاً یک Peer سمت مقابل تعریف کنید.');
+      if (p.peers && p.peers[0] && !String(p.peers[0].publicKey || '').trim()) error('vpn.peers.0.publicKey', 'Public Key سمت مقابل را پس از ساخت Interface در روتر مقابل وارد کنید.');
       if (!validEndpoint(p.endpointAddress)) {
         error('vpn.endpointAddress', 'برای Site-to-Site آدرس IP یا نام دامنه معتبر سمت مقابل لازم است.');
       }
@@ -213,13 +216,18 @@
       }
     });
 
-    if (p.protocol === 'ipsec-ikev2') {
-      warning('vpn.ipsec', 'اعتبارسنجی اولیه IPsec فقط ساختار ورودی را بررسی می‌کند؛ تولید IKE profile، proposal، identity و policy تا تکمیل زیرمرحله IPsec فعال نیست.');
+    if (p.protocol === 'ipsec-ikev2') warning('vpn.ipsec', 'تولید IPsec/IKEv2 هنوز در زیرمرحله مستقل فعال نشده است.');
+    if (p.mode === 'site-to-site' && p.peers && p.peers[0]) {
+      var peerTunnel = parseCidr(p.peers[0].tunnelAddress);
+      if (peerTunnel && tunnel && (peerTunnel.ip < tunnel.start || peerTunnel.ip > tunnel.end)) error('vpn.peers.0.tunnelAddress', 'آدرس تونل Peer باید داخل Subnet تونل محلی باشد.');
+      if (peerTunnel && tunnel && peerTunnel.ip === tunnel.ip) error('vpn.peers.0.tunnelAddress', 'آدرس تونل محلی و Peer نباید یکسان باشد.');
+      if (p.peers[0].publicKey && !KEY_RE.test(String(p.peers[0].publicKey).trim())) error('vpn.peers.0.publicKey', 'Public Key سمت مقابل باید ۴۴ نویسه Base64 معتبر WireGuard باشد.');
     }
     if (p.protocol === 'wireguard') {
       warning('vpn.keys', 'کلید خصوصی فقط باید داخل خود RouterOS یا برنامه WireGuard تولید شود؛ آن را در این ابزار، فایل JSON یا چت وارد نکنید.');
       warning('vpn.firewall', 'پورت UDP تونل باید پیش از قواعد Drop ورودی و فقط روی WAN مجاز شود؛ دسترسی مدیریتی از WAN باز نخواهد شد.');
       warning('vpn.runtime', 'این اعتبارسنجی آفلاین است و جایگزین آزمون Handshake، Route، Firewall و NAT روی RouterOS/CHR نیست.');
+      warning('vpn.peer-bootstrap', 'ابتدا Interface هر دو روتر را بسازید، Public Key هر روتر را از RouterOS بردارید و در Peer سمت مقابل وارد کنید؛ سپس Peerها را اضافه کنید.');
     }
     return issues;
   }
