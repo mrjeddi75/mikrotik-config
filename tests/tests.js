@@ -2331,7 +2331,8 @@
     assert(result.routerB.indexOf('exchange-mode=ike2') !== -1, 'Router B must use IKEv2');
     assert(result.routerA.indexOf('192.168.10.0/24 dst-address=192.168.20.0/24') !== -1, 'Router A policy must encrypt LAN-to-LAN traffic');
     assert(result.routerB.indexOf('192.168.20.0/24 dst-address=192.168.10.0/24') !== -1, 'Router B policy must mirror Router A');
-    assert(result.routerA.indexOf('dst-port=500,4500') !== -1 && result.routerA.indexOf('protocol=ipsec-esp') !== -1, 'IKE/NAT-T and ESP input rules must exist');
+    assert(result.routerA.indexOf('dst-port=500,4500 src-address=9.9.9.9') !== -1 && result.routerA.indexOf('protocol=ipsec-esp src-address=9.9.9.9') !== -1, 'IKE/NAT-T and ESP input rules must be scoped to the peer');
+    assert(result.routerA.indexOf('ipsec-policy=in,ipsec') !== -1 && result.routerA.indexOf('ipsec-policy=out,ipsec') !== -1, 'IPsec traffic must bypass FastTrack');
     assert(result.routerA.indexOf('REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK') !== -1, 'PSK placeholder must be explicit');
     assert(!/secret="(?!REPLACE_LOCALLY)[^"]+"/.test(result.routerA), 'no actual PSK may be embedded');
     assert(result.rollbackA.indexOf('IPSEC-branch-tunnel-A-POLICY-') !== -1, 'rollback must target only tagged policies');
