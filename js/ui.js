@@ -1413,6 +1413,20 @@
     cfg.lan = cfg.lan || {};
     cfg.lan.ip = pairField(prefix + 'lan');
     cfg.wan.interface = pairField(prefix + 'wan') || cfg.wan.interface;
+    var lanRange = window.MikroTikVpn.parseCidr(cfg.lan.ip);
+    if (lanRange && cfg.lan.dhcpEnabled) {
+      function toIp(n) { return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'); }
+      var first = lanRange.start + 1, last = lanRange.end - 1;
+      if (lanRange.ip === first) first++;
+      if (lanRange.ip === last) last--;
+      if (first > last) cfg.lan.dhcpEnabled = false;
+      else {
+        var poolStart = Math.min(last, first + Math.min(9, last - first));
+        var poolEnd = Math.min(last, poolStart + 99);
+        cfg.lan.dhcpStart = toIp(poolStart);
+        cfg.lan.dhcpEnd = toIp(poolEnd);
+      }
+    }
     cfg.vpn = window.MikroTikVpn.defaultPlan();
     cfg.vpn.enabled = true;
     cfg.vpn.protocol = 'wireguard';
