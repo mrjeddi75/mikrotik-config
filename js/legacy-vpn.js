@@ -229,6 +229,15 @@
     if (p.behindNat === true && p.portForwardConfirmed !== true) errors.push('پشت NAT هستید؛ UDP 500/4500 و ESP باید به روتر هدایت شوند.');
     var locals = Array.isArray(p.allowedNetworks) ? p.allowedNetworks : [];
     if (!locals.length || locals.some(function (n) { return !cidr(n); })) errors.push('حداقل یک شبکه مجاز IPv4 CIDR لازم است.');
+    var allowedRanges = locals.map(cidr).filter(Boolean);
+    for (var ai = 0; ai < allowedRanges.length; ai++) for (var aj = ai + 1; aj < allowedRanges.length; aj++) {
+      if (overlap(allowedRanges[ai], allowedRanges[aj])) errors.push('شبکه‌های مجاز نباید تکراری یا هم‌پوشان باشند.');
+    }
+    if (p.dns && !validIPv4(p.dns)) errors.push('DNS داخلی باید IPv4 معتبر باشد.');
+    else if (p.dns && validIPv4(p.dns)) {
+      var dnsNumber = ipNumber(p.dns);
+      if (!allowedRanges.some(function (network) { return dnsNumber >= network.start && dnsNumber <= network.end; })) errors.push('DNS داخلی باید داخل یکی از شبکه‌های مجاز Split Tunnel باشد.');
+    }
     var start = validIPv4(p.poolStart) ? ipNumber(p.poolStart) : null;
     var end = validIPv4(p.poolEnd) ? ipNumber(p.poolEnd) : null;
     if (start === null || end === null || start > end) errors.push('بازه IP کلاینت‌ها معتبر نیست.');
@@ -269,19 +278,30 @@
       '/ip ipsec policy group add name=' + q(groupName),
       '/ip ipsec policy add template=yes group=' + q(groupName) + ' proposal=' + q(proposal) + ' src-address=0.0.0.0/0 dst-address=' + poolCidr,
       '/ip ipsec peer add name=' + q(peer) + ' exchange-mode=ike2 passive=yes profile=' + q(profile),
-      '/ip ipsec identity add peer=' + q(peer) + ' auth-method=digital-signature certificate=' + q(name + '-server') + ' generate-policy=port-strict mode-config=' + q(modeName) + ' policy-template-group=' + q(groupName),
-      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept place-before=0 comment=' + q(tag + '-IKE'),
-      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP'),
-      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address-list=!'+q(tag + '-ALLOWED')+' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
-      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
+      '/ip ipsec identity add peer=' + q(peer) + ' auth-method=digital-signature certificate=' + q(name + '-server') + ' generate-policy=port-strict mode-config=' + q(modeName) + ' policy-template-group=' + q(groupName)
     ];
-    lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
-    lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
+    var inputAnchor = tag + '-INPUT-ANCHOR', forwardAnchor = tag + '-FORWARD-ANCHOR', natAnchor = tag + '-NAT-ANCHOR';
+    lines.push.apply(lines, anchorCommands('/ip firewall filter', 'input', inputAnchor, 'ikeInputRules'));
+    lines.push.apply(lines, anchorCommands('/ip firewall filter', 'forward', forwardAnchor, 'ikeForwardRules'));
+    lines.push.apply(lines, anchorCommands('/ip firewall nat', 'srcnat', natAnchor, 'ikeNatRules'));
+    lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-IKE'));
+    lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-ESP'));
+    if (p.dns && validIPv4(p.dns)) {
+      lines.push('/ip firewall filter add chain=input src-address=' + poolCidr + ' dst-address=' + p.dns + ' protocol=udp dst-port=53 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-DNS-UDP'));
+      lines.push('/ip firewall filter add chain=input src-address=' + poolCidr + ' dst-address=' + p.dns + ' protocol=tcp dst-port=53 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-DNS-TCP'));
+    }
+    lines.push('/ip firewall filter add chain=input src-address=' + poolCidr + ' action=drop' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-MGMT-DROP'));
+    var forwardRules = [];
     locals.forEach(function (network, i) {
-      lines.push('/ip firewall address-list add list=' + q(tag + '-ALLOWED') + ' address=' + network + ' comment=' + q(tag + '-NET-' + (i + 1)));
-      lines.push('/ip firewall nat add chain=srcnat src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1)));
-      lines.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-ALLOW-' + (i + 1)));
+      lines.push('/ip firewall nat add chain=srcnat src-address=' + poolCidr + ' dst-address=' + network + ' action=accept' + anchorPlace(natAnchor) + ' comment=' + q(tag + '-NAT-' + (i + 1)));
+      forwardRules.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address=' + network + ' action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-ALLOW-' + (i + 1)));
     });
+    forwardRules.push('/ip firewall filter add chain=forward dst-address=' + poolCidr + ' connection-state=established,related action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-RETURN'));
+    forwardRules.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' action=drop' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-ISOLATE'));
+    forwardRules.forEach(function (rule) { lines.push(rule); });
+    lines.push(removeAnchor('/ip firewall filter', inputAnchor));
+    lines.push(removeAnchor('/ip firewall filter', forwardAnchor));
+    lines.push(removeAnchor('/ip firewall nat', natAnchor));
     var exports = [
       '# Export CA certificate separately for Windows/iOS/Android trust installation.',
       '/certificate export-certificate [find name=' + q(name + '-ca') + '] file-name=' + q(name + '-ca') + ' type=pem'
@@ -295,6 +315,9 @@
     var rollback = [
       '# Rollback IKEv2 Road Warrior — verify active sessions before removing certificates.',
       '/ip firewall filter remove [find where comment~' + q(tag + '-') + ']',
+      removeAnchor('/ip firewall filter', tag + '-INPUT-ANCHOR'),
+      removeAnchor('/ip firewall filter', tag + '-FORWARD-ANCHOR'),
+      removeAnchor('/ip firewall nat', tag + '-NAT-ANCHOR'),
       '/ip firewall nat remove [find where comment~' + q(tag + '-') + ']',
       '/ip firewall address-list remove [find where list=' + q(tag + '-ALLOWED') + ']',
       '/ip ipsec identity remove [find where peer=' + q(peer) + ']',
