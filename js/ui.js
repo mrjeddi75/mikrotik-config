@@ -1493,6 +1493,24 @@
       state.vpnPairGenerated = pair;
       $('wg-a-bootstrap').value = pair.bootstrap.routerA;
       $('wg-b-bootstrap').value = pair.bootstrap.routerB;
+      $('wg-a-rollback').value = pair.rollback ? pair.rollback.routerA : '';
+      $('wg-b-rollback').value = pair.rollback ? pair.rollback.routerB : '';
+      $('wg-pair-summary').textContent = [
+        'Router A — ' + pairField('wg-a-endpoint') + ':' + pairField('wg-a-port'),
+        'Interface: ' + pairField('wg-a-interface') + ' | WAN: ' + pairField('wg-a-wan'),
+        'LANهای محلی: ' + [pairField('wg-a-lan'), pairField('wg-a-extra')].filter(Boolean).join(', '),
+        'شبکه‌های مجاز از سمت B: ' + pairField('wg-a-allowed'),
+        '',
+        'Router B — ' + pairField('wg-b-endpoint') + ':' + pairField('wg-b-port'),
+        'Interface: ' + pairField('wg-b-interface') + ' | WAN: ' + pairField('wg-b-wan'),
+        'LANهای محلی: ' + [pairField('wg-b-lan'), pairField('wg-b-extra')].filter(Boolean).join(', '),
+        'شبکه‌های مجاز از سمت A: ' + pairField('wg-b-allowed'),
+        '',
+        'مرحله خروجی: ' + (pair.complete ? 'Finalize آماده است' : 'فقط Bootstrap آماده است'),
+        'NAT بالادست: A=' + (checked('wg-a-behind-nat') ? (checked('wg-a-forwarded') ? 'Port Forward تأیید شده' : 'نیازمند Port Forward') : 'ندارد') +
+          ' | B=' + (checked('wg-b-behind-nat') ? (checked('wg-b-forwarded') ? 'Port Forward تأیید شده' : 'نیازمند Port Forward') : 'ندارد')
+      ].join('\n');
+      $('wg-b-bootstrap').value = pair.bootstrap.routerB;
       show(outputBox);
       if (pair.complete && pair.finalize) {
         $('wg-a-finalize').value = pair.finalize.routerA;
@@ -1607,6 +1625,8 @@
     $('btn-wg-rw-revoke').addEventListener('click', function () { downloadWireGuardRoadWarrior('revoke', 'wireguard-roadwarrior-revoke.rsc'); });
     $('btn-wg-a-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerA', 'wireguard-router-a-bootstrap.rsc'); });
     $('btn-wg-b-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerB', 'wireguard-router-b-bootstrap.rsc'); });
+    $('btn-wg-a-rollback').addEventListener('click', function () { downloadWireGuardPair('rollback.routerA', 'wireguard-router-a-rollback.rsc'); });
+    $('btn-wg-b-rollback').addEventListener('click', function () { downloadWireGuardPair('rollback.routerB', 'wireguard-router-b-rollback.rsc'); });
     $('btn-wg-a-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerA', 'wireguard-router-a-finalize.rsc'); });
     $('btn-wg-b-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerB', 'wireguard-router-b-finalize.rsc'); });
     ['design-remote-management','design-internet-redundancy','design-guest','design-cameras','design-enterprise-segments','design-camera-internet'].forEach(function (id) {
