@@ -2391,6 +2391,7 @@
     var result = LegacyVPN.generatePptpLegacyServer(p);
     assert(result.ok, result.error || 'PPTP legacy output expected');
     assert(result.server.indexOf('authentication=mschap2') !== -1, 'PPTP must restrict authentication to MSCHAPv2');
+    assert(result.server.indexOf('use-encryption=yes') !== -1 && result.server.indexOf('address-list=\\\"PPTP-LEGACY-legacy-user\\\"') !== -1, 'PPP profile must require MPPE and tag client addresses');
     assert(result.server.indexOf('protocol=gre') !== -1 && result.server.indexOf('dst-port=1723') !== -1, 'PPTP TCP/GRE firewall rules must exist');
     assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
     assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
