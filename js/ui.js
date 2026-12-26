@@ -1584,18 +1584,23 @@
     if (key === 'bootstrap') S.downloadText(result.bootstrap, filename, 'text/plain');
     if (key === 'server' && result.server) S.downloadText(result.server, filename, 'text/plain');
     if (key === 'clients' && result.clients) S.downloadText(result.clients.map(function (client) {
-      return '# ===== ' + client.name + ' (' + client.address + ') =====\\n' + client.config;
-    }).join('\\n'), filename, 'text/plain');
+      return '# ===== ' + client.name + ' (' + client.address + ') =====\n' + client.config;
+    }).join('\n'), filename, 'text/plain');
     if (key === 'revoke' && result.clients) S.downloadText(result.clients.map(function (client) {
-      return '# لغو دسترسی ' + client.name + '\\n' + client.revoke;
-    }).join('\\n\\n'), filename, 'text/plain');
+      return '# لغو دسترسی ' + client.name + '\n' + client.revoke;
+    }).join('\n\n'), filename, 'text/plain');
   }
 
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
-    $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);\n    $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);\n    $('btn-wg-rw-bootstrap').addEventListener('click', function () { downloadWireGuardRoadWarrior('bootstrap', 'wireguard-roadwarrior-bootstrap.rsc'); });\n    $('btn-wg-rw-server').addEventListener('click', function () { downloadWireGuardRoadWarrior('server', 'wireguard-roadwarrior-server.rsc'); });\n    $('btn-wg-rw-clients').addEventListener('click', function () { downloadWireGuardRoadWarrior('clients', 'wireguard-roadwarrior-clients.conf.txt'); });\n    $('btn-wg-rw-revoke').addEventListener('click', function () { downloadWireGuardRoadWarrior('revoke', 'wireguard-roadwarrior-revoke.rsc'); });
+    $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
+    $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);
+    $('btn-wg-rw-bootstrap').addEventListener('click', function () { downloadWireGuardRoadWarrior('bootstrap', 'wireguard-roadwarrior-bootstrap.rsc'); });
+    $('btn-wg-rw-server').addEventListener('click', function () { downloadWireGuardRoadWarrior('server', 'wireguard-roadwarrior-server.rsc'); });
+    $('btn-wg-rw-clients').addEventListener('click', function () { downloadWireGuardRoadWarrior('clients', 'wireguard-roadwarrior-clients.conf.txt'); });
+    $('btn-wg-rw-revoke').addEventListener('click', function () { downloadWireGuardRoadWarrior('revoke', 'wireguard-roadwarrior-revoke.rsc'); });
     $('btn-wg-a-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerA', 'wireguard-router-a-bootstrap.rsc'); });
     $('btn-wg-b-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerB', 'wireguard-router-b-bootstrap.rsc'); });
     $('btn-wg-a-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerA', 'wireguard-router-a-finalize.rsc'); });
