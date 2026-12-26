@@ -297,6 +297,10 @@
     lines.push.apply(lines, anchorCommands('/ip firewall nat', 'srcnat', natAnchor, 'ikeNatRules'));
     lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-IKE'));
     lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-ESP'));
+    if (p.dns && validIPv4(p.dns)) {
+      lines.push('/ip firewall filter add chain=input src-address=' + poolCidr + ' dst-address=' + p.dns + ' protocol=udp dst-port=53 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-DNS-UDP'));
+      lines.push('/ip firewall filter add chain=input src-address=' + poolCidr + ' dst-address=' + p.dns + ' protocol=tcp dst-port=53 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-DNS-TCP'));
+    }
     lines.push('/ip firewall filter add chain=input src-address=' + poolCidr + ' action=drop' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-MGMT-DROP'));
     var forwardRules = [];
     locals.forEach(function (network, i) {
