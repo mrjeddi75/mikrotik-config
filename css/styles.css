@@ -802,3 +802,9 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
 .vpn-wizard-preview-warning { margin: .65rem 0 0; color: var(--danger, #8b3a32); font-weight: 600; line-height: 1.8; }
 .vpn-wizard-after summary { cursor: pointer; font-weight: 700; }
 .vpn-wizard-after ol { margin: .7rem 0 .1rem; padding-right: 1.25rem; line-height: 1.95; }
+
+.vpn-wizard-runtime-warning {
+  margin: .8rem 0 0; padding: .65rem .85rem; border: 1px solid var(--border);
+  border-right: 3px solid var(--danger, #8b3a32); border-radius: 8px;
+  background: #fff; line-height: 1.8; color: var(--ink);
+}
