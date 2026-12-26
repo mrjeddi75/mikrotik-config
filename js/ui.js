@@ -1412,6 +1412,7 @@
     cfg.features = { guest: false, hotspot: false };
     cfg.lan = cfg.lan || {};
     cfg.lan.ip = pairField(prefix + 'lan');
+    cfg.wan.interface = pairField(prefix + 'wan') || cfg.wan.interface;
     cfg.vpn = window.MikroTikVpn.defaultPlan();
     cfg.vpn.enabled = true;
     cfg.vpn.protocol = 'wireguard';
@@ -1433,6 +1434,17 @@
     hide(outputBox);
     hide(finalizeBox);
     state.vpnPairGenerated = null;
+    collectConfig();
+    if (!['basic', 'beginner'].includes(state.cfg.scenario) || (state.cfg.features && (state.cfg.features.guest || state.cfg.features.hotspot))) {
+      statusBox.textContent = 'این ابزار فعلاً فقط توپولوژی تک‌شبکه‌ای LAN را پشتیبانی می‌کند. برای شبکه‌های VLAN، مهمان یا Hotspot باید از مسیر طراحی مربوط به همان روتر استفاده شود؛ هیچ‌کدام به‌صورت خودکار حذف یا بازنویسی نمی‌شوند.';
+      show(statusBox);
+      return;
+    }
+    if (state.cfg.multiWan && state.cfg.multiWan.enabled) {
+      statusBox.textContent = 'در این نسخه ترکیب Multi-WAN و VPN پشتیبانی نمی‌شود. ابتدا باید یکی از این دو قابلیت را انتخاب کنید.';
+      show(statusBox);
+      return;
+    }
     if ($('sel-version').value !== '7') {
       statusBox.textContent = 'این ابزار برای WireGuard به RouterOS v7 نیاز دارد. نسخه روتر را در ابتدای فرم روی ۷ قرار دهید.';
       show(statusBox);
@@ -1441,6 +1453,12 @@
     try {
       var a = buildWireGuardPairConfig('A');
       var b = buildWireGuardPairConfig('B');
+      [a, b].forEach(function (base, index) {
+        base.vpn.enabled = false;
+        var errors = V.errorsOf(V.validateProject(base));
+        if (errors.length) throw new Error('پیکربندی پایه روتر ' + (index === 0 ? 'A' : 'B') + ' معتبر نیست: ' + errors.map(function (item) { return item.message; }).join('؛ '));
+        base.vpn.enabled = true;
+      });
       var pair = G.generateWireGuardSiteToSitePair(a, b);
       if (!pair.ok) {
         statusBox.textContent = pair.error || 'اطلاعات واردشده معتبر نیست.';
