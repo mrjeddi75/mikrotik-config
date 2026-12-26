@@ -185,7 +185,7 @@
       '# قبل از Import، REPLACE... را در همین فایل محلی با رمز قوی و یکتا جایگزین کنید.',
       '/ppp profile add name=' + q(profile) + ' local-address=' + p.localAddress + ' remote-address=' + p.remoteAddress + ' use-encryption=yes only-one=yes address-list=' + q('PPTP-LEGACY-' + name) + ' comment=' + q(tag + '-PROFILE'),
       '/ppp secret add name=' + q(name) + ' password="REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD" service=pptp profile=' + q(profile) + ' comment=' + q(tag + '-USER'),
-      '/interface pptp-server server set enabled=yes authentication=mschap2 default-profile=' + q(profile) + ' max-mtu=1460 max-mru=1460
+      '/interface pptp-server server set enabled=yes authentication=mschap2 default-profile=' + q(profile) + ' max-mtu=1460 max-mru=1460'
     ];
     var inputAnchor = tag + '-INPUT-ANCHOR', forwardAnchor = tag + '-FORWARD-ANCHOR';
     lines.push.apply(lines, anchorCommands('/ip firewall filter', 'input', inputAnchor, 'pptpInputRules'));
