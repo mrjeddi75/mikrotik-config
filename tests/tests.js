@@ -2158,6 +2158,9 @@
     assert(result.clients[0].config.indexOf('AllowedIPs = 192.168.1.0/24') !== -1, 'client must use selected split tunnel networks');
     assert(result.clients[0].config.indexOf('0.0.0.0/0') === -1 && result.clients[0].config.indexOf('::/0') === -1, 'full tunnel must not be generated');
     assert(result.clients[0].revoke.indexOf('public-key=') !== -1, 'peer revocation command missing');
+    assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-IFACE') !== -1, 'Road Warrior rollback must target the generated interface');
+    assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-PEER-laptop-01') !== -1, 'Road Warrior rollback must remove the matching peer');
+    assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT') !== -1, 'Road Warrior input rule must have a unique rollback tag');
   });
 
   test('Phase 5.2.2 WireGuard Road Warrior: ورودی‌های ناامن و Peer تکراری fail-closed هستند', function () {
