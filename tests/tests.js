@@ -2164,10 +2164,12 @@
     assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-PEER-laptop-01') !== -1, 'Road Warrior rollback must remove the matching peer');
     assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT') !== -1, 'Road Warrior input rule must have a unique rollback tag');
     assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT-DROP') !== -1, 'Road Warrior must block access to router input/management from VPN');
+    assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT-ANCHOR') !== -1 && result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-NAT-ANCHOR') !== -1, 'WireGuard Road Warrior must anchor empty input/forward/NAT chains');
+    assert(result.server.indexOf('place-before=0') === -1, 'WireGuard Road Warrior must not assume pre-existing firewall rules');
     assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-FWD-DROP-IN') !== -1, 'rollback must remove incoming isolation rule');
     var rwForwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
     var rwFinalForwardOrder = [];
-    rwForwardCommands.forEach(function (line) { rwFinalForwardOrder.unshift(line); });
+    rwForwardCommands.forEach(function (line) { rwFinalForwardOrder.push(line); });
     var rwAllowAt = rwFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN-') !== -1; });
     var rwDropAt = rwFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-DROP-IN') !== -1; });
     assert(rwAllowAt !== -1 && rwDropAt > rwAllowAt, 'WireGuard Road Warrior allow rules must precede interface isolation drops');
@@ -2284,9 +2286,11 @@
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-ROUTE') !== -1, 'Router A rollback must remove tagged routes');
     assert(result.rollback.routerB.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router B rollback must be generated independently');
     assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-INPUT-DROP') !== -1, 'Site-to-Site must block router management from the tunnel');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-NAT-ANCHOR') !== -1, 'Site-to-Site must anchor an initially empty NAT chain');
+    assert(result.finalize.routerA.indexOf('place-before=0') === -1, 'WireGuard Site-to-Site must not assume pre-existing firewall rules');
     var s2sForwardCommands = result.finalize.routerA.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
     var s2sFinalForwardOrder = [];
-    s2sForwardCommands.forEach(function (line) { s2sFinalForwardOrder.unshift(line); });
+    s2sForwardCommands.forEach(function (line) { s2sFinalForwardOrder.push(line); });
     var s2sAllowAt = s2sFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN') !== -1; });
     var s2sDropAt = s2sFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-DROP-IN') !== -1; });
     assert(s2sAllowAt !== -1 && s2sDropAt > s2sAllowAt, 'Site-to-Site allow rules must precede tunnel isolation drops');
