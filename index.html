@@ -348,6 +348,37 @@
           </div>
         </div>
 
+        <div class="onboarding-block" id="ipsec-roadwarrior-tool">
+          <h3>IPsec / IKEv2 — دسترسی کاربران با گواهی اختصاصی</h3>
+          <p class="hint">برای Windows، iOS و Android. روتر برای هر دستگاه Certificate و Private Key مستقل می‌سازد؛ فایل PKCS12 رمزگذاری‌شده را مستقیم و امن به همان دستگاه منتقل کنید. رمز Export فقط در فایل محلی جایگزین می‌شود.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <label for="ipsec-rw-version">RouterOS</label><select id="ipsec-rw-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="ipsec-rw-name">شناسه سرویس</label><input id="ipsec-rw-name" value="ike2-rw">
+              <label for="ipsec-rw-endpoint">IP عمومی یا نام DNS گواهی سرور</label><input id="ipsec-rw-endpoint" placeholder="vpn.example.com">
+              <label for="ipsec-rw-wan">WAN Interface</label><input id="ipsec-rw-wan" value="ether1">
+              <label for="ipsec-rw-pool">Pool CIDR اختصاصی VPN</label><input id="ipsec-rw-pool" value="10.77.0.0/24">
+              <label for="ipsec-rw-start">شروع بازه کلاینت‌ها</label><input id="ipsec-rw-start" value="10.77.0.10">
+              <label for="ipsec-rw-end">پایان بازه کلاینت‌ها</label><input id="ipsec-rw-end" value="10.77.0.50">
+              <label for="ipsec-rw-dns">DNS داخلی (اختیاری)</label><input id="ipsec-rw-dns" placeholder="192.168.10.1">
+            </section>
+            <section class="form-row">
+              <label for="ipsec-rw-networks">شبکه‌های داخلی مجاز (هر خط یک CIDR)</label><textarea id="ipsec-rw-networks" rows="4" placeholder="192.168.10.0/24"></textarea>
+              <label for="ipsec-rw-clients">نام دستگاه‌ها (هر خط یک نام یکتا)</label><textarea id="ipsec-rw-clients" rows="5" placeholder="laptop-01&#10;phone-01"></textarea>
+              <label class="check-label"><input type="checkbox" id="ipsec-rw-nat"> روتر پشت NAT بالادست است</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-rw-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-rw-cgnat"> پشت CGNAT است</label>
+            </section>
+          </div>
+          <div class="button-row"><button type="button" class="btn btn-primary" id="btn-ipsec-rw-generate">تولید سرور IKEv2 و گواهی دستگاه‌ها</button></div>
+          <div id="ipsec-rw-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="ipsec-rw-output" class="hidden">
+            <h4>کانفیگ سرور و ساخت Certificateها</h4><textarea id="ipsec-rw-server" rows="15" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-rw-server">دانلود کانفیگ سرور</button>
+            <h4>دستورات Export فایل‌های کلاینت</h4><textarea id="ipsec-rw-exports" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-rw-exports">دانلود دستورات Export</button>
+            <h4>Rollback</h4><textarea id="ipsec-rw-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-rw-rollback">دانلود Rollback</button>
+          </div>
+        </div>
+
         <div class="onboarding-block" id="pptp-legacy-tool">
           <h3>PPTP — سازگاری Legacy (ناامن)</h3>
           <p class="hint"><strong>هشدار:</strong> PPTP دارای ضعف‌های امنیتی شناخته‌شده و رمزنگاری قدیمی MPPE/RC4 است. فقط برای مهاجرت موقت دستگاه قدیمی در شبکه غیرحساس. برای استفاده روزمره WireGuard یا IKEv2 را انتخاب کنید.</p>
