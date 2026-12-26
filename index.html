@@ -178,6 +178,7 @@
               <input id="wg-a-endpoint" type="text" autocomplete="off" placeholder="branch-a.example.com">
               <label for="wg-a-interface">نام Interface اختصاصی WireGuard</label>
               <input id="wg-a-interface" type="text" value="wireguard1" placeholder="wg-site-a">
+              <small class="hint">نام باید روی روتر A آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
               <label for="wg-a-wan">پورت فیزیکی WAN</label>
               <input id="wg-a-wan" type="text" placeholder="ether1">
               <label for="wg-a-port">پورت UDP</label>
@@ -203,6 +204,7 @@
               <input id="wg-b-endpoint" type="text" autocomplete="off" placeholder="branch-b.example.com">
               <label for="wg-b-interface">نام Interface اختصاصی WireGuard</label>
               <input id="wg-b-interface" type="text" value="wireguard1" placeholder="wg-site-b">
+              <small class="hint">نام باید روی روتر B آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
               <label for="wg-b-wan">پورت فیزیکی WAN</label>
               <input id="wg-b-wan" type="text" placeholder="ether1">
               <label for="wg-b-port">پورت UDP</label>
@@ -228,6 +230,17 @@
           </div>
           <div id="wg-pair-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
           <div id="wg-pair-output" class="hidden">
+            <h4>خلاصه طرح و ترتیب اجرا</h4>
+            <pre id="wg-pair-summary" class="code-block" dir="rtl"></pre>
+            <div class="warning-box">
+              پیش از اجرا از هر دو روتر Backup بگیرید (Export و System Backup) و در WinBox/Terminal با Safe Mode فعال کار کنید. ابتدا Bootstrap هر دو روتر، سپس Public Keyهای دو سمت، و در پایان Finalize هر دو روتر را اجرا کنید. برای عیب‌یابی، Last Handshake و RX/TX هر Peer را بررسی کنید.
+            </div>
+            <h4>Rollback — فایل بازگشت هر روتر</h4>
+            <p class="hint">فایل Rollback فقط قواعد و Interfaceهایی را حذف می‌کند که با شناسه همین WireGuard ساخته شده‌اند. آن را فقط روی روتر متناظر اجرا کنید؛ نام Interface باید در روتر از قبل آزاد بوده باشد.</p>
+            <div class="form-grid">
+              <div><strong>Router A</strong><textarea id="wg-a-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-wg-a-rollback">دانلود Rollback Router A</button></div>
+              <div><strong>Router B</strong><textarea id="wg-b-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-wg-b-rollback">دانلود Rollback Router B</button></div>
+            </div>
             <h4>Bootstrap — ابتدا این دو فایل را اجرا کنید</h4>
             <div class="form-grid">
               <div><strong>Router A</strong><textarea id="wg-a-bootstrap" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-a-bootstrap">دریافت فایل Router A</button></div>
