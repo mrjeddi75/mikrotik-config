@@ -2121,6 +2121,78 @@
     assert(!pair.ok && !pair.finalize, 'overlapping LANs must fail closed');
   });
 
+
+  test('Phase 5.2.2 WireGuard Road Warrior: ابتدا Bootstrap بدون کلید سرور تولید می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.peers = [{ name: 'laptop', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(result.ok && result.stage === 'bootstrap', 'bootstrap stage should be returned before server public key');
+    assert(result.bootstrap.indexOf('/interface wireguard add') !== -1, 'server interface should be created');
+    assert(result.bootstrap.indexOf('private-key=') === -1, 'bootstrap must not contain private key');
+    assert(!result.server && result.clients.length === 0, 'final outputs must wait for server public key');
+  });
+
+  test('Phase 5.2.2 WireGuard Road Warrior: Split Tunnel، Peer مستقل و دستور لغو تولید می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(result.ok && result.stage === 'finalize', result.error || 'finalize expected');
+    assert(result.server.indexOf('allowed-address=10.77.0.2/32') !== -1, 'peer must be restricted to its own /32');
+    assert(result.server.indexOf('in-interface=ether1 protocol=udp dst-port=51820') !== -1, 'WAN UDP listener rule missing');
+    assert(result.server.indexOf('chain=forward in-interface=wireguard1 src-address=10.77.0.2/32 dst-address=192.168.1.0/24') !== -1, 'client-to-LAN rule missing');
+    assert(result.server.indexOf('chain=forward out-interface=wireguard1 src-address=192.168.1.0/24 dst-address=10.77.0.2/32') !== -1, 'LAN-to-client rule missing');
+    assert(result.server.indexOf('private-key=') === -1 && result.server.indexOf('preshared-key=') === -1, 'router output must not contain secrets');
+    assertEq(result.clients.length, 1, 'one client config expected');
+    assert(result.clients[0].config.indexOf('PrivateKey = REPLACE_LOCALLY_WITH_DEVICE_PRIVATE_KEY') !== -1, 'client private key must remain a local placeholder');
+    assert(result.clients[0].config.indexOf('AllowedIPs = 192.168.1.0/24') !== -1, 'client must use selected split tunnel networks');
+    assert(result.clients[0].config.indexOf('0.0.0.0/0') === -1 && result.clients[0].config.indexOf('::/0') === -1, 'full tunnel must not be generated');
+    assert(result.clients[0].revoke.indexOf('public-key=') !== -1, 'peer revocation command missing');
+  });
+
+  test('Phase 5.2.2 WireGuard Road Warrior: ورودی‌های ناامن و Peer تکراری fail-closed هستند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.peers = [
+      { name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' },
+      { name: 'phone-01', tunnelAddress: '10.77.0.2/32', publicKey: 'C'.repeat(43) + '=' }
+    ];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'duplicate peer address must be rejected');
+    cfg.vpn.peers[1].tunnelAddress = '10.77.0.3/32';
+    cfg.vpn.peers[1].name = 'bad; /system reset';
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'command injection in peer name must be rejected');
+    cfg.vpn.peers[1].name = 'phone-01';
+    cfg.vpn.peers[1].publicKey = 'not-a-key';
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'invalid public key must be rejected');
+  });
+
+  test('Phase 5.2.2 WireGuard Road Warrior: Guest VLAN از طریق VPN قابل دور زدن نیست', function () {
+    var cfg = vlanCfg();
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.20.0/24'];
+    cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'guest VLAN must remain blocked from Road Warrior');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
