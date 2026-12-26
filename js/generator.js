@@ -1280,6 +1280,7 @@
       keys[peer.publicKey] = true;
       peers.push({ name: name, address: pr.ip + '/32', publicKey: String(peer.publicKey).trim() });
     }
+    if (p.clientDns && !validIPv4(p.clientDns)) return fail('DNS کلاینت باید یک آدرس IPv4 معتبر باشد.');
     var serverPublicKey = String(p.localPublicKey || '').trim();
     if (serverPublicKey && !validKey(serverPublicKey)) return fail('Public Key سرور نامعتبر است.');
     var base = JSON.parse(JSON.stringify(cfg));
