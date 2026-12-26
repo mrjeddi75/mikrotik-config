@@ -1277,6 +1277,26 @@
         return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
       });
     }
+    function publicIPv4(value) {
+      var text = String(value || ''), parts = text.split('.');
+      var allNumeric = parts.length > 0 && parts.every(function (part) {
+        return part.length > 0 && part.split('').every(function (ch) { return ch >= '0' && ch <= '9'; });
+      });
+      if (!allNumeric) return true;
+      if (parts.length !== 4) return false;
+      var octets = parts.map(Number);
+      if (octets.some(function (n) { return n < 0 || n > 255; })) return false;
+      var a = octets[0], b = octets[1];
+      if (a === 10 || a === 127 || a === 0 || a >= 224) return false;
+      if (a === 172 && b >= 16 && b <= 31) return false;
+      if (a === 192 && b === 168) return false;
+      if (a === 169 && b === 254) return false;
+      if (a === 100 && b >= 64 && b <= 127) return false;
+      if (a === 192 && b === 0 && octets[2] === 2) return false;
+      if (a === 198 && (b === 18 || b === 19 || (b === 51 && octets[2] === 100))) return false;
+      if (a === 203 && b === 0 && octets[2] === 113) return false;
+      return true;
+    }
     function validIPv4(value) {
       var parts = String(value || '').split('.');
       return parts.length === 4 && parts.every(function (x) {
@@ -1298,7 +1318,9 @@
       }));
     if (reservedInterfaces.filter(Boolean).indexOf(p.interfaceName) !== -1) return fail('نام Interface WireGuard باید با WAN، LAN، Bridge و پورت‌های فیزیکی متفاوت باشد.');
     if (!validPort(p.listenPort)) return fail('پورت UDP باید بین 1 تا 65535 باشد.');
-    if (!validHost(p.publicEndpointAddress)) return fail('IP عمومی یا DDNS سرور نامعتبر است.');
+    if (!validHost(p.publicEndpointAddress) || !publicIPv4(p.publicEndpointAddress)) return fail('Endpoint باید IP عمومی قابل مسیریابی یا DDNS عمومی باشد؛ IP خصوصی، CGNAT و آدرس رزروشده مجاز نیست.');
+    if (p.cgnat === true) return fail('CGNAT اتصال ورودی مستقیم WireGuard را مسدود می‌کند؛ از ISP یک IPv4 عمومی بگیرید یا از معماری واسط استفاده کنید.');
+    if (p.behindNat === true && p.portForwardConfirmed !== true) return fail('روتر پشت NAT است؛ ابتدا UDP port را از مودم/فایروال بالادست به IP داخلی MikroTik هدایت و تأیید کنید.');
     var wan = String(p.wanInterface || (cfg.wan && (cfg.wan.name || cfg.wan.interface)) || '').trim();
     if (!/^[A-Za-z0-9_.-]{1,31}$/.test(wan)) return fail('نام Interface سمت WAN معتبر نیست؛ در PPPoE نام Interface PPPoE را وارد کنید.');
     var tunnel = require_cidr(p.tunnelAddress);
@@ -1379,6 +1401,10 @@
       '# /interface wireguard print detail where name=' + p.interfaceName,
       '# سپس Public Key را در فیلد localPublicKey وارد و دوباره تولید کنید.'
     ];
+    if (p.behindNat === true) {
+      bootstrapLines.push('# NAT بالادست: UDP/' + Number(p.listenPort) + ' را به IP داخلی همین MikroTik هدایت کنید؛ External UDP port باید با Listen Port هماهنگ باشد.');
+      bootstrapLines.push('# برای IP داخلی MikroTik، DHCP reservation یا IP ثابت در مودم بالادست تنظیم کنید.');
+    }
     var bootstrap = baseText + bootstrapLines.join('\n') + '\n';
     var rwTag = 'WG-RW-' + p.interfaceName;
     var rollbackLines = [
