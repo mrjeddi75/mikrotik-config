@@ -1,0 +1,195 @@
+/* IPsec/IKEv2 Site-to-Site and explicitly legacy PPTP helpers.
+ * No secrets are collected or persisted. PSK/password placeholders must be replaced
+ * locally by the operator after downloading the generated scripts.
+ */
+(function (root, factory) {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory();
+  else root.MikroTikLegacyVpn = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function q(x) { return '"' + String(x).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }
+  function safeName(x) { return /^[A-Za-z0-9_.-]{1,28}$/.test(String(x || '')); }
+  function validIPv4(x) {
+    var p = String(x || '').split('.');
+    return p.length === 4 && p.every(function (v) {
+      return /^\d{1,3}$/.test(v) && Number(v) >= 0 && Number(v) <= 255 &&
+        !(v.length > 1 && v[0] === '0');
+    });
+  }
+  function ipNumber(ip) {
+    return ip.split('.').reduce(function (n, v) { return n * 256 + Number(v); }, 0);
+  }
+  function cidr(x) {
+    var p = String(x || '').split('/');
+    if (p.length !== 2 || !validIPv4(p[0]) || !/^\d{1,2}$/.test(p[1])) return null;
+    var prefix = Number(p[1]);
+    if (prefix < 1 || prefix > 32) return null;
+    var size = Math.pow(2, 32 - prefix), ip = ipNumber(p[0]), start = Math.floor(ip / size) * size;
+    return { start: start, end: start + size - 1, prefix: prefix, ip: ip };
+  }
+  function overlap(a, b) { return a.start <= b.end && b.start <= a.end; }
+  function publicIp(x) {
+    if (!validIPv4(x)) return false;
+    var p = x.split('.').map(Number), a = p[0], b = p[1];
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 192 && b === 0 && p[2] === 2) return false;
+    if (a === 198 && (b === 18 || b === 19 || (b === 51 && p[2] === 100))) return false;
+    if (a === 203 && b === 0 && p[2] === 113) return false;
+    return true;
+  }
+  function fail(error) { return { ok: false, error: error }; }
+
+  function validateIpsecPair(a, b) {
+    if (!a || !b) return ['هر دو پیکربندی روتر لازم است.'];
+    var errors = [];
+    [a, b].forEach(function (c, i) {
+      var label = i === 0 ? 'Router A' : 'Router B', p = c.vpn || {};
+      if (['6', '7'].indexOf(String(c.routerosVersion)) === -1) errors.push(label + ': نسخه RouterOS باید 6 یا 7 باشد.');
+      if (c.multiWan && c.multiWan.enabled) errors.push(label + ': ترکیب Multi-WAN و IPsec تا پیاده‌سازی Policy Routing مسدود است.');
+      if (p.protocol !== 'ipsec-ikev2' || p.mode !== 'site-to-site') errors.push(label + ': پروتکل باید IPsec/IKEv2 و حالت Site-to-Site باشد.');
+      if (!safeName(p.ipsecName || 'ipsec-s2s')) errors.push(label + ': نام IPsec نامعتبر است.');
+      if (!publicIp(p.publicEndpointAddress)) errors.push(label + ': برای Endpoint فقط IPv4 عمومی مستقیم وارد کنید؛ DDNS باید پیش از تولید به IP عمومی resolve شود.');
+      if (p.cgnat === true) errors.push(label + ': CGNAT برای اتصال ورودی مستقیم مناسب نیست.');
+      if (p.behindNat === true && p.portForwardConfirmed !== true) errors.push(label + ': NAT بالادست است؛ UDP 500/4500 و ESP باید به MikroTik هدایت شوند.');
+      if (!/^[A-Za-z0-9_.-]{1,31}$/.test(String(p.wanInterface || ''))) errors.push(label + ': نام Interface سمت WAN نامعتبر است.');
+      var locals = Array.isArray(p.localNetworks) ? p.localNetworks : [];
+      var remotes = Array.isArray(p.remoteNetworks) ? p.remoteNetworks : [];
+      if (!locals.length || locals.some(function (n) { return !cidr(n); })) errors.push(label + ': شبکه‌های محلی باید IPv4 CIDR معتبر باشند.');
+      if (!remotes.length || remotes.some(function (n) { return !cidr(n); })) errors.push(label + ': شبکه‌های سمت مقابل باید IPv4 CIDR معتبر باشند.');
+      var all = locals.concat(remotes).map(cidr).filter(Boolean);
+      for (var x = 0; x < all.length; x++) for (var y = x + 1; y < all.length; y++) {
+        if (overlap(all[x], all[y])) errors.push(label + ': شبکه‌های محلی و راه‌دور نباید هم‌پوشانی داشته باشند.');
+      }
+    });
+    if (a && b && a.vpn && b.vpn) {
+      if (a.vpn.publicEndpointAddress === b.vpn.publicEndpointAddress) errors.push('Endpoint دو روتر نباید یکسان باشد.');
+      var an = a.vpn.localNetworks || [], ar = a.vpn.remoteNetworks || [];
+      var bn = b.vpn.localNetworks || [], br = b.vpn.remoteNetworks || [];
+      if (JSON.stringify(an.slice().sort()) !== JSON.stringify(br.slice().sort()) ||
+          JSON.stringify(ar.slice().sort()) !== JSON.stringify(bn.slice().sort())) {
+        errors.push('شبکه‌های Local/Remote دو روتر باید دقیقاً معکوس یکدیگر باشند.');
+      }
+      if (a.vpn.listenPort && Number(a.vpn.listenPort) !== 500) errors.push('IKEv2 در این مولد از پورت استاندارد UDP/500 و NAT-T UDP/4500 استفاده می‌کند.');
+      if (b.vpn.listenPort && Number(b.vpn.listenPort) !== 500) errors.push('IKEv2 در این مولد از پورت استاندارد UDP/500 و NAT-T UDP/4500 استفاده می‌کند.');
+    }
+    return errors;
+  }
+
+  function generateIpsecSiteToSitePair(configA, configB) {
+    var errors = validateIpsecPair(configA, configB);
+    if (errors.length) return fail(errors.join('\n'));
+    var a = clone(configA), b = clone(configB), pa = a.vpn, pb = b.vpn;
+    function build(local, remote, side) {
+      var p = local.vpn, other = remote.vpn, version = String(local.routerosVersion);
+      var name = p.ipsecName || 'ipsec-s2s', tag = 'IPSEC-' + name + '-' + side;
+      var peer = name + '-peer', profile = name + '-profile', proposal = name + '-proposal';
+      var identity = name + '-identity';
+      var lines = [
+        '# IPsec/IKEv2 Site-to-Site — RouterOS v' + version + ' — ' + side,
+        '# PSK را فقط در همین فایل محلی، پیش از Import، با یک Secret تصادفی قوی جایگزین کنید.',
+        '# مقدار placeholder محرمانه نیست و نباید در JSON یا چت ذخیره شود.',
+        '/ip ipsec profile add name=' + q(profile) + ' hash-algorithm=sha256 enc-algorithm=aes-256 dh-group=modp2048 nat-traversal=yes dpd-interval=30s dpd-maximum-failures=5 comment=' + q(tag + '-PROFILE'),
+        '/ip ipsec proposal add name=' + q(proposal) + ' auth-algorithms=sha256 enc-algorithms=aes-256-cbc pfs-group=modp2048 lifetime=1h comment=' + q(tag + '-PROPOSAL'),
+        '/ip ipsec peer add name=' + q(peer) + ' address=' + other.publicEndpointAddress + '/32 exchange-mode=ike2 profile=' + q(profile) + ' send-initial-contact=yes comment=' + q(tag + '-PEER'),
+        '/ip ipsec identity add peer=' + q(peer) + ' auth-method=pre-shared-key secret="REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK" generate-policy=no comment=' + q(tag + '-IDENTITY')
+      ];
+      p.localNetworks.forEach(function (src, i) {
+        p.remoteNetworks.forEach(function (dst, j) {
+          lines.push('/ip ipsec policy add peer=' + q(peer) + ' src-address=' + src + ' dst-address=' + dst +
+            ' tunnel=yes action=encrypt level=require ipsec-protocols=esp proposal=' + q(proposal) +
+            ' comment=' + q(tag + '-POLICY-' + (i + 1) + '-' + (j + 1)));
+          lines.push('/ip firewall nat add chain=srcnat src-address=' + src + ' dst-address=' + dst +
+            ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1) + '-' + (j + 1)));
+        });
+      });
+      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept place-before=0 comment=' + q(tag + '-IKE'));
+      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP'));
+      lines.push('# دسترسی مدیریتی روتر از تونل باز نمی‌شود؛ فقط شبکه‌های policy شده رمزنگاری می‌شوند.');
+      lines.push('# NTP روی هر دو روتر فعال و ساعت‌ها همگام باشند.');
+      return lines.join('\n') + '\n';
+    }
+    function rollback(local, side) {
+      var p = local.vpn, tag = 'IPSEC-' + (p.ipsecName || 'ipsec-s2s') + '-' + side;
+      return [
+        '# Rollback فقط برای اشیای دارای Comment tag همین تونل',
+        '/ip firewall filter remove [find where comment~' + q(tag + '-IKE') + ']',
+        '/ip firewall filter remove [find where comment~' + q(tag + '-ESP') + ']',
+        '/ip firewall nat remove [find where comment~' + q(tag + '-NAT-') + ']',
+        '/ip ipsec policy remove [find where comment~' + q(tag + '-POLICY-') + ']',
+        '/ip ipsec identity remove [find where comment=' + q(tag + '-IDENTITY') + ']',
+        '/ip ipsec peer remove [find where comment=' + q(tag + '-PEER') + ']',
+        '/ip ipsec proposal remove [find where comment=' + q(tag + '-PROPOSAL') + ']',
+        '/ip ipsec profile remove [find where comment=' + q(tag + '-PROFILE') + ']'
+      ].join('\n') + '\n';
+    }
+    return {
+      ok: true,
+      routerA: build(a, b, 'A'),
+      routerB: build(b, a, 'B'),
+      rollbackA: rollback(a, 'A'),
+      rollbackB: rollback(b, 'B'),
+      warning: 'قبل از Import، placeholder مربوط به PSK را در دو فایل محلی با دقیقاً یک Secret تصادفی قوی جایگزین کنید. هرگز Secret را در ابزار یا JSON وارد نکنید.'
+    };
+  }
+
+  function validatePptpServer(p) {
+    var errors = [];
+    p = p || {};
+    if (p.enabled !== true) errors.push('برای تولید PPTP باید گزینه فعال‌سازی را تأیید کنید.');
+    if (p.acknowledgeInsecure !== true) errors.push('PPTP ناامن و منسوخ است؛ برای تولید باید هشدار Legacy را صریحاً تأیید کنید.');
+    if (!safeName(p.username)) errors.push('نام کاربر PPTP نامعتبر است؛ فقط حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط.');
+    if (!validIPv4(p.localAddress) || !validIPv4(p.remoteAddress) || p.localAddress === p.remoteAddress) errors.push('Local Address و Remote Address باید دو IPv4 معتبر و متفاوت باشند.');
+    if (!Array.isArray(p.allowedNetworks) || !p.allowedNetworks.length || p.allowedNetworks.some(function (x) { return !cidr(x); })) errors.push('حداقل یک شبکه مجاز IPv4 CIDR لازم است.');
+    if (!/^[A-Za-z0-9_.-]{1,31}$/.test(String(p.wanInterface || ''))) errors.push('نام Interface سمت WAN نامعتبر است.');
+    if (p.routerosVersion && ['6', '7'].indexOf(String(p.routerosVersion)) === -1) errors.push('نسخه RouterOS باید 6 یا 7 باشد.');
+    return errors;
+  }
+
+  function generatePptpLegacyServer(p) {
+    var errors = validatePptpServer(p);
+    if (errors.length) return fail(errors.join('\n'));
+    var name = p.username, profile = 'pptp-legacy-' + name, tag = 'PPTP-LEGACY-' + name;
+    var lines = [
+      '# هشدار امنیتی: PPTP/MPPE قدیمی و ضعیف است؛ فقط برای سازگاری موقت با دستگاه قدیمی.',
+      '# از این تونل برای شبکه حساس، دسترسی مدیریتی یا عبور اطلاعات محرمانه استفاده نکنید.',
+      '# قبل از Import، REPLACE... را در همین فایل محلی با رمز قوی و یکتا جایگزین کنید.',
+      '/ppp profile add name=' + q(profile) + ' local-address=' + p.localAddress + ' remote-address=' + p.remoteAddress + ' use-encryption=required only-one=yes comment=' + q(tag + '-PROFILE'),
+      '/ppp secret add name=' + q(name) + ' password="REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD" service=pptp profile=' + q(profile) + ' address-list=' + q('PPTP-LEGACY-' + name) + ' comment=' + q(tag + '-USER'),
+      '/interface pptp-server server set enabled=yes authentication=mschap2 default-profile=' + q(profile) + ' max-mtu=1460 max-mru=1460',
+      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=tcp dst-port=1723 action=accept place-before=0 comment=' + q(tag + '-TCP'),
+      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=gre action=accept place-before=0 comment=' + q(tag + '-GRE')
+    ];
+    p.allowedNetworks.forEach(function (network, i) {
+      lines.push('/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) +
+        ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-FWD-' + (i + 1)));
+    });
+    lines.push('# فقط دسترسی به شبکه‌های بالا مجاز شده؛ دسترسی مدیریتی به خود روتر عمداً باز نشده است.');
+    lines.push('# PPTP از TCP/1723 و GRE (IP protocol 47) استفاده می‌کند؛ هر دو باید از NAT/Firewall بالادست عبور کنند.');
+    return {
+      ok: true,
+      server: lines.join('\n') + '\n',
+      rollback: [
+        '# Rollback فقط کاربر و قواعد ساخته‌شده با همین نام را حذف می‌کند.',
+        '/ip firewall filter remove [find where comment~' + q(tag + '-') + ']',
+        '/ppp secret remove [find where comment=' + q(tag + '-USER') + ']',
+        '/ppp profile remove [find where comment=' + q(tag + '-PROFILE') + ']',
+        '# برای غیرفعال‌کردن PPTP Server، ابتدا مطمئن شوید هیچ کاربر Legacy دیگری به آن وابسته نیست؛ سپس دستی اجرا کنید:',
+        '# /interface pptp-server server set enabled=no'
+      ].join('\n') + '\n',
+      warning: 'PPTP ناامن است؛ برای استفاده موقت و محدود به شبکه غیرحساس. پس از مهاجرت به IKEv2 یا WireGuard، حساب و سرویس را حذف/غیرفعال کنید.'
+    };
+  }
+
+  return {
+    validateIpsecPair: validateIpsecPair,
+    generateIpsecSiteToSitePair: generateIpsecSiteToSitePair,
+    validatePptpServer: validatePptpServer,
+    generatePptpLegacyServer: generatePptpLegacyServer
+  };
+});
