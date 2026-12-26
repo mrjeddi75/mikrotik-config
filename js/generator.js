@@ -237,15 +237,26 @@
     return list;
   }
 
+  function firewallAnchorCommands(menu, chain, comment, variable) {
+    return [
+      ':local ' + variable + ' [' + menu + ' find where chain=' + chain + ']',
+      ':if ([:len $' + variable + '] > 0) do={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' place-before=[:pick $' + variable + ' 0] } else={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' }'
+    ];
+  }
+  function firewallAnchorPlace(comment) { return ' place-before=[find where comment=' + q(comment) + ']'; }
+  function firewallAnchorRemove(menu, comment) { return menu + ' remove [find where comment=' + q(comment) + ']'; }
+
   function natSection(cfg, extraSrc) {
     var out = [];
     out.push('# --- NAT (دسترسی به اینترنت) ---');
     if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') {
-      var vp = cfg.vpn;
+      var vp = cfg.vpn, natAnchor = 'WG-S2S-' + vp.interfaceName + '-NAT-ANCHOR';
+      out.push.apply(out, firewallAnchorCommands('/ip firewall nat', 'srcnat', natAnchor, 'wgS2sNatRules'));
       ((vp.access && vp.access.allowedNetworks) || []).forEach(function (local) { (vp.remoteNetworks || []).forEach(function (remote) {
-        out.push('/ip firewall nat add chain=srcnat src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WG-S2S-' + vp.interfaceName + '-NAT-LOCAL-REMOTE'));
-        out.push('/ip firewall nat add chain=srcnat src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WG-S2S-' + vp.interfaceName + '-NAT-REMOTE-LOCAL'));
+        out.push('/ip firewall nat add chain=srcnat src-address=' + local + ' dst-address=' + remote + ' action=accept' + firewallAnchorPlace(natAnchor) + ' comment=' + q('WG-S2S-' + vp.interfaceName + '-NAT-LOCAL-REMOTE'));
+        out.push('/ip firewall nat add chain=srcnat src-address=' + remote + ' dst-address=' + local + ' action=accept' + firewallAnchorPlace(natAnchor) + ' comment=' + q('WG-S2S-' + vp.interfaceName + '-NAT-REMOTE-LOCAL'));
       }); });
+      out.push(firewallAnchorRemove('/ip firewall nat', natAnchor));
     }
     out.push('# masquerade آدرس شبکه‌ی داخلی را برای خروج به اینترنت ترجمه می‌کند (در هر دو نسخه یکسان).');
     if (cfg.nat && cfg.nat.masquerade === false) {
@@ -767,11 +778,24 @@
     }
     out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('WG-S2S-' + p.interfaceName + '-PEER'));
     (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('WG-S2S-' + p.interfaceName + '-ROUTE')); });
-    if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-INPUT'));
+    var inputAnchor = 'WG-S2S-' + p.interfaceName + '-INPUT-ANCHOR';
+    var forwardAnchor = 'WG-S2S-' + p.interfaceName + '-FORWARD-ANCHOR';
+    out.push.apply(out, firewallAnchorCommands('/ip firewall filter', 'input', inputAnchor, 'wgS2sInputRules'));
+    out.push.apply(out, firewallAnchorCommands('/ip firewall filter', 'forward', forwardAnchor, 'wgS2sForwardRules'));
+    if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) {
+      out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept' + firewallAnchorPlace(inputAnchor) + ' comment=' + q('WG-S2S-' + p.interfaceName + '-INPUT'));
+    }
+    out.push('/ip firewall filter add chain=input in-interface=' + p.interfaceName + ' action=drop' + firewallAnchorPlace(inputAnchor) + ' comment=' + q('WG-S2S-' + p.interfaceName + '-INPUT-DROP'));
+    var forwardRules = [];
     ((p.access && p.access.allowedNetworks) || []).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
-      out.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-IN'));
-      out.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-OUT'));
+      forwardRules.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept' + firewallAnchorPlace(forwardAnchor) + ' comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-IN'));
+      forwardRules.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept' + firewallAnchorPlace(forwardAnchor) + ' comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-OUT'));
     }); });
+    forwardRules.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' action=drop' + firewallAnchorPlace(forwardAnchor) + ' comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-DROP-IN'));
+    forwardRules.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' action=drop' + firewallAnchorPlace(forwardAnchor) + ' comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-DROP-OUT'));
+    forwardRules.forEach(function (rule) { out.push(rule); });
+    out.push(firewallAnchorRemove('/ip firewall filter', inputAnchor));
+    out.push(firewallAnchorRemove('/ip firewall filter', forwardAnchor));
     out.push('# اینترفیس WireGuard عضو LAN یا Interface List مدیریت نمی‌شود؛ دسترسی مدیریتی از تونل باز نیست.');
     out.push('# سمت مقابل باید به‌صورت معکوس تنظیم شود و Public Key این روتر را به‌عنوان Peer ثبت کند.');
     return [{ title: 'WireGuard Site-to-Site', lines: out }];
