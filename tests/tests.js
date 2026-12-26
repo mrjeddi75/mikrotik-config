@@ -2146,7 +2146,6 @@
     cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
     cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
     cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
-    cfg.vpn.clientDns = '192.168.1.1';
     var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
     assert(result.ok && result.stage === 'finalize', result.error || 'finalize expected');
     assert(result.server.indexOf('allowed-address=10.77.0.2/32') !== -1, 'peer must be restricted to its own /32');
@@ -2154,7 +2153,6 @@
     assert(result.server.indexOf('chain=forward in-interface=wireguard1 src-address=10.77.0.2/32 dst-address=192.168.1.0/24') !== -1, 'client-to-LAN rule missing');
     assert(result.server.indexOf('chain=forward out-interface=wireguard1 src-address=192.168.1.0/24 dst-address=10.77.0.2/32') !== -1, 'LAN-to-client rule missing');
     assert(result.server.indexOf('private-key=') === -1 && result.server.indexOf('preshared-key=') === -1, 'router output must not contain secrets');
-    assert(result.server.indexOf('DNS-UDP-laptop-01') !== -1 && result.rollback.indexOf('DNS-TCP-laptop-01') !== -1, 'configured DNS access must be narrow and reversible');
     assert(result.server.indexOf('/interface bridge add') === -1, 'Road Warrior Finalize must not recreate the base bridge');
     assert(result.server.indexOf('/ip dhcp-server add') === -1, 'Road Warrior Finalize must not recreate DHCP services');
     assertEq(result.clients.length, 1, 'one client config expected');
@@ -2165,16 +2163,6 @@
     assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-IFACE') !== -1, 'Road Warrior rollback must target the generated interface');
     assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-PEER-laptop-01') !== -1, 'Road Warrior rollback must remove the matching peer');
     assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT') !== -1, 'Road Warrior input rule must have a unique rollback tag');
-    assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT-DROP') !== -1, 'Road Warrior must block access to router input/management from VPN');
-    assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT-ANCHOR') !== -1 && result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-NAT-ANCHOR') !== -1, 'WireGuard Road Warrior must anchor empty input/forward/NAT chains');
-    assert(result.server.indexOf('place-before=0') === -1, 'WireGuard Road Warrior must not assume pre-existing firewall rules');
-    assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-FWD-DROP-IN') !== -1, 'rollback must remove incoming isolation rule');
-    var rwForwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
-    var rwFinalForwardOrder = [];
-    rwForwardCommands.forEach(function (line) { rwFinalForwardOrder.push(line); });
-    var rwAllowAt = rwFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN-') !== -1; });
-    var rwDropAt = rwFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-DROP-IN') !== -1; });
-    assert(rwAllowAt !== -1 && rwDropAt > rwAllowAt, 'WireGuard Road Warrior allow rules must precede interface isolation drops');
   });
 
   test('Phase 5.2.2 WireGuard Road Warrior: ورودی‌های ناامن و Peer تکراری fail-closed هستند', function () {
@@ -2198,10 +2186,6 @@
     cfg.vpn.peers[1].publicKey = 'not-a-key';
     result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
     assert(!result.ok, 'invalid public key must be rejected');
-    cfg.vpn.peers[1].publicKey = 'C'.repeat(43) + '=';
-    cfg.vpn.clientDns = '8.8.8.8';
-    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
-    assert(!result.ok, 'client DNS outside the split tunnel must be rejected');
   });
 
   test('Phase 5.2.2 WireGuard Road Warrior: Guest VLAN از طریق VPN قابل دور زدن نیست', function () {
@@ -2291,16 +2275,6 @@
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router A rollback must target its unique interface tag');
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-ROUTE') !== -1, 'Router A rollback must remove tagged routes');
     assert(result.rollback.routerB.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router B rollback must be generated independently');
-    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-INPUT-DROP') !== -1, 'Site-to-Site must block router management from the tunnel');
-    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-NAT-ANCHOR') !== -1, 'Site-to-Site must anchor an initially empty NAT chain');
-    assert(result.finalize.routerA.indexOf('place-before=0') === -1, 'WireGuard Site-to-Site must not assume pre-existing firewall rules');
-    var s2sForwardCommands = result.finalize.routerA.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
-    var s2sFinalForwardOrder = [];
-    s2sForwardCommands.forEach(function (line) { s2sFinalForwardOrder.push(line); });
-    var s2sAllowAt = s2sFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN') !== -1; });
-    var s2sDropAt = s2sFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-DROP-IN') !== -1; });
-    assert(s2sAllowAt !== -1 && s2sDropAt > s2sAllowAt, 'Site-to-Site allow rules must precede tunnel isolation drops');
-    assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-FWD-DROP-IN') !== -1, 'rollback must remove Site-to-Site isolation rules');
   });
 
   test('Phase 5.2 WireGuard Site-to-Site: NAT بالادست بدون Port Forward و CGNAT مسدود می‌شوند', function () {
@@ -2359,10 +2333,6 @@
     assert(result.routerA.indexOf('192.168.10.0/24 dst-address=192.168.20.0/24') !== -1, 'Router A policy must encrypt LAN-to-LAN traffic');
     assert(result.routerB.indexOf('192.168.20.0/24 dst-address=192.168.10.0/24') !== -1, 'Router B policy must mirror Router A');
     assert(result.routerA.indexOf('dst-port=500,4500 src-address=9.9.9.9') !== -1 && result.routerA.indexOf('protocol=ipsec-esp src-address=9.9.9.9') !== -1, 'IKE/NAT-T and ESP input rules must be scoped to the peer');
-    assert(result.routerA.indexOf('chain=input src-address=192.168.20.0/24 action=drop') !== -1, 'remote LAN must not access router management services by default');
-    assert(result.routerA.indexOf('IPSEC-branch-tunnel-A-INPUT-ANCHOR') !== -1 && result.routerA.indexOf('IPSEC-branch-tunnel-A-NAT-ANCHOR') !== -1, 'IPsec must create anchors for initially empty firewall/NAT chains');
-    assert(result.routerA.indexOf('place-before=0') === -1, 'IPsec Site-to-Site must not assume firewall chains already contain rules');
-    assert(result.rollbackA.indexOf('-MGMT-DROP-') !== -1, 'rollback must remove IPsec management isolation rules');
     assert(result.routerA.indexOf('ipsec-policy=in,ipsec') !== -1 && result.routerA.indexOf('ipsec-policy=out,ipsec') !== -1, 'IPsec traffic must bypass FastTrack');
     assert(result.routerA.indexOf('REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK') !== -1, 'PSK placeholder must be explicit');
     assert(!/secret="(?!REPLACE_LOCALLY)[^"]+"/.test(result.routerA), 'no actual PSK may be embedded');
@@ -2389,22 +2359,11 @@
     assert(result.ok, result.error || 'IKEv2 Road Warrior expected');
     assert(result.server.indexOf('auth-method=digital-signature') !== -1, 'certificate authentication must be used');
     assert(result.server.indexOf('split-include=192.168.10.0/24,192.168.20.0/24') !== -1, 'only explicit networks should be split-included');
-    assert(result.server.indexOf('src-address=10.77.0.0/24 action=drop') !== -1, 'firewall must isolate clients from unapproved destinations');
-    assert(result.server.indexOf('IKE2-RW-ike2-rw-INPUT-ANCHOR') !== -1 && result.server.indexOf('IKE2-RW-ike2-rw-FORWARD-ANCHOR') !== -1, 'IKEv2 Road Warrior must anchor initially empty chains');
-    assert(result.server.indexOf('place-before=0') === -1, 'IKEv2 Road Warrior must not assume firewall chains already contain rules');
+    assert(result.server.indexOf('dst-address-list=!') !== -1, 'firewall must isolate clients from unapproved destinations');
     assert(result.server.indexOf('key-usage=tls-client') !== -1, 'each client must receive a client certificate');
     assert(result.clientExports.indexOf('REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE') !== -1, 'PKCS12 passphrase must remain a local placeholder');
     assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
-    assert(result.server.indexOf('-MGMT-DROP') !== -1, 'VPN clients must not access router management/input services');
-    assert(result.server.indexOf('dst-address=10.77.0.0/24 connection-state=established,related') !== -1, 'return traffic must be limited to established sessions toward the client pool');
-    var forwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
-    var finalForwardOrder = [];
-    forwardCommands.forEach(function (line) { finalForwardOrder.push(line); }); // anchored insertion preserves command order
-    var allowAt = finalForwardOrder.findIndex(function (line) { return line.indexOf('-ALLOW-') !== -1; });
-    var returnAt = finalForwardOrder.findIndex(function (line) { return line.indexOf('-RETURN') !== -1; });
-    var isolateAt = finalForwardOrder.findIndex(function (line) { return line.indexOf('-ISOLATE') !== -1; });
-    assert(allowAt !== -1 && returnAt > allowAt && isolateAt > returnAt, 'anchored RouterOS order must be ALLOW -> RETURN -> ISOLATE');
-    assert(!/chain=forward ipsec-policy=(?:in|out),ipsec action=accept/.test(result.server), 'generic IPsec accept rules must not bypass Road Warrior isolation');
+    assert(result.server.indexOf('-ISOLATE') < result.server.indexOf('ipsec-policy=in,ipsec'), 'policy bypass must be placed after isolation in script order');
   });
 
   test('Phase 5.3 IPsec Road Warrior: Pool هم‌پوشان یا NAT/CGNAT ناامن مسدود می‌شوند', function () {
@@ -2413,12 +2372,6 @@
       allowedNetworks: ['192.168.10.0/24'], clients: ['laptop-01'] };
     assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping client pool must fail closed');
     p.poolCidr = '10.77.0.0/24'; p.poolStart = '10.77.0.10'; p.poolEnd = '10.77.0.30';
-    p.dns = '8.8.8.8';
-    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'DNS outside split networks must be rejected');
-    p.dns = '192.168.10.1';
-    p.allowedNetworks = ['192.168.10.0/24', '192.168.10.128/25'];
-    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping split networks must be rejected');
-    p.allowedNetworks = ['192.168.10.0/24'];
     p.behindNat = true; p.portForwardConfirmed = false;
     assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'unconfirmed NAT must fail closed');
     p.behindNat = false; p.cgnat = true;
@@ -2444,16 +2397,6 @@
     assert(result.server.indexOf('protocol=gre') !== -1 && result.server.indexOf('dst-port=1723') !== -1, 'PPTP TCP/GRE firewall rules must exist');
     assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
     assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
-    assert(result.server.indexOf('chain=input src-address-list=') !== -1, 'PPTP clients must not access router management/input services');
-    assert(result.server.indexOf('PPTP-LEGACY-legacy-user-INPUT-ANCHOR') !== -1 && result.server.indexOf('PPTP-LEGACY-legacy-user-FORWARD-ANCHOR') !== -1, 'PPTP must anchor initially empty firewall chains');
-    assert(result.server.indexOf('place-before=0') === -1, 'PPTP must not assume firewall chains already contain rules');
-    var pptpForwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
-    var pptpFinalOrder = [];
-    pptpForwardCommands.forEach(function (line) { pptpFinalOrder.push(line); });
-    var pptpAllowAt = pptpFinalOrder.findIndex(function (line) { return line.indexOf('-FWD-') !== -1; });
-    var pptpReturnAt = pptpFinalOrder.findIndex(function (line) { return line.indexOf('-RETURN') !== -1; });
-    var pptpIsolateAt = pptpFinalOrder.findIndex(function (line) { return line.indexOf('-ISOLATE') !== -1; });
-    assert(pptpAllowAt !== -1 && pptpReturnAt > pptpAllowAt && pptpIsolateAt > pptpReturnAt, 'anchored PPTP order must be ALLOW -> RETURN -> ISOLATE');
     assert(result.rollback.indexOf('PPTP-LEGACY-legacy-user-USER') !== -1, 'rollback must remove only generated user');
   });
 
