@@ -2165,7 +2165,7 @@
     assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT') !== -1, 'Road Warrior input rule must have a unique rollback tag');
     assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT-DROP') !== -1, 'Road Warrior must block access to router input/management from VPN');
     assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-FWD-DROP-IN') !== -1, 'rollback must remove incoming isolation rule');
-    var rwForwardCommands = result.server.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var rwForwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
     var rwFinalForwardOrder = [];
     rwForwardCommands.forEach(function (line) { rwFinalForwardOrder.unshift(line); });
     var rwAllowAt = rwFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN-') !== -1; });
@@ -2284,7 +2284,7 @@
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-ROUTE') !== -1, 'Router A rollback must remove tagged routes');
     assert(result.rollback.routerB.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router B rollback must be generated independently');
     assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-INPUT-DROP') !== -1, 'Site-to-Site must block router management from the tunnel');
-    var s2sForwardCommands = result.finalize.routerA.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var s2sForwardCommands = result.finalize.routerA.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
     var s2sFinalForwardOrder = [];
     s2sForwardCommands.forEach(function (line) { s2sFinalForwardOrder.unshift(line); });
     var s2sAllowAt = s2sFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN') !== -1; });
