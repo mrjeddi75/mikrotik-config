@@ -162,7 +162,7 @@
       '# از این تونل برای شبکه حساس، دسترسی مدیریتی یا عبور اطلاعات محرمانه استفاده نکنید.',
       '# قبل از Import، REPLACE... را در همین فایل محلی با رمز قوی و یکتا جایگزین کنید.',
       '/ppp profile add name=' + q(profile) + ' local-address=' + p.localAddress + ' remote-address=' + p.remoteAddress + ' use-encryption=yes only-one=yes address-list=' + q('PPTP-LEGACY-' + name) + ' comment=' + q(tag + '-PROFILE'),
-      '/ppp secret add name=' + q(name) + ' password="REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD" service=pptp profile=' + q(profile) + ' address-list=' + q('PPTP-LEGACY-' + name) + ' comment=' + q(tag + '-USER'),
+      '/ppp secret add name=' + q(name) + ' password="REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD" service=pptp profile=' + q(profile) + ' comment=' + q(tag + '-USER'),
       '/interface pptp-server server set enabled=yes authentication=mschap2 default-profile=' + q(profile) + ' max-mtu=1460 max-mru=1460',
       '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=tcp dst-port=1723 action=accept place-before=0 comment=' + q(tag + '-TCP'),
       '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=gre action=accept place-before=0 comment=' + q(tag + '-GRE')
