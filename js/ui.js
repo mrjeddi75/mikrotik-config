@@ -1423,8 +1423,15 @@
       else {
         var poolStart = Math.min(last, first + Math.min(9, last - first));
         var poolEnd = Math.min(last, poolStart + 99);
-        cfg.lan.dhcpStart = toIp(poolStart);
-        cfg.lan.dhcpEnd = toIp(poolEnd);
+        if (lanRange.ip >= poolStart && lanRange.ip <= poolEnd) {
+          if (lanRange.ip < last) poolStart = lanRange.ip + 1;
+          else poolEnd = lanRange.ip - 1;
+        }
+        if (poolStart > poolEnd) cfg.lan.dhcpEnabled = false;
+        else {
+          cfg.lan.dhcpStart = toIp(poolStart);
+          cfg.lan.dhcpEnd = toIp(poolEnd);
+        }
       }
     }
     cfg.vpn = window.MikroTikVpn.defaultPlan();
