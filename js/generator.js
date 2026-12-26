@@ -243,8 +243,8 @@
     if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') {
       var vp = cfg.vpn;
       ((vp.access && vp.access.allowedNetworks) || []).forEach(function (local) { (vp.remoteNetworks || []).forEach(function (remote) {
-        out.push('/ip firewall nat add chain=srcnat src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN'));
-        out.push('/ip firewall nat add chain=srcnat src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard NAT bypass LAN به LAN معکوس'));
+        out.push('/ip firewall nat add chain=srcnat src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WG-S2S-' + vp.interfaceName + '-NAT-LOCAL-REMOTE'));
+        out.push('/ip firewall nat add chain=srcnat src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WG-S2S-' + vp.interfaceName + '-NAT-REMOTE-LOCAL'));
       }); });
     }
     out.push('# masquerade آدرس شبکه‌ی داخلی را برای خروج به اینترنت ترجمه می‌کند (در هر دو نسخه یکسان).');
@@ -760,17 +760,17 @@
     if (p.bootstrapComplete === true) {
       out.push('# Interface و آدرس تونل قبلاً با فایل Bootstrap ساخته شده‌اند؛ در این مرحله دوباره ساخته نمی‌شوند.');
     } else {
-      out.push('/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WireGuard Site-to-Site'));
-      out.push('/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('آدرس تونل WireGuard'));
+      out.push('/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WG-S2S-' + p.interfaceName + '-IFACE'));
+      out.push('/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('WG-S2S-' + p.interfaceName + '-ADDR'));
       out.push('# پس از ساخت Interface، Public Key محلی را با دستور زیر مشاهده کنید:');
       out.push('# /interface wireguard print detail where name=' + p.interfaceName);
     }
-    out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('Peer سمت مقابل'));
-    (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('Route شبکه راه‌دور WireGuard')); });
-    if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP فقط از WAN'));
+    out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('WG-S2S-' + p.interfaceName + '-PEER'));
+    (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('WG-S2S-' + p.interfaceName + '-ROUTE')); });
+    if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-INPUT'));
     ((p.access && p.access.allowedNetworks) || []).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
-      out.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WireGuard راه‌دور به LAN'));
-      out.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WireGuard LAN به راه‌دور'));
+      out.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-IN'));
+      out.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-OUT'));
     }); });
     out.push('# اینترفیس WireGuard عضو LAN یا Interface List مدیریت نمی‌شود؛ دسترسی مدیریتی از تونل باز نیست.');
     out.push('# سمت مقابل باید به‌صورت معکوس تنظیم شود و Public Key این روتر را به‌عنوان Peer ثبت کند.');
@@ -846,7 +846,7 @@
         }
         s.push('/ip firewall filter add chain=input in-interface-list=CAMERAS action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('دوربین‌ها: مسدودسازی دسترسی مدیریتی به روتر'));
       }
-      if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') s.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(cfg.vpn.listenPort) + ' action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('WireGuard UDP فقط از WAN'));
+      if (cfg.vpn && cfg.vpn.enabled === true && cfg.vpn.protocol === 'wireguard' && cfg.vpn.mode === 'site-to-site') s.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(cfg.vpn.listenPort) + ' action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('WG-S2S-' + cfg.vpn.interfaceName + '-INPUT'));
       s.push('/ip firewall filter add chain=input connection-state=established,related,untracked action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه اتصالات برقرار و مرتبط'));
       s.push('/ip firewall filter add chain=input connection-state=invalid action=drop place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: حذف بسته‌های نامعتبر'));
       s.push('/ip firewall filter add chain=input in-interface-list=LAN action=accept place-before=[find where comment="mikrotik-config:input-anchor"] comment=' + q('امنیت: اجازه دسترسی از شبکه داخلی'));
@@ -1172,8 +1172,8 @@
         '',
         '# ===== WireGuard bootstrap — Router ' + side + ' =====',
         '# فقط روی RouterOS v7 اجرا شود. Private Key داخل RouterOS ساخته می‌شود و از روتر خارج نمی‌شود.',
-        '/interface wireguard add name=' + plan.interfaceName + ' listen-port=' + Number(plan.listenPort) + ' mtu=1420 comment=' + q('WireGuard S2S bootstrap ' + side),
-        '/ip address add address=' + plan.tunnelAddress + ' interface=' + plan.interfaceName + ' comment=' + q('WireGuard tunnel ' + side),
+        '/interface wireguard add name=' + plan.interfaceName + ' listen-port=' + Number(plan.listenPort) + ' mtu=1420 comment=' + q('WG-S2S-' + plan.interfaceName + '-IFACE'),
+        '/ip address add address=' + plan.tunnelAddress + ' interface=' + plan.interfaceName + ' comment=' + q('WG-S2S-' + plan.interfaceName + '-ADDR'),
         '# پس از اجرا، فقط Public Key را با دستور زیر بخوانید و در فیلد localPublicKey همین سمت وارد کنید:',
         '# /interface wireguard print detail where name=' + plan.interfaceName,
         '# هنوز Peer یا Route ساخته نشده است؛ پس از ثبت Public Key هر دو سمت، Finalize را تولید کنید.'
@@ -1185,13 +1185,29 @@
       return base + lines.join('\\n') + '\\n';
     }
     var bootstrap = { routerA: bootstrapText(bootstrapA, pa, 'A'), routerB: bootstrapText(bootstrapB, pb, 'B') };
+    function rollbackText(plan) {
+      var tag = 'WG-S2S-' + plan.interfaceName;
+      return [
+        '# Rollback WireGuard Site-to-Site — فقط روی همین روتر اجرا شود.',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-INPUT') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-IN') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-OUT') + ']',
+        '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-LOCAL-REMOTE') + ']',
+        '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-REMOTE-LOCAL') + ']',
+        '/ip route remove [find where comment=' + q(tag + '-ROUTE') + ']',
+        '/interface wireguard peers remove [find where comment=' + q(tag + '-PEER') + ']',
+        '/ip address remove [find where comment=' + q(tag + '-ADDR') + ']',
+        '/interface wireguard remove [find where comment=' + q(tag + '-IFACE') + ']'
+      ].join('\\n') + '\\n';
+    }
+    var rollback = { routerA: rollbackText(pa), routerB: rollbackText(pb) };
     var hasAKey = String(pa.localPublicKey || '').trim().length > 0;
     var hasBKey = String(pb.localPublicKey || '').trim().length > 0;
     if ((hasAKey && !keyValid(pa.localPublicKey)) || (hasBKey && !keyValid(pb.localPublicKey))) {
       return fail('Public Key واردشده معتبر نیست؛ کلید عمومی WireGuard باید ۴۴ نویسه Base64 باشد.');
     }
     var hasKeys = hasAKey && hasBKey;
-    if (!hasKeys) return { ok: true, complete: false, stage: 'bootstrap', bootstrap: bootstrap, finalize: null,
+    if (!hasKeys) return { ok: true, complete: false, stage: 'bootstrap', bootstrap: bootstrap, finalize: null, rollback: rollback,
       message: 'Bootstrap آماده است؛ پس از ساخت Interface روی هر دو روتر، Public Key هر کدام را در localPublicKey همان سمت وارد کنید.' };
 
     function finalizeSide(base, own, remote, ownLocal, remoteLocal, side) {
@@ -1219,7 +1235,7 @@
       return fail('خطای امنیتی: خروجی نباید شامل Private Key باشد.');
     }
     return {
-      ok: true, complete: true, stage: 'finalize', bootstrap: bootstrap,
+      ok: true, complete: true, stage: 'finalize', bootstrap: bootstrap, rollback: rollback,
       finalize: { routerA: checkA.rsc, routerB: checkB.rsc },
       message: 'خروجی نهایی دو روتر هماهنگ ساخته شد؛ فایل هر روتر فقط روی همان روتر وارد شود.'
     };
