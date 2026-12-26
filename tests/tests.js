@@ -2205,7 +2205,12 @@
   });
 
   test('Phase 5.2.2 VPN model: آدرس عمومی IPv4 نامعتبر پذیرفته نمی‌شود', function () {
-    assertEq(VPN.validEndpoint ? VPN.validEndpoint('999.999.999.999') : false, false, 'invalid numeric IPv4 endpoint must be rejected');
+    var p = VPN.defaultPlan();
+    p.enabled = true; p.protocol = 'wireguard'; p.mode = 'road-warrior';
+    p.publicEndpointAddress = '999.999.999.999'; p.listenPort = 51820;
+    p.tunnelAddress = '10.77.0.1/24'; p.access.allowedNetworks = ['192.168.1.0/24'];
+    p.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    assert(hasIssue(VPN.validate(p, '7', ['192.168.1.0/24']), 'error', 'vpn.publicEndpointAddress', null), 'invalid numeric IPv4 endpoint must be rejected');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
