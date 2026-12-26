@@ -709,3 +709,47 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
 .network-design-assistant .form-row.hidden { display: none !important; }
 .network-design-assistant .design-needs-options { gap: .8rem 1rem; }
 .network-design-assistant .design-needs-options .check-label { line-height: 1.7; }
+
+
+/* Phase 5.4 — unified VPN onboarding */
+.vpn-unified-wizard {
+  margin: 1.2rem 0 1.5rem;
+  padding: 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8fbff 0%, #fff 100%);
+}
+.vpn-wizard-header h2 { margin: .25rem 0; }
+.vpn-wizard-header p, .vpn-wizard-field small { color: var(--ink-soft); line-height: 1.8; }
+.vpn-wizard-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .85rem;
+  margin-top: 1rem;
+}
+.vpn-wizard-field { display: flex; flex-direction: column; gap: .45rem; min-width: 0; }
+.vpn-wizard-field label { font-weight: 700; }
+.vpn-wizard-field select {
+  width: 100%; min-height: 44px; padding: .6rem .75rem;
+  border: 1px solid var(--border); border-radius: 9px;
+  background: #fff; font: inherit;
+}
+.vpn-wizard-mode { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
+.vpn-mode-choice {
+  border: 1px solid var(--border); border-radius: 999px;
+  background: #fff; padding: .45rem .9rem; cursor: pointer; font: inherit;
+}
+.vpn-mode-choice.selected { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; }
+.vpn-wizard-explanation, .vpn-wizard-selected, .vpn-wizard-error {
+  margin-top: .85rem; padding: .8rem 1rem; border-radius: 9px; line-height: 1.9;
+}
+.vpn-wizard-explanation { background: #eff6ff; color: #1e3a8a; }
+.vpn-wizard-selected { background: #f1f5f9; font-weight: 700; }
+.vpn-wizard-error { background: #fff1f0; color: #b42318; }
+.vpn-wizard-panel { margin-top: 1rem; padding-top: 1rem; border-top: 2px solid var(--border); }
+.vpn-wizard-panel[aria-hidden="true"] { display: none !important; }
+.vpn-wizard-panel .form-grid { gap: 1rem; }
+.vpn-wizard-panel .hint { line-height: 1.85; }
+@media (max-width: 900px) {
+  .vpn-wizard-grid { grid-template-columns: 1fr; }
+}
