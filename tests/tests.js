@@ -14,6 +14,7 @@
   var A = isNode ? require('../js/assistant.js') : window.MikroTikAssistant;
   var VPN = isNode ? require('../js/vpn.js') : window.MikroTikVpn;
   var LegacyVPN = isNode ? require('../js/legacy-vpn.js') : window.MikroTikLegacyVpn;
+  var VPNWizard = isNode ? require('../js/vpn-wizard.js') : window.MikroTikVpnWizard;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -2397,6 +2398,22 @@
     assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
     assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
     assert(result.rollback.indexOf('PPTP-LEGACY-legacy-user-USER') !== -1, 'rollback must remove only generated user');
+  });
+
+
+  test('VPN Wizard: مسیرهای اصلی هر پروتکل به فرم درست هدایت می‌شوند', function () {
+    assertEq(VPNWizard.resolve('branch', 'wireguard', '7').panel, 'wireguard-pair-tool');
+    assertEq(VPNWizard.resolve('remote', 'wireguard', '7').panel, 'wireguard-roadwarrior-tool');
+    assertEq(VPNWizard.resolve('branch', 'ipsec', '6').panel, 'ipsec-ikev2-tool');
+    assertEq(VPNWizard.resolve('remote', 'ipsec', '7').panel, 'ipsec-roadwarrior-tool');
+    assertEq(VPNWizard.resolve('legacy', 'pptp', '6').panel, 'pptp-legacy-tool');
+  });
+
+  test('VPN Wizard: WireGuard روی RouterOS v6 و ترکیب‌های نامعتبر مسدود می‌شوند', function () {
+    assertEq(VPNWizard.resolve('branch', 'wireguard', '6').ok, false);
+    assertEq(VPNWizard.resolve('remote', 'wireguard', '6').ok, false);
+    assertEq(VPNWizard.resolve('branch', 'pptp', '7').ok, false);
+    assertEq(VPNWizard.resolve('legacy', 'ipsec', '7').ok, false);
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
