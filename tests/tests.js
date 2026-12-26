@@ -2350,6 +2350,8 @@
     assert(result.routerB.indexOf('192.168.20.0/24 dst-address=192.168.10.0/24') !== -1, 'Router B policy must mirror Router A');
     assert(result.routerA.indexOf('dst-port=500,4500 src-address=9.9.9.9') !== -1 && result.routerA.indexOf('protocol=ipsec-esp src-address=9.9.9.9') !== -1, 'IKE/NAT-T and ESP input rules must be scoped to the peer');
     assert(result.routerA.indexOf('chain=input src-address=192.168.20.0/24 action=drop') !== -1, 'remote LAN must not access router management services by default');
+    assert(result.routerA.indexOf('IPSEC-branch-tunnel-A-INPUT-ANCHOR') !== -1 && result.routerA.indexOf('IPSEC-branch-tunnel-A-NAT-ANCHOR') !== -1, 'IPsec must create anchors for initially empty firewall/NAT chains');
+    assert(result.routerA.indexOf('place-before=0') === -1, 'IPsec Site-to-Site must not assume firewall chains already contain rules');
     assert(result.rollbackA.indexOf('-MGMT-DROP-') !== -1, 'rollback must remove IPsec management isolation rules');
     assert(result.routerA.indexOf('ipsec-policy=in,ipsec') !== -1 && result.routerA.indexOf('ipsec-policy=out,ipsec') !== -1, 'IPsec traffic must bypass FastTrack');
     assert(result.routerA.indexOf('REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK') !== -1, 'PSK placeholder must be explicit');
@@ -2378,6 +2380,8 @@
     assert(result.server.indexOf('auth-method=digital-signature') !== -1, 'certificate authentication must be used');
     assert(result.server.indexOf('split-include=192.168.10.0/24,192.168.20.0/24') !== -1, 'only explicit networks should be split-included');
     assert(result.server.indexOf('src-address=10.77.0.0/24 action=drop') !== -1, 'firewall must isolate clients from unapproved destinations');
+    assert(result.server.indexOf('IKE2-RW-ike2-rw-INPUT-ANCHOR') !== -1 && result.server.indexOf('IKE2-RW-ike2-rw-FORWARD-ANCHOR') !== -1, 'IKEv2 Road Warrior must anchor initially empty chains');
+    assert(result.server.indexOf('place-before=0') === -1, 'IKEv2 Road Warrior must not assume firewall chains already contain rules');
     assert(result.server.indexOf('key-usage=tls-client') !== -1, 'each client must receive a client certificate');
     assert(result.clientExports.indexOf('REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE') !== -1, 'PKCS12 passphrase must remain a local placeholder');
     assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
@@ -2431,6 +2435,8 @@
     assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
     assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
     assert(result.server.indexOf('chain=input src-address-list=') !== -1, 'PPTP clients must not access router management/input services');
+    assert(result.server.indexOf('PPTP-LEGACY-legacy-user-INPUT-ANCHOR') !== -1 && result.server.indexOf('PPTP-LEGACY-legacy-user-FORWARD-ANCHOR') !== -1, 'PPTP must anchor initially empty firewall chains');
+    assert(result.server.indexOf('place-before=0') === -1, 'PPTP must not assume firewall chains already contain rules');
     var pptpForwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
     var pptpFinalOrder = [];
     pptpForwardCommands.forEach(function (line) { pptpFinalOrder.push(line); });
