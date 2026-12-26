@@ -21,6 +21,7 @@
     mode: 'simple',
     needVlan: false, // پیش‌فرض: بدون VLAN — مناسب سازمان‌های کوچک/متوسط
     generated: null,
+    vpnPairGenerated: null,
     profile: 'home',
     level: 'simple',
   };
@@ -1394,10 +1395,95 @@
     if (checked('admin-enabled')) show($('admin-fields')); else hide($('admin-fields'));
   }
 
+
+  /* ------------------- WireGuard دو روتر: Bootstrap/Finalize ------------------- */
+
+  function pairField(id) {
+    return val(id).trim();
+  }
+
+  function buildWireGuardPairConfig(side) {
+    var prefix = side === 'A' ? 'wg-a-' : 'wg-b-';
+    var cfg = JSON.parse(JSON.stringify(state.cfg));
+    cfg.scenario = 'basic';
+    cfg.routerosVersion = '7';
+    cfg.multiWan = cfg.multiWan || { enabled: false, connections: [] };
+    cfg.multiWan.enabled = false;
+    cfg.features = { guest: false, hotspot: false };
+    cfg.lan = cfg.lan || {};
+    cfg.lan.ip = pairField(prefix + 'lan');
+    cfg.vpn = window.MikroTikVpn.defaultPlan();
+    cfg.vpn.enabled = true;
+    cfg.vpn.protocol = 'wireguard';
+    cfg.vpn.mode = 'site-to-site';
+    cfg.vpn.interfaceName = 'wireguard1';
+    cfg.vpn.publicEndpointAddress = pairField(prefix + 'endpoint');
+    cfg.vpn.listenPort = Number(pairField(prefix + 'port'));
+    cfg.vpn.tunnelAddress = pairField(prefix + 'tunnel');
+    cfg.vpn.localPublicKey = pairField(prefix + 'key');
+    cfg.vpn.access.allowedNetworks = pairField(prefix + 'allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    return cfg;
+  }
+
+  function renderWireGuardPair() {
+    var statusBox = $('wg-pair-status');
+    var outputBox = $('wg-pair-output');
+    var finalizeBox = $('wg-pair-finalize-wrap');
+    statusBox.textContent = '';
+    hide(outputBox);
+    hide(finalizeBox);
+    state.vpnPairGenerated = null;
+    if ($('sel-version').value !== '7') {
+      statusBox.textContent = 'این ابزار برای WireGuard به RouterOS v7 نیاز دارد. نسخه روتر را در ابتدای فرم روی ۷ قرار دهید.';
+      show(statusBox);
+      return;
+    }
+    try {
+      var a = buildWireGuardPairConfig('A');
+      var b = buildWireGuardPairConfig('B');
+      var pair = G.generateWireGuardSiteToSitePair(a, b);
+      if (!pair.ok) {
+        statusBox.textContent = pair.error || 'اطلاعات واردشده معتبر نیست.';
+        show(statusBox);
+        return;
+      }
+      state.vpnPairGenerated = pair;
+      $('wg-a-bootstrap').value = pair.bootstrap.routerA;
+      $('wg-b-bootstrap').value = pair.bootstrap.routerB;
+      show(outputBox);
+      if (pair.complete && pair.finalize) {
+        $('wg-a-finalize').value = pair.finalize.routerA;
+        $('wg-b-finalize').value = pair.finalize.routerB;
+        show(finalizeBox);
+        statusBox.textContent = 'اعتبارسنجی موفق بود. ابتدا Bootstrap هر دو روتر را اجرا کنید؛ سپس با Public Keyهای واقعی، فایل‌های Finalize را تولید کرده‌اید. فایل هر روتر را فقط روی همان روتر اجرا کنید.';
+      } else {
+        statusBox.textContent = 'Bootstrap هر دو روتر آماده است. آن‌ها را اجرا کنید، Public Key هر Interface را از RouterOS بخوانید و در فیلد Public Key همان روتر وارد کنید؛ سپس دوباره تولید را بزنید تا Finalize ساخته شود.';
+      }
+      show(statusBox);
+    } catch (error) {
+      statusBox.textContent = 'تولید خروجی متوقف شد: ' + (error && error.message ? error.message : String(error));
+      show(statusBox);
+    }
+  }
+
+  function downloadWireGuardPair(key, filename) {
+    var pair = state.vpnPairGenerated;
+    if (!pair) return;
+    var parts = key.split('.');
+    var value = pair;
+    parts.forEach(function (part) { value = value && value[part]; });
+    if (typeof value === 'string' && value) S.downloadText(value, filename, 'text/plain');
+  }
+
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
+    $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
+    $('btn-wg-a-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerA', 'wireguard-router-a-bootstrap.rsc'); });
+    $('btn-wg-b-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerB', 'wireguard-router-b-bootstrap.rsc'); });
+    $('btn-wg-a-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerA', 'wireguard-router-a-finalize.rsc'); });
+    $('btn-wg-b-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerB', 'wireguard-router-b-finalize.rsc'); });
     ['design-remote-management','design-internet-redundancy','design-guest','design-cameras','design-enterprise-segments','design-camera-internet'].forEach(function (id) {
       $(id).addEventListener('change', updateDesignQuestionVisibility);
     });
