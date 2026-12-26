@@ -167,12 +167,17 @@
       '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=tcp dst-port=1723 action=accept place-before=0 comment=' + q(tag + '-TCP'),
       '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=gre action=accept place-before=0 comment=' + q(tag + '-GRE')
     ];
+    lines.push('/ip firewall filter add chain=input src-address-list=' + q('PPTP-LEGACY-' + name) + ' action=drop place-before=0 comment=' + q(tag + '-MGMT-DROP'));
+    // place-before=0 reverses insertion order; build the final chain as allow -> return -> isolate.
+    var pptpForwardRules = [
+      '/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) + ' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
+      '/ip firewall filter add chain=forward dst-address-list=' + q('PPTP-LEGACY-' + name) + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
+    ];
     p.allowedNetworks.forEach(function (network, i) {
-      lines.push('/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) +
+      pptpForwardRules.push('/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) +
         ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-FWD-' + (i + 1)));
-      lines.push('/ip firewall filter add chain=forward dst-address-list=' + q('PPTP-LEGACY-' + name) +
-        ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN-' + (i + 1)));
     });
+    pptpForwardRules.forEach(function (rule) { lines.push(rule); });
     lines.push('# فقط دسترسی به شبکه‌های بالا مجاز شده؛ دسترسی مدیریتی به خود روتر عمداً باز نشده است.');
     lines.push('# PPTP از TCP/1723 و GRE (IP protocol 47) استفاده می‌کند؛ هر دو باید از NAT/Firewall بالادست عبور کنند.');
     return {
@@ -249,18 +254,21 @@
       '/ip ipsec policy add template=yes group=' + q(groupName) + ' proposal=' + q(proposal) + ' src-address=0.0.0.0/0 dst-address=' + poolCidr,
       '/ip ipsec peer add name=' + q(peer) + ' exchange-mode=ike2 passive=yes profile=' + q(profile),
       '/ip ipsec identity add peer=' + q(peer) + ' auth-method=digital-signature certificate=' + q(name + '-server') + ' generate-policy=port-strict mode-config=' + q(modeName) + ' policy-template-group=' + q(groupName),
+      '/ip firewall filter add chain=input src-address=' + poolCidr + ' action=drop place-before=0 comment=' + q(tag + '-MGMT-DROP'),
       '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept place-before=0 comment=' + q(tag + '-IKE'),
-      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP'),
-      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address-list=!'+q(tag + '-ALLOWED')+' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
-      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
+      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP')
     ];
-    lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
-    lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
+    // RouterOS place-before=0 inserts each new rule at the top. Emit forward rules
+    // in reverse desired order so the final chain is ALLOW -> RETURN -> ISOLATE.
+    var forwardRules = [
+      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
+      '/ip firewall filter add chain=forward dst-address=' + poolCidr + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
+    ];
     locals.forEach(function (network, i) {
-      lines.push('/ip firewall address-list add list=' + q(tag + '-ALLOWED') + ' address=' + network + ' comment=' + q(tag + '-NET-' + (i + 1)));
       lines.push('/ip firewall nat add chain=srcnat src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1)));
-      lines.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-ALLOW-' + (i + 1)));
+      forwardRules.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-ALLOW-' + (i + 1)));
     });
+    forwardRules.forEach(function (rule) { lines.push(rule); });
     var exports = [
       '# Export CA certificate separately for Windows/iOS/Android trust installation.',
       '/certificate export-certificate [find name=' + q(name + '-ca') + '] file-name=' + q(name + '-ca') + ' type=pem'
@@ -275,7 +283,6 @@
       '# Rollback IKEv2 Road Warrior — verify active sessions before removing certificates.',
       '/ip firewall filter remove [find where comment~' + q(tag + '-') + ']',
       '/ip firewall nat remove [find where comment~' + q(tag + '-') + ']',
-      '/ip firewall address-list remove [find where list=' + q(tag + '-ALLOWED') + ']',
       '/ip ipsec identity remove [find where peer=' + q(peer) + ']',
       '/ip ipsec peer remove [find where name=' + q(peer) + ']',
       '/ip ipsec policy remove [find where group=' + q(groupName) + ']',
