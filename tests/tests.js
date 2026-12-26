@@ -2163,6 +2163,14 @@
     assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-IFACE') !== -1, 'Road Warrior rollback must target the generated interface');
     assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-PEER-laptop-01') !== -1, 'Road Warrior rollback must remove the matching peer');
     assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT') !== -1, 'Road Warrior input rule must have a unique rollback tag');
+    assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT-DROP') !== -1, 'Road Warrior must block access to router input/management from VPN');
+    assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-FWD-DROP-IN') !== -1, 'rollback must remove incoming isolation rule');
+    var rwForwardCommands = result.server.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var rwFinalForwardOrder = [];
+    rwForwardCommands.forEach(function (line) { rwFinalForwardOrder.unshift(line); });
+    var rwAllowAt = rwFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN-') !== -1; });
+    var rwDropAt = rwFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-DROP-IN') !== -1; });
+    assert(rwAllowAt !== -1 && rwDropAt > rwAllowAt, 'WireGuard Road Warrior allow rules must precede interface isolation drops');
   });
 
   test('Phase 5.2.2 WireGuard Road Warrior: ورودی‌های ناامن و Peer تکراری fail-closed هستند', function () {
@@ -2275,6 +2283,14 @@
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router A rollback must target its unique interface tag');
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-ROUTE') !== -1, 'Router A rollback must remove tagged routes');
     assert(result.rollback.routerB.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router B rollback must be generated independently');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-INPUT-DROP') !== -1, 'Site-to-Site must block router management from the tunnel');
+    var s2sForwardCommands = result.finalize.routerA.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var s2sFinalForwardOrder = [];
+    s2sForwardCommands.forEach(function (line) { s2sFinalForwardOrder.unshift(line); });
+    var s2sAllowAt = s2sFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-IN') !== -1; });
+    var s2sDropAt = s2sFinalForwardOrder.findIndex(function (line) { return line.indexOf('-FWD-DROP-IN') !== -1; });
+    assert(s2sAllowAt !== -1 && s2sDropAt > s2sAllowAt, 'Site-to-Site allow rules must precede tunnel isolation drops');
+    assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-FWD-DROP-IN') !== -1, 'rollback must remove Site-to-Site isolation rules');
   });
 
   test('Phase 5.2 WireGuard Site-to-Site: NAT بالادست بدون Port Forward و CGNAT مسدود می‌شوند', function () {
