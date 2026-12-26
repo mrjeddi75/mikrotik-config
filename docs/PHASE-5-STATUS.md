@@ -3,7 +3,7 @@
 آخرین بازبینی: 2026-12-26  
 شاخه توسعه: `phase5/wireguard-site-to-site`  
 PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)  
-آخرین commit بررسی‌شده: `6a5409b20119b547e4572ffb2710c3227bd3c394`
+آخرین commit بررسی‌شده: `31d57f3220d7d1ffb845d0273776f915d42a661d`
 
 ## تکمیل‌شده
 
@@ -12,7 +12,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و بازنویسی ناخواسته توپولوژی VLAN/Guest/Hotspot.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `6a5409b20119b547e4572ffb2710c3227bd3c394` با 226 تست موفق و 0 ناموفق. [گزارش CI](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51950773021)
+- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `31d57f3220d7d1ffb845d0273776f915d42a661d` با 226 تست موفق و 0 ناموفق. [گزارش CI](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51951061212)
 
 ## باقی‌مانده
 
@@ -72,7 +72,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [ ] ماتریس عملی RouterOS v6/v7 و CHR برای Site-to-Site، Road Warrior، IPsec، قطع/وصل تونل، Firewall، NAT و بازیابی دسترسی.
 - [ ] انتشار پس از پذیرش نهایی و بررسی موفق GitHub Pages.
 
-## تغییرات رابط یکپارچه VPN در commit `6a5409b20119b547e4572ffb2710c3227bd3c394`
+## تغییرات رابط یکپارچه VPN در commit `31d57f3220d7d1ffb845d0273776f915d42a661d`
 
 - انتخاب‌گر واحد هدف/پروتکل/نسخه در ابتدای مسیر VPN اضافه شده است.
 - در هر بار فقط فرم سناریوی انتخاب‌شده نمایش داده می‌شود.
@@ -81,6 +81,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - راهنمای پیش‌نیازها، واژه‌نامه آموزشی، پیش‌نمایش زنده طرح و چک‌لیست پس از تولید اضافه شده‌اند.
 - `main.js` اکنون Wizard را پس از بازیابی وضعیت UI راه‌اندازی می‌کند؛ پیش از این فقط فایل Wizard بارگذاری می‌شد و `init()` آن فراخوانی نمی‌شد.
 - 226 تست آفلاین در CI سبز هستند؛ گزارش: [Run 51950773021](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51950773021).
+- وضعیت آزمایشی و عدم تأیید Runtime روی RouterOS/CHR به‌صورت هشدار دائمی در ابتدای Wizard نمایش داده می‌شود.
 - بازبینی دستی مرورگر و تست عملی RouterOS هنوز انجام نشده‌اند.
 
 ## محدودیت‌های نسخه فعلی PR #52
