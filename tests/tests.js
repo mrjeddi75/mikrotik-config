@@ -2199,6 +2199,25 @@
   });
 
 
+  test('Phase 5.2.2 WireGuard Road Warrior: NAT بالادست بدون Port Forward و CGNAT مسدود می‌شوند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    cfg.vpn.behindNat = true;
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('Port Forward') !== -1, 'upstream NAT without forwarding must fail');
+    cfg.vpn.portForwardConfirmed = true;
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(result.ok && result.bootstrap.indexOf('NAT بالادست') !== -1, 'bootstrap should include upstream NAT instructions');
+    cfg.vpn.cgnat = true;
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('CGNAT') !== -1, 'CGNAT must fail closed');
+  });
+
   test('Phase 5.2.2 VPN model: طرح معتبر Road Warrior خطای مسدودکننده ندارد', function () {
     var p = VPN.defaultPlan();
     p.enabled = true; p.protocol = 'wireguard'; p.mode = 'road-warrior';
