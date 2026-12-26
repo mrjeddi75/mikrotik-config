@@ -189,6 +189,7 @@
         if (legacyChoice) legacyChoice.click();
         applyExpertVisibility(level);
         explanation.setAttribute('data-level', level);
+        version.dispatchEvent(new Event('change', { bubbles: true }));
       });
     });
 
