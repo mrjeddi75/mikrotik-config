@@ -12,7 +12,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و توپولوژی‌های VLAN/Guest/Hotspot پشتیبانی‌نشده.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `935326049a7d4d93bb1a4b4dc3d8ecf06672ce17` با 213 تست موفق و 0 ناموفق؛ اجرای commit جدیدتر پس از اصلاح کنترل هم‌پوشانی شبکه‌ها در انتظار تأیید است.
+- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `cca7941af6b642521fc5d846a859070f68aeb218` با 213 تست موفق و 0 ناموفق.
 
 ## باقی‌مانده
 
@@ -55,9 +55,9 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 ## محدودیت‌های نسخه فعلی PR #52
 
 - رابط فعلی فقط توپولوژی تک-LAN را می‌پذیرد.
-- VLAN، Guest، Hotspot و Multi-WAN در جریان فعلی عمداً رد می‌شوند؛ هیچ توپولوژی‌ای نباید بی‌صدا بازنویسی شود.
-- Road Warrior و IPsec/IKEv2 هنوز تولید نمی‌شوند.
-- IPv6 VPN هنوز پشتیبانی نمی‌شود.
+- Site-to-Site فعلی فقط توپولوژی تک-LAN را می‌پذیرد؛ VLAN، Guest، Hotspot و Multi-WAN در این مسیر رد می‌شوند. در Road Warrior نیز Guest و Cameras از دسترسی VPN مستثنا هستند.
+- Road Warrior اکنون در رابط مستقل و Generator تولید می‌شود؛ IPsec/IKEv2 هنوز تولید نمی‌شود.
+- IPv6 VPN، Full Tunnel، Multi-WAN + VPN و Site-to-Site چند LAN/VLAN هنوز پشتیبانی نمی‌شوند.
 - خروجی فعلی هنوز روی CHR/RouterOS واقعی آزمایش نشده و برای Production تأیید runtime ندارد.
 - PR تا تکمیل زیرمرحله‌های بعدی و بازبینی نهایی Draft باقی می‌ماند.
 
