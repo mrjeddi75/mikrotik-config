@@ -1093,21 +1093,23 @@
       return parsed ? { start: ipNumber(parsed.network), end: ipNumber(parsed.broadcast), parsed: parsed } : null;
     }
     function overlapsRange(x, y) { return x.start <= y.end && y.start <= x.end; }
-    var networkRanges = [];
+    var networkRanges = [], networkError = '';
     [[localA, 'A'], [localB, 'B']].forEach(function (group) {
       group[0].forEach(function (network) {
         var range = rangeOf(network);
-        if (!range) throw new Error('Invalid local CIDR: ' + network);
+        if (!range) { networkError = 'CIDR شبکه محلی نامعتبر است: ' + network; return; }
         networkRanges.forEach(function (previous) {
-          if (overlapsRange(range, previous.range)) throw new Error('Overlapping local networks: ' + network + ' / ' + previous.network);
+          if (overlapsRange(range, previous.range)) networkError = 'شبکه‌های LAN دو سمت یا شبکه‌های داخلی با یکدیگر هم‌پوشانی دارند: ' + network + ' / ' + previous.network;
         });
         networkRanges.push({ range: range, network: network, side: group[1] });
       });
     });
-    var tunnelRange = rangeOf(pa.tunnelAddress);
+    if (networkError) return fail(networkError);
+    var tunnelRange = rangeOf(pa.tunnelAddress), tunnelOverlap = false;
     networkRanges.forEach(function (entry) {
-      if (overlapsRange(tunnelRange, entry.range)) throw new Error('Tunnel subnet overlaps LAN: ' + entry.network);
+      if (tunnelRange && overlapsRange(tunnelRange, entry.range)) tunnelOverlap = true;
     });
+    if (!tunnelRange || tunnelOverlap) return fail('Subnet تونل نامعتبر است یا با یکی از شبکه‌های LAN هم‌پوشانی دارد.');
     function allowedWithin(plan, localNetworks) {
       var allowed = plan.access && Array.isArray(plan.access.allowedNetworks) ? plan.access.allowedNetworks : [];
       if (!allowed.length) return false;
