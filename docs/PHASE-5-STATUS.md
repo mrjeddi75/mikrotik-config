@@ -28,11 +28,21 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 
 ### 5.3 — IPsec/IKEv2
 
-- [ ] Site-to-Site برای RouterOS v6 و v7 با پارامترهای هماهنگ هر دو سمت.
-- [ ] مدل و اعتبارسنجی نسخه‌آگاه برای IKE profile، proposal، peer/identity، policy و NAT bypass.
-- [ ] روش امن تکمیل PSK/secret خارج از ابزار؛ هیچ Secret واقعی در JSON، لاگ یا چت ذخیره نشود.
-- [ ] Remote Access فقط پس از تکمیل و تست آفلاین Site-to-Site.
-- [ ] خطای مسدودکننده برای ترکیب‌ها و تنظیمات ناسازگار.
+- [x] Site-to-Site دوطرفه برای RouterOS v6 و v7 با IKEv2، Profile، Proposal، Peer، Identity و Policy هماهنگ.
+- [x] Firewall ورودی محدود به IP عمومی Peer برای UDP/500، UDP/4500 و ESP؛ NAT bypass و استثنای FastTrack.
+- [x] PSK فقط به‌صورت placeholder در فایل خروجی؛ Secret واقعی خارج از ابزار جایگزین می‌شود.
+- [x] Road Warrior مبتنی بر Certificate برای RouterOS v6/v7؛ CA، گواهی سرور و گواهی مستقل کلاینت‌ها در خود RouterOS ساخته می‌شوند.
+- [x] Pool اختصاصی، Split Include، Firewall محدودکننده شبکه‌های مجاز، NAT bypass و FastTrack bypass.
+- [x] دستورات Export PKCS12 با placeholder passphrase و Rollback/revoke مستقل.
+- [ ] تست runtime روی RouterOS v6/v7 و کلاینت‌های Windows/iOS/Android در ماتریس نهایی.
+- [ ] بازبینی عملی نسخه‌به‌نسخه CLI، مخصوصاً Certificate، Mode Config و Policy generation.
+
+### 5.3-L — PPTP Legacy
+
+- [x] تولید سرور PPTP و حساب PPP با MS-CHAPv2 و MPPE اجباری.
+- [x] ورودی TCP/1723 و GRE، Forward محدود به شبکه‌های مجاز و Rollback حساب/قواعد.
+- [x] تولید فقط با تأیید صریح هشدار ناامن بودن؛ رمز صرفاً placeholder محلی.
+- [ ] تست runtime روی RouterOS v6/v7 و کلاینت قدیمی؛ پس از مهاجرت باید سرویس خاموش شود.
 
 ### 5.4 — یکپارچگی رابط کاربری
 
@@ -55,7 +65,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 ## محدودیت‌های نسخه فعلی PR #52
 
 - Site-to-Site چند شبکه LAN/VLAN از قبل موجود را Route می‌کند، اما VLAN جدید نمی‌سازد؛ شبکه‌ها باید از قبل روی هر روتر پیکربندی شده باشند. نام Interface WireGuard نیز باید در هر روتر آزاد و یکتا باشد. Guest و Cameras از دسترسی VPN مستثنا هستند.
-- Road Warrior اکنون در رابط مستقل و Generator تولید می‌شود؛ IPsec/IKEv2 هنوز تولید نمی‌شود.
+- WireGuard و IPsec/IKEv2 هر دو رابط مستقل دارند؛ PPTP نیز فقط به‌عنوان Legacy و با تأیید هشدار تولید می‌شود.
 - IPv6 VPN، Full Tunnel و Multi-WAN + VPN هنوز پشتیبانی نمی‌شوند.
 - خروجی فعلی هنوز روی CHR/RouterOS واقعی آزمایش نشده و برای Production تأیید runtime ندارد.
 - PR تا تکمیل زیرمرحله‌های بعدی و بازبینی نهایی Draft باقی می‌ماند.
