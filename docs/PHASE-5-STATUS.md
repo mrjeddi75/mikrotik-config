@@ -1,9 +1,9 @@
 # وضعیت اجرایی فاز ۵ — VPN سازمانی
 
 آخرین بازبینی: 2026-12-26  
-شاخه توسعه: `phase5/wireguard-site-to-site`  
+شاخه توسعه: `main` (PR #52 ادغام شده است)  
 PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)  
-آخرین commit بررسی‌شده: `31d57f3220d7d1ffb845d0273776f915d42a661d`
+آخرین commit بررسی‌شده: `b078f1e971019811080677638960e87e5106c8d4`
 
 ## تکمیل‌شده
 
@@ -12,7 +12,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و بازنویسی ناخواسته توپولوژی VLAN/Guest/Hotspot.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `31d57f3220d7d1ffb845d0273776f915d42a661d` با 226 تست موفق و 0 ناموفق. [گزارش CI](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51951061212)
+- [x] **5.2.1 — تست‌های آفلاین و CI:** CI روی Merge Commit: **226 تست موفق، 0 ناموفق**. [گزارش CI](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51951359283)
 
 ## باقی‌مانده
 
@@ -56,7 +56,6 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] پیش‌نمایش زنده ورودی‌ها و شبکه‌های مجاز برای هر پنج سناریو، همراه با هشدارهای CGNAT و PPTP.
 - [x] راهنمای گام‌به‌گام پس از تولید برای Bootstrap/Finalize، نصب کلاینت‌ها، گواهی‌ها و لغو دسترسی.
 - [ ] آزمون دستی تعاملات و چیدمان در مرورگرهای دسکتاپ و موبایل.
-- [ ] آزمون دستی رابط در مرورگرهای دسکتاپ و موبایل.
 - [x] ذخیره و بازیابی ورودی‌های هر پنج فرم VPN، انتخاب هدف/پروتکل/نسخه و سطح راهنمایی در پروژه JSON؛ فایل‌های قدیمی فاقد این داده‌ها با پیش‌فرض امن باز می‌شوند.
 - [ ] آزمون دستی Export/Import و بازیابی پروژه در مرورگرهای دسکتاپ و موبایل.
 
@@ -70,9 +69,11 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [ ] رگرسیون تمام سناریوهای قبلی، Port Forward، Guest، Cameras، Multi-WAN و فایل JSON قدیمی.
 - [ ] تکمیل مستندات نصب، کلیدها، Backup/rollback، NAT و عیب‌یابی.
 - [ ] ماتریس عملی RouterOS v6/v7 و CHR برای Site-to-Site، Road Warrior، IPsec، قطع/وصل تونل، Firewall، NAT و بازیابی دسترسی.
-- [ ] انتشار پس از پذیرش نهایی و بررسی موفق GitHub Pages.
+- [x] ادغام PR #52 در `main` با Merge Commit `b078f1e971019811080677638960e87e5106c8d4`.
+- [ ] تأیید مستقل بارگذاری نسخه جدید در GitHub Pages؛ فایل‌های جدید در `main` هستند و Pages برای مخزن فعال است، اما وضعیت زنده deployment هنوز مستقلاً تأیید نشده است.
+- [ ] پذیرش نهایی پس از تست‌های واقعی RouterOS/CHR.
 
-## تغییرات رابط یکپارچه VPN در commit `31d57f3220d7d1ffb845d0273776f915d42a661d`
+## تغییرات رابط یکپارچه VPN — ادغام‌شده در `main` با commit `b078f1e971019811080677638960e87e5106c8d4`
 
 - انتخاب‌گر واحد هدف/پروتکل/نسخه در ابتدای مسیر VPN اضافه شده است.
 - در هر بار فقط فرم سناریوی انتخاب‌شده نمایش داده می‌شود.
@@ -80,17 +81,17 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - ذخیره/بازیابی تمام ورودی‌های فرم‌های VPN در JSON به `ui.js` اضافه شده و با پروژه‌های قدیمی نیز سازگار است.
 - راهنمای پیش‌نیازها، واژه‌نامه آموزشی، پیش‌نمایش زنده طرح و چک‌لیست پس از تولید اضافه شده‌اند.
 - `main.js` اکنون Wizard را پس از بازیابی وضعیت UI راه‌اندازی می‌کند؛ پیش از این فقط فایل Wizard بارگذاری می‌شد و `init()` آن فراخوانی نمی‌شد.
-- 226 تست آفلاین در CI سبز هستند؛ گزارش: [Run 51950773021](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51950773021).
+- 226 تست آفلاین روی Merge Commit در CI سبز هستند؛ گزارش: [Run 51951359283](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51951359283).
 - وضعیت آزمایشی و عدم تأیید Runtime روی RouterOS/CHR به‌صورت هشدار دائمی در ابتدای Wizard نمایش داده می‌شود.
 - بازبینی دستی مرورگر و تست عملی RouterOS هنوز انجام نشده‌اند.
 
-## محدودیت‌های نسخه فعلی PR #52
+## محدودیت‌های نسخه فعلی در main
 
 - Site-to-Site چند شبکه LAN/VLAN از قبل موجود را Route می‌کند، اما VLAN جدید نمی‌سازد؛ شبکه‌ها باید از قبل روی هر روتر پیکربندی شده باشند. نام Interface WireGuard نیز باید در هر روتر آزاد و یکتا باشد. Guest و Cameras از دسترسی VPN مستثنا هستند.
 - WireGuard و IPsec/IKEv2 هر دو رابط مستقل دارند؛ PPTP نیز فقط به‌عنوان Legacy و با تأیید هشدار تولید می‌شود.
 - IPv6 VPN، Full Tunnel و Multi-WAN + VPN هنوز پشتیبانی نمی‌شوند.
 - خروجی فعلی هنوز روی CHR/RouterOS واقعی آزمایش نشده و برای Production تأیید runtime ندارد.
-- PR تا تکمیل زیرمرحله‌های بعدی و بازبینی نهایی Draft باقی می‌ماند.
+- PR #52 ادغام شده است؛ با این حال خروجی VPN تا انجام ماتریس تست RouterOS/CHR برای Production تأیید runtime ندارد.
 
 ## سیاست آزمون
 
