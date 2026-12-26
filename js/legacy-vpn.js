@@ -284,22 +284,26 @@
       '/ip ipsec policy group add name=' + q(groupName),
       '/ip ipsec policy add template=yes group=' + q(groupName) + ' proposal=' + q(proposal) + ' src-address=0.0.0.0/0 dst-address=' + poolCidr,
       '/ip ipsec peer add name=' + q(peer) + ' exchange-mode=ike2 passive=yes profile=' + q(profile),
-      '/ip ipsec identity add peer=' + q(peer) + ' auth-method=digital-signature certificate=' + q(name + '-server') + ' generate-policy=port-strict mode-config=' + q(modeName) + ' policy-template-group=' + q(groupName),
-      '/ip firewall filter add chain=input src-address=' + poolCidr + ' action=drop place-before=0 comment=' + q(tag + '-MGMT-DROP'),
-      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept place-before=0 comment=' + q(tag + '-IKE'),
-      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP')
+      '/ip ipsec identity add peer=' + q(peer) + ' auth-method=digital-signature certificate=' + q(name + '-server') + ' generate-policy=port-strict mode-config=' + q(modeName) + ' policy-template-group=' + q(groupName)
     ];
-    // RouterOS place-before=0 inserts each new rule at the top. Emit forward rules
-    // in reverse desired order so the final chain is ALLOW -> RETURN -> ISOLATE.
-    var forwardRules = [
-      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
-      '/ip firewall filter add chain=forward dst-address=' + poolCidr + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
-    ];
+    var inputAnchor = tag + '-INPUT-ANCHOR', forwardAnchor = tag + '-FORWARD-ANCHOR', natAnchor = tag + '-NAT-ANCHOR';
+    lines.push.apply(lines, anchorCommands('/ip firewall filter', 'input', inputAnchor, 'ikeInputRules'));
+    lines.push.apply(lines, anchorCommands('/ip firewall filter', 'forward', forwardAnchor, 'ikeForwardRules'));
+    lines.push.apply(lines, anchorCommands('/ip firewall nat', 'srcnat', natAnchor, 'ikeNatRules'));
+    lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-IKE'));
+    lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-ESP'));
+    lines.push('/ip firewall filter add chain=input src-address=' + poolCidr + ' action=drop' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-MGMT-DROP'));
+    var forwardRules = [];
     locals.forEach(function (network, i) {
-      lines.push('/ip firewall nat add chain=srcnat src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1)));
-      forwardRules.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-ALLOW-' + (i + 1)));
+      lines.push('/ip firewall nat add chain=srcnat src-address=' + poolCidr + ' dst-address=' + network + ' action=accept' + anchorPlace(natAnchor) + ' comment=' + q(tag + '-NAT-' + (i + 1)));
+      forwardRules.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address=' + network + ' action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-ALLOW-' + (i + 1)));
     });
+    forwardRules.push('/ip firewall filter add chain=forward dst-address=' + poolCidr + ' connection-state=established,related action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-RETURN'));
+    forwardRules.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' action=drop' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-ISOLATE'));
     forwardRules.forEach(function (rule) { lines.push(rule); });
+    lines.push(removeAnchor('/ip firewall filter', inputAnchor));
+    lines.push(removeAnchor('/ip firewall filter', forwardAnchor));
+    lines.push(removeAnchor('/ip firewall nat', natAnchor));
     var exports = [
       '# Export CA certificate separately for Windows/iOS/Android trust installation.',
       '/certificate export-certificate [find name=' + q(name + '-ca') + '] file-name=' + q(name + '-ca') + ' type=pem'
@@ -313,6 +317,9 @@
     var rollback = [
       '# Rollback IKEv2 Road Warrior — verify active sessions before removing certificates.',
       '/ip firewall filter remove [find where comment~' + q(tag + '-') + ']',
+      removeAnchor('/ip firewall filter', tag + '-INPUT-ANCHOR'),
+      removeAnchor('/ip firewall filter', tag + '-FORWARD-ANCHOR'),
+      removeAnchor('/ip firewall nat', tag + '-NAT-ANCHOR'),
       '/ip firewall nat remove [find where comment~' + q(tag + '-') + ']',
       '/ip ipsec identity remove [find where peer=' + q(peer) + ']',
       '/ip ipsec peer remove [find where name=' + q(peer) + ']',
