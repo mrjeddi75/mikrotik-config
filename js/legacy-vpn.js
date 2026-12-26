@@ -45,6 +45,15 @@
   }
   function fail(error) { return { ok: false, error: error }; }
 
+  function anchorCommands(menu, chain, comment, variable) {
+    return [
+      ':local ' + variable + ' [' + menu + ' find where chain=' + chain + ']',
+      ':if ([:len $' + variable + '] > 0) do={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' place-before=[:pick $' + variable + ' 0] } else={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' }'
+    ];
+  }
+  function anchorPlace(comment) { return ' place-before=[find where comment=' + q(comment) + ']'; }
+  function removeAnchor(menu, comment) { return menu + ' remove [find where comment=' + q(comment) + ']'; }
+
   function validateIpsecPair(a, b) {
     if (!a || !b) return ['هر دو پیکربندی روتر لازم است.'];
     var errors = [];
@@ -90,6 +99,7 @@
       var name = p.ipsecName || 'ipsec-s2s', tag = 'IPSEC-' + name + '-' + side;
       var peer = name + '-peer', profile = name + '-profile', proposal = name + '-proposal';
       var identity = name + '-identity';
+      var inputAnchor = tag + '-INPUT-ANCHOR', forwardAnchor = tag + '-FORWARD-ANCHOR', natAnchor = tag + '-NAT-ANCHOR';
       var lines = [
         '# IPsec/IKEv2 Site-to-Site — RouterOS v' + version + ' — ' + side,
         '# PSK را فقط در همین فایل محلی، پیش از Import، با یک Secret تصادفی قوی جایگزین کنید.',
@@ -99,21 +109,28 @@
         '/ip ipsec peer add name=' + q(peer) + ' address=' + other.publicEndpointAddress + '/32 exchange-mode=ike2 profile=' + q(profile) + ' send-initial-contact=yes comment=' + q(tag + '-PEER'),
         '/ip ipsec identity add peer=' + q(peer) + ' auth-method=pre-shared-key secret="REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK" generate-policy=no comment=' + q(tag + '-IDENTITY')
       ];
+      lines.push.apply(lines, anchorCommands('/ip firewall filter', 'input', inputAnchor, 'ipsecInputRules'));
+      lines.push.apply(lines, anchorCommands('/ip firewall filter', 'forward', forwardAnchor, 'ipsecForwardRules'));
+      lines.push.apply(lines, anchorCommands('/ip firewall nat', 'srcnat', natAnchor, 'ipsecNatRules'));
       p.localNetworks.forEach(function (src, i) {
         p.remoteNetworks.forEach(function (dst, j) {
           lines.push('/ip ipsec policy add peer=' + q(peer) + ' src-address=' + src + ' dst-address=' + dst +
             ' tunnel=yes action=encrypt level=require ipsec-protocols=esp proposal=' + q(proposal) +
             ' comment=' + q(tag + '-POLICY-' + (i + 1) + '-' + (j + 1)));
           lines.push('/ip firewall nat add chain=srcnat src-address=' + src + ' dst-address=' + dst +
-            ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1) + '-' + (j + 1)));
+            ' action=accept' + anchorPlace(natAnchor) + ' comment=' + q(tag + '-NAT-' + (i + 1) + '-' + (j + 1)));
         });
       });
-      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 src-address=' + other.publicEndpointAddress + ' action=accept place-before=0 comment=' + q(tag + '-IKE'));
-      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp src-address=' + other.publicEndpointAddress + ' action=accept place-before=0 comment=' + q(tag + '-ESP'));
-      lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
-      lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
+      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 src-address=' + other.publicEndpointAddress + ' action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-IKE'));
+      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp src-address=' + other.publicEndpointAddress + ' action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-ESP'));
+      p.remoteNetworks.forEach(function (network, index) { lines.push('/ip firewall filter add chain=input src-address=' + network + ' action=drop' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-MGMT-DROP-' + (index + 1))); });
+      lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-FASTTRACK-IN'));
+      lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-FASTTRACK-OUT'));
       lines.push('# دسترسی مدیریتی روتر از تونل باز نمی‌شود؛ فقط شبکه‌های policy شده رمزنگاری می‌شوند.');
       lines.push('# NTP روی هر دو روتر فعال و ساعت‌ها همگام باشند.');
+      lines.push(removeAnchor('/ip firewall filter', inputAnchor));
+      lines.push(removeAnchor('/ip firewall filter', forwardAnchor));
+      lines.push(removeAnchor('/ip firewall nat', natAnchor));
       return lines.join('\n') + '\n';
     }
     function rollback(local, side) {
@@ -122,6 +139,10 @@
         '# Rollback فقط برای اشیای دارای Comment tag همین تونل',
         '/ip firewall filter remove [find where comment~' + q(tag + '-IKE') + ']',
         '/ip firewall filter remove [find where comment~' + q(tag + '-ESP') + ']',
+        '/ip firewall filter remove [find where comment~' + q(tag + '-MGMT-DROP-') + ']',
+        removeAnchor('/ip firewall filter', tag + '-INPUT-ANCHOR'),
+        removeAnchor('/ip firewall filter', tag + '-FORWARD-ANCHOR'),
+        removeAnchor('/ip firewall nat', tag + '-NAT-ANCHOR'),
         '/ip firewall nat remove [find where comment~' + q(tag + '-NAT-') + ']',
         '/ip ipsec policy remove [find where comment~' + q(tag + '-POLICY-') + ']',
         '/ip ipsec identity remove [find where comment=' + q(tag + '-IDENTITY') + ']',
