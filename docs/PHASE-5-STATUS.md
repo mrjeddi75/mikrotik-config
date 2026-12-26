@@ -12,7 +12,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و بازنویسی ناخواسته توپولوژی VLAN/Guest/Hotspot.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `2b969737013e27f364088849ab53254b2a690f5e` با 218 تست موفق و 0 ناموفق.
+- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز کد در commit `640f3f7703cf43619dd62a055646802bf4b8b2bb` با 224 تست موفق و 0 ناموفق؛ پس از تغییرات مستندات، CI مجدداً اجرا می‌شود.
 
 ## باقی‌مانده
 
