@@ -1438,7 +1438,7 @@
     cfg.vpn.enabled = true;
     cfg.vpn.protocol = 'wireguard';
     cfg.vpn.mode = 'site-to-site';
-    cfg.vpn.interfaceName = 'wireguard1';
+    cfg.vpn.interfaceName = pairField(prefix + 'interface') || 'wireguard1';
     cfg.vpn.publicEndpointAddress = pairField(prefix + 'endpoint');
     cfg.vpn.listenPort = Number(pairField(prefix + 'port'));
     cfg.vpn.tunnelAddress = pairField(prefix + 'tunnel');
