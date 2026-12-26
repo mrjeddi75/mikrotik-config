@@ -181,21 +181,24 @@
       '# قبل از Import، REPLACE... را در همین فایل محلی با رمز قوی و یکتا جایگزین کنید.',
       '/ppp profile add name=' + q(profile) + ' local-address=' + p.localAddress + ' remote-address=' + p.remoteAddress + ' use-encryption=yes only-one=yes address-list=' + q('PPTP-LEGACY-' + name) + ' comment=' + q(tag + '-PROFILE'),
       '/ppp secret add name=' + q(name) + ' password="REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD" service=pptp profile=' + q(profile) + ' comment=' + q(tag + '-USER'),
-      '/interface pptp-server server set enabled=yes authentication=mschap2 default-profile=' + q(profile) + ' max-mtu=1460 max-mru=1460',
-      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=tcp dst-port=1723 action=accept place-before=0 comment=' + q(tag + '-TCP'),
-      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=gre action=accept place-before=0 comment=' + q(tag + '-GRE')
+      '/interface pptp-server server set enabled=yes authentication=mschap2 default-profile=' + q(profile) + ' max-mtu=1460 max-mru=1460'
     ];
-    lines.push('/ip firewall filter add chain=input src-address-list=' + q('PPTP-LEGACY-' + name) + ' action=drop place-before=0 comment=' + q(tag + '-MGMT-DROP'));
-    // place-before=0 reverses insertion order; build the final chain as allow -> return -> isolate.
-    var pptpForwardRules = [
-      '/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) + ' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
-      '/ip firewall filter add chain=forward dst-address-list=' + q('PPTP-LEGACY-' + name) + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
-    ];
+    var inputAnchor = tag + '-INPUT-ANCHOR', forwardAnchor = tag + '-FORWARD-ANCHOR';
+    lines.push.apply(lines, anchorCommands('/ip firewall filter', 'input', inputAnchor, 'pptpInputRules'));
+    lines.push.apply(lines, anchorCommands('/ip firewall filter', 'forward', forwardAnchor, 'pptpForwardRules'));
+    lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=tcp dst-port=1723 action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-TCP'));
+    lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=gre action=accept' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-GRE'));
+    lines.push('/ip firewall filter add chain=input src-address-list=' + q('PPTP-LEGACY-' + name) + ' action=drop' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-MGMT-DROP'));
+    var pptpForwardRules = [];
     p.allowedNetworks.forEach(function (network, i) {
       pptpForwardRules.push('/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) +
-        ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-FWD-' + (i + 1)));
+        ' dst-address=' + network + ' action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-FWD-' + (i + 1)));
     });
+    pptpForwardRules.push('/ip firewall filter add chain=forward dst-address-list=' + q('PPTP-LEGACY-' + name) + ' connection-state=established,related action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-RETURN'));
+    pptpForwardRules.push('/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) + ' action=drop' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-ISOLATE'));
     pptpForwardRules.forEach(function (rule) { lines.push(rule); });
+    lines.push(removeAnchor('/ip firewall filter', inputAnchor));
+    lines.push(removeAnchor('/ip firewall filter', forwardAnchor));
     lines.push('# فقط دسترسی به شبکه‌های بالا مجاز شده؛ دسترسی مدیریتی به خود روتر عمداً باز نشده است.');
     lines.push('# PPTP از TCP/1723 و GRE (IP protocol 47) استفاده می‌کند؛ هر دو باید از NAT/Firewall بالادست عبور کنند.');
     return {
@@ -204,6 +207,8 @@
       rollback: [
         '# Rollback فقط کاربر و قواعد ساخته‌شده با همین نام را حذف می‌کند.',
         '/ip firewall filter remove [find where comment~' + q(tag + '-') + ']',
+        removeAnchor('/ip firewall filter', tag + '-INPUT-ANCHOR'),
+        removeAnchor('/ip firewall filter', tag + '-FORWARD-ANCHOR'),
         '/ppp secret remove [find where comment=' + q(tag + '-USER') + ']',
         '/ppp profile remove [find where comment=' + q(tag + '-PROFILE') + ']',
         '# برای غیرفعال‌کردن PPTP Server، ابتدا مطمئن شوید هیچ کاربر Legacy دیگری به آن وابسته نیست؛ سپس دستی اجرا کنید:',
