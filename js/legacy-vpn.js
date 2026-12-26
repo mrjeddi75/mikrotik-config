@@ -108,8 +108,10 @@
             ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1) + '-' + (j + 1)));
         });
       });
-      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept place-before=0 comment=' + q(tag + '-IKE'));
-      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP'));
+      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 src-address=' + other.publicEndpointAddress + ' action=accept place-before=0 comment=' + q(tag + '-IKE'));
+      lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp src-address=' + other.publicEndpointAddress + ' action=accept place-before=0 comment=' + q(tag + '-ESP'));
+      lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
+      lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
       lines.push('# دسترسی مدیریتی روتر از تونل باز نمی‌شود؛ فقط شبکه‌های policy شده رمزنگاری می‌شوند.');
       lines.push('# NTP روی هر دو روتر فعال و ساعت‌ها همگام باشند.');
       return lines.join('\n') + '\n';
@@ -168,6 +170,8 @@
     p.allowedNetworks.forEach(function (network, i) {
       lines.push('/ip firewall filter add chain=forward src-address-list=' + q('PPTP-LEGACY-' + name) +
         ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-FWD-' + (i + 1)));
+      lines.push('/ip firewall filter add chain=forward dst-address-list=' + q('PPTP-LEGACY-' + name) +
+        ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN-' + (i + 1)));
     });
     lines.push('# فقط دسترسی به شبکه‌های بالا مجاز شده؛ دسترسی مدیریتی به خود روتر عمداً باز نشده است.');
     lines.push('# PPTP از TCP/1723 و GRE (IP protocol 47) استفاده می‌کند؛ هر دو باید از NAT/Firewall بالادست عبور کنند.');
