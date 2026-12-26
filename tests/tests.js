@@ -2196,12 +2196,12 @@
     assert(!result.ok, 'command injection in peer name must be rejected');
     cfg.vpn.peers[1].name = 'phone-01';
     cfg.vpn.peers[1].publicKey = 'not-a-key';
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'invalid public key must be rejected');
+    cfg.vpn.peers[1].publicKey = 'C'.repeat(43) + '=';
     cfg.vpn.clientDns = '8.8.8.8';
     result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
     assert(!result.ok, 'client DNS outside the split tunnel must be rejected');
-    cfg.vpn.clientDns = '';
-    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
-    assert(!result.ok, 'invalid public key must be rejected');
   });
 
   test('Phase 5.2.2 WireGuard Road Warrior: Guest VLAN از طریق VPN قابل دور زدن نیست', function () {
