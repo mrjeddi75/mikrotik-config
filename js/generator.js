@@ -1413,6 +1413,12 @@
       peers.push({ name: name, address: pr.ip + '/32', publicKey: String(peer.publicKey).trim() });
     }
     if (p.clientDns && !validIPv4(p.clientDns)) return fail('DNS کلاینت باید یک آدرس IPv4 معتبر باشد.');
+    if (p.clientDns) {
+      var clientDnsNumber = ipNum(p.clientDns);
+      if (!allowedRanges.some(function (network) { return clientDnsNumber >= network.start && clientDnsNumber <= network.end; })) {
+        return fail('DNS کلاینت باید داخل یکی از شبکه‌های مجاز Split Tunnel باشد تا دستگاه از طریق VPN به آن دسترسی داشته باشد.');
+      }
+    }
     var serverPublicKey = String(p.localPublicKey || '').trim();
     if (serverPublicKey && !validKey(serverPublicKey)) return fail('Public Key سرور نامعتبر است.');
     var base = JSON.parse(JSON.stringify(cfg));
@@ -1471,6 +1477,12 @@
     peers.forEach(function (peer) {
       lines.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' allowed-address=' + peer.address + ' comment=' + q('WG-RW-' + p.interfaceName + '-PEER-' + peer.name));
     });
+    if (p.clientDns) {
+      peers.forEach(function (peer) {
+        lines.push('/ip firewall filter add chain=input in-interface=' + p.interfaceName + ' src-address=' + peer.address + ' dst-address=' + p.clientDns + ' protocol=udp dst-port=53 action=accept' + firewallAnchorPlace(inputAnchor) + ' comment=' + q(rwTag + '-DNS-UDP-' + peer.name));
+        lines.push('/ip firewall filter add chain=input in-interface=' + p.interfaceName + ' src-address=' + peer.address + ' dst-address=' + p.clientDns + ' protocol=tcp dst-port=53 action=accept' + firewallAnchorPlace(inputAnchor) + ' comment=' + q(rwTag + '-DNS-TCP-' + peer.name));
+      });
+    }
     lines.push('/ip firewall filter add chain=input in-interface=' + p.interfaceName + ' action=drop' + firewallAnchorPlace(inputAnchor) + ' comment=' + q(rwTag + '-INPUT-DROP'));
     var rwForwardRules = [];
     peers.forEach(function (peer) {
