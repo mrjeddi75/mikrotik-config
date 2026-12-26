@@ -635,6 +635,50 @@
     }
   }
 
+
+  /* ---------------------- ذخیره‌سازی فضای کاری VPN ---------------------- */
+  var VPN_WORKSPACE_PANELS = [
+    'wireguard-pair-tool', 'wireguard-roadwarrior-tool',
+    'ipsec-ikev2-tool', 'ipsec-roadwarrior-tool', 'pptp-legacy-tool'
+  ];
+
+  function collectVpnWorkspace() {
+    var workspace = { fields: {}, selection: {} };
+    VPN_WORKSPACE_PANELS.forEach(function (panelId) {
+      var panel = $(panelId);
+      if (!panel) return;
+      Array.prototype.forEach.call(panel.querySelectorAll('input, select, textarea'), function (field) {
+        if (!field.id || field.readOnly || field.disabled ||
+            ['button', 'submit', 'reset', 'file', 'password'].indexOf(field.type) !== -1) return;
+        workspace.fields[field.id] = field.type === 'checkbox' ? field.checked : field.value;
+      });
+    });
+    var goal = $('vpn-goal'), protocol = $('vpn-protocol'), version = $('vpn-version');
+    if (goal && protocol && version) {
+      workspace.selection = {
+        goal: goal.value, protocol: protocol.value, version: version.value,
+        level: document.querySelector('#vpn-unified-wizard [data-vpn-level].selected') ?
+          document.querySelector('#vpn-unified-wizard [data-vpn-level].selected').getAttribute('data-vpn-level') : 'simple'
+      };
+    }
+    return workspace;
+  }
+
+  function applyVpnWorkspace(workspace) {
+    if (!workspace || typeof workspace !== 'object') return;
+    var fields = workspace.fields || {};
+    Object.keys(fields).forEach(function (id) {
+      var field = $(id);
+      if (!field || field.readOnly || field.disabled) return;
+      if (field.type === 'checkbox') field.checked = fields[id] === true;
+      else if (typeof fields[id] === 'string' || typeof fields[id] === 'number') field.value = String(fields[id]);
+    });
+    window.MikroTikVpnWizardInitialState = workspace.selection || {};
+    if (typeof window.MikroTikVpnWizardApplySelection === 'function') {
+      window.MikroTikVpnWizardApplySelection(workspace.selection || {});
+    }
+  }
+
   /* ------------------------- خواندن فرم به cfg --------------------------- */
 
   function collectConfig() {
@@ -802,6 +846,7 @@
       },
     };
 
+    if ($('vpn-goal') && $('vpn-protocol') && $('vpn-version')) cfg.vpnWorkspace = collectVpnWorkspace();
     state.generated = null; // هر تغییری خروجی قبلی را باطل می‌کند
     return cfg;
   }
@@ -919,6 +964,7 @@
     setVal('bw-user-down', ex.bandwidth.perUserDown);
     setVal('bw-user-up', ex.bandwidth.perUserUp);
     updateExtrasFields(); updateFeatureFields();
+    applyVpnWorkspace(state.cfg.vpnWorkspace);
 
     renderScenarioCards();
     renderTemplates();
