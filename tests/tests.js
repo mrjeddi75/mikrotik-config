@@ -2364,7 +2364,7 @@
     assert(result.server.indexOf('protocol=gre') !== -1 && result.server.indexOf('dst-port=1723') !== -1, 'PPTP TCP/GRE firewall rules must exist');
     assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
     assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
-    assert(result.rollback.indexOf('pptp-legacy-legacy-user-USER') !== -1, 'rollback must remove only generated user');
+    assert(result.rollback.indexOf('PPTP-LEGACY-legacy-user-USER') !== -1, 'rollback must remove only generated user');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
