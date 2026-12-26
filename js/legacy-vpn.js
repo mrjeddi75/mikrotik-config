@@ -121,8 +121,8 @@
       p.remoteNetworks.forEach(function (network, index) {
         lines.push('/ip firewall filter add chain=input src-address=' + network + ' action=drop' + anchorPlace(inputAnchor) + ' comment=' + q(tag + '-MGMT-DROP-' + (index + 1)));
       });
-      lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
-      lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
+      lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-FASTTRACK-IN'));
+      lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept' + anchorPlace(forwardAnchor) + ' comment=' + q(tag + '-FASTTRACK-OUT'));
       lines.push('# دسترسی مدیریتی روتر از تونل باز نمی‌شود؛ فقط شبکه‌های policy شده رمزنگاری می‌شوند.');
       lines.push('# NTP روی هر دو روتر فعال و ساعت‌ها همگام باشند.');
       lines.push(removeAnchor('/ip firewall filter', inputAnchor));
