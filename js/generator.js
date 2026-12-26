@@ -1062,16 +1062,24 @@
     if ((a.multiWan && a.multiWan.enabled) || (b.multiWan && b.multiWan.enabled)) return fail('ترکیب Multi-WAN و VPN تا پیاده‌سازی Policy Routing مسدود است.');
     if (pa.protocol !== 'wireguard' || pb.protocol !== 'wireguard' ||
         pa.mode !== 'site-to-site' || pb.mode !== 'site-to-site') return fail('هر دو سمت باید روی WireGuard و Site-to-Site تنظیم شده باشند.');
-    if (!validEndpoint(pa.publicEndpointAddress) || !validEndpoint(pb.publicEndpointAddress)) {
+    function validHost(value) {
+      var s = String(value || '').trim();
+      if (!s || s.length > 253 || /[\\s/:]/.test(s)) return false;
+      if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(s)) return s.split('.').every(function (x) { return Number(x) <= 255; });
+      return /^[A-Za-z0-9.-]+$/.test(s) && s.split('.').every(function (label) {
+        return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
+      });
+    }
+    if (!validHost(pa.publicEndpointAddress) || !validHost(pb.publicEndpointAddress)) {
       return fail('آدرس عمومی یا DDNS هر دو روتر باید معتبر باشد.');
     }
     function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
     if (!validPort(pa.listenPort) || !validPort(pb.listenPort)) return fail('پورت UDP هر دو روتر باید بین 1 تا 65535 باشد.');
-    var ta = parseCidr(pa.tunnelAddress), tb = parseCidr(pb.tunnelAddress);
+    var ta = require_cidr(pa.tunnelAddress), tb = require_cidr(pb.tunnelAddress);
     if (!ta || !tb || ta.prefix < 16 || ta.prefix > 30 || tb.prefix < 16 || tb.prefix > 30) {
       return fail('آدرس تونل هر دو روتر باید IPv4 CIDR معتبر با Prefix بین /16 و /30 باشد.');
     }
-    if (ta.start !== tb.start || ta.end !== tb.end || ta.ip === tb.ip) {
+    if (ta.network !== tb.network || ta.prefix !== tb.prefix || ta.ip === tb.ip) {
       return fail('آدرس‌های تونل دو روتر باید در یک subnet مشترک و دارای IP متفاوت باشند.');
     }
     var localA = vpnLocalNetworks(a), localB = vpnLocalNetworks(b);
