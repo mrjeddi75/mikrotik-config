@@ -1193,13 +1193,13 @@
     function validKey(value) { return /^[A-Za-z0-9+/]{43}=$/.test(String(value || '').trim()); }
     function validHost(value) {
       var s = String(value || '').trim();
-      if (!s || s.length > 253 || /[\\s/:;]/.test(s)) return false;
-      if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(s)) return s.split('.').every(function (x) { return Number(x) <= 255; });
+      if (!s || s.length > 253 || /[\s/:;]/.test(s)) return false;
+      if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(s)) return s.split('.').every(function (x) { return Number(x) <= 255; });
       return /^[A-Za-z0-9.-]+$/.test(s) && s.split('.').every(function (label) {
         return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
       });
     }
-    function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
+    function validIPv4(value) { return /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(String(value || '')) && String(value).split('.').every(function (x) { return Number(x) <= 255; }); }\n    function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
     function safeName(value) { return /^[A-Za-z0-9_.-]{1,32}$/.test(String(value || '')); }
     if (!config || typeof config !== 'object') return fail('پیکربندی روتر لازم است.');
     var cfg = JSON.parse(JSON.stringify(config)), p = cfg.vpn || {};
@@ -1288,7 +1288,7 @@
       '# /interface wireguard print detail where name=' + p.interfaceName,
       '# سپس Public Key را در فیلد localPublicKey وارد و دوباره تولید کنید.'
     ];
-    var bootstrap = baseText + bootstrapLines.join('\\n') + '\\n';
+    var bootstrap = baseText + bootstrapLines.join('\n') + '\n';
     if (!serverPublicKey) return { ok: true, stage: 'bootstrap', bootstrap: bootstrap, server: null, clients: [], message: 'Bootstrap آماده است؛ پس از ساخت Interface، Public Key سرور را از RouterOS بردارید و برای تولید نهایی وارد کنید.' };
     var lines = [
       '',
@@ -1323,16 +1323,16 @@
         'Endpoint = ' + p.publicEndpointAddress + ':' + Number(p.listenPort),
         'PersistentKeepalive = 25'
       ];
-      if (p.clientDns && V4_ADDRESS.test(String(p.clientDns))) conf.splice(5, 0, 'DNS = ' + p.clientDns);
+      if (p.clientDns && validIPv4(p.clientDns)) conf.splice(5, 0, 'DNS = ' + p.clientDns);
       return {
         name: peer.name,
         address: peer.address,
-        config: conf.join('\\n') + '\\n',
+        config: conf.join('\n') + '\n',
         revoke: '/interface wireguard peers remove [find where public-key=' + q(peer.publicKey) + ']'
       };
     });
-    var server = baseText + lines.join('\\n') + '\\n';
-    if (/private-key\\s*=|preshared-key\\s*=/i.test(server)) return fail('خروجی سرور نباید حاوی Private Key یا PSK باشد.');
+    var server = baseText + lines.join('\n') + '\n';
+    if (/private-key\s*=|preshared-key\s*=/i.test(server)) return fail('خروجی سرور نباید حاوی Private Key یا PSK باشد.');
     return { ok: true, stage: 'finalize', bootstrap: bootstrap, server: server, clients: clients, message: 'خروجی Split Tunnel آماده است؛ کلید خصوصی هر کلاینت باید فقط داخل همان برنامه WireGuard تولید و نگهداری شود.' };
   }
 
