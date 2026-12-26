@@ -2399,6 +2399,12 @@
       allowedNetworks: ['192.168.10.0/24'], clients: ['laptop-01'] };
     assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping client pool must fail closed');
     p.poolCidr = '10.77.0.0/24'; p.poolStart = '10.77.0.10'; p.poolEnd = '10.77.0.30';
+    p.dns = '8.8.8.8';
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'DNS outside split networks must be rejected');
+    p.dns = '192.168.10.1';
+    p.allowedNetworks = ['192.168.10.0/24', '192.168.10.128/25'];
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping split networks must be rejected');
+    p.allowedNetworks = ['192.168.10.0/24'];
     p.behindNat = true; p.portForwardConfirmed = false;
     assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'unconfirmed NAT must fail closed');
     p.behindNat = false; p.cgnat = true;
