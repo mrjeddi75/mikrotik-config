@@ -1066,6 +1066,16 @@
     if ((a.multiWan && a.multiWan.enabled) || (b.multiWan && b.multiWan.enabled)) return fail('ترکیب Multi-WAN و VPN تا پیاده‌سازی Policy Routing مسدود است.');
     if (pa.protocol !== 'wireguard' || pb.protocol !== 'wireguard' ||
         pa.mode !== 'site-to-site' || pb.mode !== 'site-to-site') return fail('هر دو سمت باید روی WireGuard و Site-to-Site تنظیم شده باشند.');
+    function validInterfaceName(plan, cfg) {
+      var name = String(plan.interfaceName || '');
+      if (!/^[A-Za-z0-9_.-]{1,31}$/.test(name)) return false;
+      var reserved = [cfg.wan && cfg.wan.interface, cfg.wan && cfg.wan.name, cfg.lan && cfg.lan.name,
+        cfg.bridge && cfg.bridge.name].concat((cfg.lan && Array.isArray(cfg.lan.ports) ? cfg.lan.ports : []).map(function (p) {
+          return typeof p === 'string' ? p : p && p.interface;
+        }));
+      return reserved.filter(Boolean).indexOf(name) === -1;
+    }
+    if (!validInterfaceName(pa, a) || !validInterfaceName(pb, b)) return fail('نام Interface WireGuard باید معتبر و با WAN، LAN، Bridge و پورت‌های فیزیکی موجود متفاوت باشد. از نام اختصاصی و آزاد استفاده کنید.');
     function validHost(value) {
       var s = String(value || '').trim();
       if (!s || s.length > 253 || /[\s/:]/.test(s)) return false;
