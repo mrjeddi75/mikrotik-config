@@ -1199,7 +1199,14 @@
         return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
       });
     }
-    function validIPv4(value) { return /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(String(value || '')) && String(value).split('.').every(function (x) { return Number(x) <= 255; }); }\n    function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
+    function validIPv4(value) {
+      var parts = String(value || '').split('.');
+      return parts.length === 4 && parts.every(function (x) {
+        var n = Number(x);
+        return x !== '' && n >= 0 && n <= 255 && String(n) === x;
+      });
+    }
+    function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
     function safeName(value) { return /^[A-Za-z0-9_.-]{1,32}$/.test(String(value || '')); }
     if (!config || typeof config !== 'object') return fail('پیکربندی روتر لازم است.');
     var cfg = JSON.parse(JSON.stringify(config)), p = cfg.vpn || {};
