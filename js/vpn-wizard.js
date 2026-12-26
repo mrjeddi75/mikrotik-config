@@ -25,7 +25,7 @@
     if (protocol === 'wireguard' && String(version) !== '7') {
       return { ok: false, reason: 'WireGuard به RouterOS نسخه ۷ نیاز دارد. برای RouterOS نسخه ۶، IPsec/IKEv2 را انتخاب کنید.' };
     }
-    return { ok: true, panel: route.panel, version: route.version, title: route.title };
+    return { ok: true, panel: route.panel, version: protocol === 'wireguard' ? '7' : String(version), title: route.title };
   }
 
   function init() {
@@ -81,7 +81,10 @@
       '<div id="vpn-wizard-error" class="vpn-wizard-error hidden" role="alert"></div>' +
       '<div class="vpn-wizard-selected" id="vpn-wizard-selected" aria-live="polite"></div>';
 
-    firstPanel.parentNode.insertBefore(shell, firstPanel);
+    var heading = start.querySelector('.wizard-heading');
+    var panelHost = shell.querySelector('#vpn-wizard-panel-host');
+    if (!heading || !panelHost) return;
+    heading.parentNode.insertBefore(shell, heading.nextSibling);
 
     var panels = [
       'wireguard-pair-tool', 'wireguard-roadwarrior-tool',
@@ -91,6 +94,7 @@
     panels.forEach(function (panel) {
       panel.classList.add('vpn-wizard-panel', 'hidden');
       panel.setAttribute('aria-hidden', 'true');
+      panelHost.appendChild(panel);
     });
 
     var goal = document.getElementById('vpn-goal');

@@ -756,6 +756,8 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
 }
 
 
+.vpn-wizard-panel-host { margin-top: 1rem; }
+
 /* Learning-first VPN Wizard */
 .vpn-wizard-steps {
   display: flex; flex-wrap: wrap; gap: .55rem;
