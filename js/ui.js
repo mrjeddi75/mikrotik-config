@@ -665,7 +665,26 @@
   }
 
   function applyVpnWorkspace(workspace) {
-    if (!workspace || typeof workspace !== 'object') return;
+    if (!workspace || typeof workspace !== 'object') {
+      VPN_WORKSPACE_PANELS.forEach(function (panelId) {
+        var panel = $(panelId);
+        if (!panel) return;
+        Array.prototype.forEach.call(panel.querySelectorAll('input, select, textarea'), function (field) {
+          if (!field.id || field.readOnly || field.disabled ||
+              ['button', 'submit', 'reset', 'file', 'password'].indexOf(field.type) !== -1) return;
+          if (field.type === 'checkbox') field.checked = field.defaultChecked;
+          else if (field.tagName === 'SELECT') {
+            var selected = Array.prototype.filter.call(field.options, function (option) { return option.defaultSelected; })[0];
+            field.value = selected ? selected.value : (field.options.length ? field.options[0].value : '');
+          } else field.value = field.defaultValue || '';
+        });
+      });
+      window.MikroTikVpnWizardInitialState = { goal: 'branch', protocol: 'wireguard', version: '7', level: 'simple' };
+      if (typeof window.MikroTikVpnWizardApplySelection === 'function') {
+        window.MikroTikVpnWizardApplySelection(window.MikroTikVpnWizardInitialState);
+      }
+      return;
+    }
     var fields = workspace.fields || {};
     Object.keys(fields).forEach(function (id) {
       var field = $(id);
