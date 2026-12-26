@@ -1453,6 +1453,8 @@
     peers.forEach(function (peer) {
       rollbackLines.push('/ip firewall filter remove [find where comment=' + q(rwTag + '-FWD-IN-' + peer.name) + ']');
       rollbackLines.push('/ip firewall filter remove [find where comment=' + q(rwTag + '-FWD-OUT-' + peer.name) + ']');
+      rollbackLines.push('/ip firewall filter remove [find where comment=' + q(rwTag + '-DNS-UDP-' + peer.name) + ']');
+      rollbackLines.push('/ip firewall filter remove [find where comment=' + q(rwTag + '-DNS-TCP-' + peer.name) + ']');
       allowed.forEach(function () {
         rollbackLines.push('/ip firewall nat remove [find where comment=' + q(rwTag + '-NAT-LOCAL-' + peer.name) + ']');
         rollbackLines.push('/ip firewall nat remove [find where comment=' + q(rwTag + '-NAT-REMOTE-' + peer.name) + ']');
