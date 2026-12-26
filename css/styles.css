@@ -712,6 +712,7 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
 
 
 /* Phase 5.4 — unified VPN onboarding */
+[hidden] { display: none !important; }
 .vpn-unified-wizard {
   margin: 1.2rem 0 1.5rem;
   padding: 1.2rem;
