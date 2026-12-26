@@ -2006,6 +2006,7 @@
     [a.vpn, b.vpn].forEach(function (p) {
       p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
       p.tunnelAddress = '10.255.0.1/30'; p.publicEndpointAddress = 'vpn-a.example.net';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
     });
     b.vpn.tunnelAddress = '10.255.0.2/30'; b.vpn.publicEndpointAddress = 'vpn-b.example.net';
     var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
