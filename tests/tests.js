@@ -2239,6 +2239,9 @@
     assert(result.finalize.routerA.indexOf('dst-address=192.168.21.0/24') !== -1, 'Router A must route the additional remote LAN');
     assert(result.finalize.routerA.indexOf('/interface wireguard add name=wireguard1') === -1, 'Finalize must not recreate the interface created by Bootstrap');
     assert(result.finalize.routerA.indexOf('/ip address add address=10.255.0.1/30 interface=wireguard1') === -1, 'Finalize must not duplicate the tunnel address');
+    assert(result.finalize.routerA.indexOf('/interface bridge add') === -1, 'Finalize must not recreate the base bridge');
+    assert(result.finalize.routerA.indexOf('/ip dhcp-server add') === -1, 'Finalize must not recreate DHCP services');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-NAT-LOCAL-REMOTE') !== -1, 'Finalize must include VPN NAT bypass rules');
     assert(result.finalize.routerB.indexOf('dst-address=192.168.11.0/24') !== -1, 'Router B must route the additional remote LAN');
     assert(result.finalize.routerA.indexOf('src-address=192.168.11.0/24 dst-address=192.168.21.0/24') !== -1, 'additional LAN-to-LAN traffic must be permitted');
     var natLines = result.finalize.routerA.split('\n').filter(function (line) { return line.indexOf('NAT') !== -1; }).join(' | ');
