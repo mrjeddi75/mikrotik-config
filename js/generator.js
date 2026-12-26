@@ -1292,6 +1292,11 @@
     if (cfg.multiWan && cfg.multiWan.enabled) return fail('ترکیب Multi-WAN و WireGuard تا پیاده‌سازی Policy Routing مسدود است.');
     if (p.protocol !== 'wireguard' || p.mode !== 'road-warrior' || p.enabled !== true) return fail('حالت VPN باید WireGuard Road Warrior و فعال باشد.');
     if (!/^[A-Za-z0-9_.-]{1,31}$/.test(String(p.interfaceName || ''))) return fail('نام Interface وایرگارد نامعتبر است.');
+    var reservedInterfaces = [cfg.wan && cfg.wan.name, cfg.wan && cfg.wan.interface, cfg.lan && cfg.lan.name,
+      cfg.bridge && cfg.bridge.name].concat((cfg.lan && Array.isArray(cfg.lan.ports) ? cfg.lan.ports : []).map(function (item) {
+        return typeof item === 'string' ? item : item && item.interface;
+      }));
+    if (reservedInterfaces.filter(Boolean).indexOf(p.interfaceName) !== -1) return fail('نام Interface WireGuard باید با WAN، LAN، Bridge و پورت‌های فیزیکی متفاوت باشد.');
     if (!validPort(p.listenPort)) return fail('پورت UDP باید بین 1 تا 65535 باشد.');
     if (!validHost(p.publicEndpointAddress)) return fail('IP عمومی یا DDNS سرور نامعتبر است.');
     var wan = String(p.wanInterface || (cfg.wan && (cfg.wan.name || cfg.wan.interface)) || '').trim();
@@ -1368,30 +1373,47 @@
       '',
       '# ===== WireGuard Road Warrior bootstrap — RouterOS v7 =====',
       '# Private Key توسط RouterOS ساخته می‌شود؛ آن را Export یا در ابزار وارد نکنید.',
-      '/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WireGuard Road Warrior'),
-      '/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('آدرس سرور WireGuard'),
+      '/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WG-RW-' + p.interfaceName + '-IFACE'),
+      '/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('WG-RW-' + p.interfaceName + '-ADDR'),
       '# Public Key سرور را پس از اجرا با دستور زیر بخوانید:',
       '# /interface wireguard print detail where name=' + p.interfaceName,
       '# سپس Public Key را در فیلد localPublicKey وارد و دوباره تولید کنید.'
     ];
     var bootstrap = baseText + bootstrapLines.join('\n') + '\n';
-    if (!serverPublicKey) return { ok: true, stage: 'bootstrap', bootstrap: bootstrap, server: null, clients: [], message: 'Bootstrap آماده است؛ پس از ساخت Interface، Public Key سرور را از RouterOS بردارید و برای تولید نهایی وارد کنید.' };
+    var rwTag = 'WG-RW-' + p.interfaceName;
+    var rollbackLines = [
+      '# Rollback WireGuard Road Warrior — فقط روی همین روتر اجرا شود.',
+      '/ip firewall filter remove [find where comment=' + q(rwTag + '-INPUT') + ']'
+    ];
+    peers.forEach(function (peer) {
+      rollbackLines.push('/ip firewall filter remove [find where comment=' + q(rwTag + '-FWD-IN-' + peer.name) + ']');
+      rollbackLines.push('/ip firewall filter remove [find where comment=' + q(rwTag + '-FWD-OUT-' + peer.name) + ']');
+      allowed.forEach(function () {
+        rollbackLines.push('/ip firewall nat remove [find where comment=' + q(rwTag + '-NAT-LOCAL-' + peer.name) + ']');
+        rollbackLines.push('/ip firewall nat remove [find where comment=' + q(rwTag + '-NAT-REMOTE-' + peer.name) + ']');
+      });
+      rollbackLines.push('/interface wireguard peers remove [find where comment=' + q(rwTag + '-PEER-' + peer.name) + ']');
+    });
+    rollbackLines.push('/ip address remove [find where comment=' + q(rwTag + '-ADDR') + ']');
+    rollbackLines.push('/interface wireguard remove [find where comment=' + q(rwTag + '-IFACE') + ']');
+    var rollback = rollbackLines.join('\n') + '\n';
+    if (!serverPublicKey) return { ok: true, stage: 'bootstrap', bootstrap: bootstrap, server: null, clients: [], rollback: rollback, message: 'Bootstrap آماده است؛ پس از ساخت Interface، Public Key سرور را از RouterOS بردارید و برای تولید نهایی وارد کنید.' };
     var lines = [
       '',
       '# ===== WireGuard Road Warrior Finalize — RouterOS v7 =====',
       '# Bootstrap قبلاً Interface و IP تونل را ساخته است؛ این فایل فقط Peer و قواعد دسترسی را اضافه می‌کند.',
       '# فقط Public Key کلاینت‌ها در این فایل است؛ هیچ Private Key یا PSK تولید/ذخیره نمی‌شود.',
-      '/ip firewall filter add chain=input in-interface=' + wan + ' protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP endpoint from WAN')
+      '/ip firewall filter add chain=input in-interface=' + wan + ' protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-INPUT')
     ];
     peers.forEach(function (peer) {
-      lines.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' allowed-address=' + peer.address + ' comment=' + q('WG client ' + peer.name));
+      lines.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' allowed-address=' + peer.address + ' comment=' + q('WG-RW-' + p.interfaceName + '-PEER-' + peer.name));
     });
     peers.forEach(function (peer) {
       allowed.forEach(function (network) {
-        lines.push('/ip firewall nat add chain=srcnat src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('WG NAT bypass LAN to ' + peer.name));
-        lines.push('/ip firewall nat add chain=srcnat src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG NAT bypass ' + peer.name + ' to LAN'));
-        lines.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG ' + peer.name + ' to LAN'));
-        lines.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('LAN to WG ' + peer.name));
+        lines.push('/ip firewall nat add chain=srcnat src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-NAT-LOCAL-' + peer.name));
+        lines.push('/ip firewall nat add chain=srcnat src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-NAT-REMOTE-' + peer.name));
+        lines.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-FWD-IN-' + peer.name));
+        lines.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-FWD-OUT-' + peer.name));
       });
     });
     lines.push('# WireGuard به Interface List LAN اضافه نشده است؛ دسترسی مدیریتی روتر از VPN مجاز نیست.');
@@ -1420,7 +1442,7 @@
     });
     var server = lines.join('\n') + '\n';
     if (/private-key\s*=|preshared-key\s*=/i.test(server)) return fail('خروجی سرور نباید حاوی Private Key یا PSK باشد.');
-    return { ok: true, stage: 'finalize', bootstrap: bootstrap, server: server, clients: clients, message: 'خروجی Split Tunnel آماده است؛ کلید خصوصی هر کلاینت باید فقط داخل همان برنامه WireGuard تولید و نگهداری شود.' };
+    return { ok: true, stage: 'finalize', bootstrap: bootstrap, server: server, clients: clients, rollback: rollback, message: 'خروجی Split Tunnel آماده است؛ کلید خصوصی هر کلاینت باید فقط داخل همان برنامه WireGuard تولید و نگهداری شود.' };
   }
 
   /* ------------------------ خلاصه و اثر انتخاب‌ها ------------------------- */
