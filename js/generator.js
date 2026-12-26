@@ -757,10 +757,14 @@
     out.push('# --- WireGuard Site-to-Site (RouterOS v7) ---');
     out.push('# این بخش فقط روی همین روتر اجرا می‌شود؛ برای سمت مقابل، مقادیر محلی/راه‌دور را معکوس کنید.');
     out.push('# ابتدا Interface را بسازید؛ Private Key توسط خود RouterOS تولید می‌شود و هرگز در این فایل قرار نمی‌گیرد.');
-    out.push('/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WireGuard Site-to-Site'));
-    out.push('/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('آدرس تونل WireGuard'));
-    out.push('# پس از ساخت Interface، Public Key محلی را با دستور زیر مشاهده کنید:');
-    out.push('# /interface wireguard print detail where name=' + p.interfaceName);
+    if (p.bootstrapComplete === true) {
+      out.push('# Interface و آدرس تونل قبلاً با فایل Bootstrap ساخته شده‌اند؛ در این مرحله دوباره ساخته نمی‌شوند.');
+    } else {
+      out.push('/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WireGuard Site-to-Site'));
+      out.push('/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('آدرس تونل WireGuard'));
+      out.push('# پس از ساخت Interface، Public Key محلی را با دستور زیر مشاهده کنید:');
+      out.push('# /interface wireguard print detail where name=' + p.interfaceName);
+    }
     out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('Peer سمت مقابل'));
     (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('Route شبکه راه‌دور WireGuard')); });
     if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP فقط از WAN'));
@@ -1185,6 +1189,7 @@
       p.enabled = true;
       p.protocol = 'wireguard';
       p.mode = 'site-to-site';
+      p.bootstrapComplete = true;
       p.localNetworks = ownLocal.slice();
       p.remoteNetworks = remoteLocal.slice();
       p.endpointAddress = remote.publicEndpointAddress;
