@@ -13,6 +13,7 @@
   var T = isNode ? require('../js/templates.js') : window.MikroTikTemplates;
   var A = isNode ? require('../js/assistant.js') : window.MikroTikAssistant;
   var VPN = isNode ? require('../js/vpn.js') : window.MikroTikVpn;
+  var LegacyVPN = isNode ? require('../js/legacy-vpn.js') : window.MikroTikLegacyVpn;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -2301,6 +2302,69 @@
     pairCfg.a.vpn.publicEndpointAddress = '192.168.1.20';
     var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
     assert(!result.ok && result.error.indexOf('IP عمومی') !== -1, 'private endpoint must be rejected');
+  });
+
+
+  function ipsecPairForTests() {
+    var a = {
+      routerosVersion: '6', multiWan: { enabled: false },
+      vpn: { protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: 'branch-tunnel',
+        publicEndpointAddress: '8.8.8.8', wanInterface: 'ether1',
+        localNetworks: ['192.168.10.0/24'], remoteNetworks: ['192.168.20.0/24'],
+        behindNat: false, portForwardConfirmed: false, cgnat: false, listenPort: 500 }
+    };
+    var b = {
+      routerosVersion: '7', multiWan: { enabled: false },
+      vpn: { protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: 'branch-tunnel',
+        publicEndpointAddress: '9.9.9.9', wanInterface: 'pppoe-out1',
+        localNetworks: ['192.168.20.0/24'], remoteNetworks: ['192.168.10.0/24'],
+        behindNat: false, portForwardConfirmed: false, cgnat: false, listenPort: 500 }
+    };
+    return { a: a, b: b };
+  }
+
+  test('Phase 5.3 IPsec/IKEv2: RouterOS v6 و v7 خروجی هماهنگ دوطرفه می‌گیرند', function () {
+    var pair = ipsecPairForTests();
+    var result = LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b);
+    assert(result.ok, result.error || 'IKEv2 pair expected');
+    assert(result.routerA.indexOf('exchange-mode=ike2') !== -1, 'Router A must use IKEv2');
+    assert(result.routerB.indexOf('exchange-mode=ike2') !== -1, 'Router B must use IKEv2');
+    assert(result.routerA.indexOf('192.168.10.0/24 dst-address=192.168.20.0/24') !== -1, 'Router A policy must encrypt LAN-to-LAN traffic');
+    assert(result.routerB.indexOf('192.168.20.0/24 dst-address=192.168.10.0/24') !== -1, 'Router B policy must mirror Router A');
+    assert(result.routerA.indexOf('dst-port=500,4500') !== -1 && result.routerA.indexOf('protocol=ipsec-esp') !== -1, 'IKE/NAT-T and ESP input rules must exist');
+    assert(result.routerA.indexOf('REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK') !== -1, 'PSK placeholder must be explicit');
+    assert(!/secret="(?!REPLACE_LOCALLY)[^"]+"/.test(result.routerA), 'no actual PSK may be embedded');
+    assert(result.rollbackA.indexOf('IPSEC-branch-tunnel-A-POLICY-') !== -1, 'rollback must target only tagged policies');
+  });
+
+  test('Phase 5.3 IPsec: CGNAT، NAT بدون Port Forward و شبکه‌های نامتقارن مسدود می‌شوند', function () {
+    var pair = ipsecPairForTests();
+    pair.a.vpn.cgnat = true;
+    assert(!LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b).ok, 'CGNAT must fail closed');
+    pair.a.vpn.cgnat = false; pair.a.vpn.behindNat = true;
+    assert(!LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b).ok, 'unconfirmed NAT forwarding must fail closed');
+    pair.a.vpn.behindNat = false; pair.b.vpn.remoteNetworks = ['192.168.30.0/24'];
+    assert(!LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b).ok, 'network mismatch must fail closed');
+  });
+
+  test('Phase 5.3 PPTP: بدون تأیید هشدار امنیتی هیچ خروجی تولید نمی‌شود', function () {
+    var p = { enabled: true, acknowledgeInsecure: false, routerosVersion: '7', wanInterface: 'ether1',
+      username: 'legacy-user', localAddress: '10.99.0.1', remoteAddress: '10.99.0.2',
+      allowedNetworks: ['192.168.10.0/24'] };
+    assert(!LegacyVPN.generatePptpLegacyServer(p).ok, 'PPTP must require explicit insecure acknowledgement');
+  });
+
+  test('Phase 5.3 PPTP: خروجی Legacy محدود، رمز placeholder و Rollback دارد', function () {
+    var p = { enabled: true, acknowledgeInsecure: true, routerosVersion: '6', wanInterface: 'ether1',
+      username: 'legacy-user', localAddress: '10.99.0.1', remoteAddress: '10.99.0.2',
+      allowedNetworks: ['192.168.10.0/24'] };
+    var result = LegacyVPN.generatePptpLegacyServer(p);
+    assert(result.ok, result.error || 'PPTP legacy output expected');
+    assert(result.server.indexOf('authentication=mschap2') !== -1, 'PPTP must restrict authentication to MSCHAPv2');
+    assert(result.server.indexOf('protocol=gre') !== -1 && result.server.indexOf('dst-port=1723') !== -1, 'PPTP TCP/GRE firewall rules must exist');
+    assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
+    assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
+    assert(result.rollback.indexOf('pptp-legacy-legacy-user-USER') !== -1, 'rollback must remove only generated user');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
