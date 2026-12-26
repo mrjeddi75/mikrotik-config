@@ -126,3 +126,14 @@
 برای هر سمت فایل Rollback مجزا ساخته می‌شود. دستورات بازگشت با شناسه کامنت اختصاصی همان Interface، قواعد Filter/NAT، Route، Peer، IP تونل و Interface ایجادشده توسط همین طرح را حذف می‌کنند. Rollback را فقط روی روتر متناظر اجرا کنید. اگر Bootstrap/Finalize اجرا نشده یا Interface از قبل وجود داشته، قبل از اجرای Rollback فهرست موارد را بررسی کنید تا به شیء دیگری دست نخورد.
 
 تست‌های CI فعلی شامل 217 تست آفلاین موفق است؛ این عدد جایگزین تست عملی روی RouterOS/CHR نیست.
+
+
+## Road Warrior — NAT و Rollback
+
+Road Warrior نیز ورودی‌های صریح NAT بالادست دارد:
+- اگر روتر پشت NAT است، UDP port باید روی دستگاه بالادست به IP داخلی MikroTik هدایت شود؛ External Port باید با Listen Port یکسان باشد.
+- بدون تأیید Port Forward، تولید متوقف می‌شود.
+- CGNAT و IPهای خصوصی/رزروشده به‌عنوان Endpoint رد می‌شوند.
+- برای DDNS، ابزار آفلاین است و resolve آنلاین انجام نمی‌دهد؛ عمومی بودن IP مقصد باید توسط اپراتور بررسی شود.
+
+فایل Finalize در هر دو مدل Site-to-Site و Road Warrior فقط اشیای VPN (Peer، Route، Firewall و NAT bypass) را اضافه می‌کند و کانفیگ پایه، Bridge و DHCP را دوباره اجرا نمی‌کند. برای هر مدل فایل Rollback با Comment tag اختصاصی تولید می‌شود تا فقط اشیای ساخته‌شده توسط همان Interface حذف شوند.
