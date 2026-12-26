@@ -1378,7 +1378,8 @@
     if (!serverPublicKey) return { ok: true, stage: 'bootstrap', bootstrap: bootstrap, server: null, clients: [], message: 'Bootstrap آماده است؛ پس از ساخت Interface، Public Key سرور را از RouterOS بردارید و برای تولید نهایی وارد کنید.' };
     var lines = [
       '',
-      '# ===== WireGuard Road Warrior Finalize — RouterOS v7 =====',\n      '# Bootstrap قبلاً Interface و IP تونل را ساخته است؛ این فایل فقط Peer و قواعد دسترسی را اضافه می‌کند.',
+      '# ===== WireGuard Road Warrior Finalize — RouterOS v7 =====',
+      '# Bootstrap قبلاً Interface و IP تونل را ساخته است؛ این فایل فقط Peer و قواعد دسترسی را اضافه می‌کند.',
       '# فقط Public Key کلاینت‌ها در این فایل است؛ هیچ Private Key یا PSK تولید/ذخیره نمی‌شود.',
       '/ip firewall filter add chain=input in-interface=' + wan + ' protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP endpoint from WAN')
     ];
