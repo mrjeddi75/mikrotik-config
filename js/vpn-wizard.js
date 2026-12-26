@@ -199,8 +199,23 @@
     shell.querySelector('[data-vpn-level="advanced"]').classList.toggle('selected', isAdvanced);
     shell.querySelector('[data-vpn-level="simple"]').classList.toggle('selected', !isAdvanced);
 
+    function applySelection(selection) {
+      var saved = selection || {};
+      if (['branch', 'remote', 'legacy'].indexOf(saved.goal) !== -1) goal.value = saved.goal;
+      optionsForGoal();
+      if (['wireguard', 'ipsec', 'pptp'].indexOf(saved.protocol) !== -1) protocol.value = saved.protocol;
+      if (['6', '7'].indexOf(String(saved.version)) !== -1) version.value = String(saved.version);
+      optionsForGoal();
+      syncVersion();
+      if (saved.level === 'advanced' || saved.level === 'simple') {
+        var modeButton = shell.querySelector('[data-vpn-level="' + saved.level + '"]');
+        if (modeButton && !modeButton.classList.contains('selected')) modeButton.click();
+      }
+    }
+
+    window.MikroTikVpnWizardApplySelection = applySelection;
     optionsForGoal();
-    syncVersion();
+    applySelection(window.MikroTikVpnWizardInitialState || {});
   }
 
   return { resolve: resolve, init: init };
