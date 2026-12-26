@@ -13,6 +13,8 @@
   var T = isNode ? require('../js/templates.js') : window.MikroTikTemplates;
   var A = isNode ? require('../js/assistant.js') : window.MikroTikAssistant;
   var VPN = isNode ? require('../js/vpn.js') : window.MikroTikVpn;
+  var LegacyVPN = isNode ? require('../js/legacy-vpn.js') : window.MikroTikLegacyVpn;
+  var VPNWizard = isNode ? require('../js/vpn-wizard.js') : window.MikroTikVpnWizard;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -1952,14 +1954,490 @@
     assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn.access.allowedNetworks.0', 'داخل یکی از شبکه‌های محلی'), 'out-of-scope access network must be rejected');
   });
 
-  test('Phase 5.1 VPN: فعال‌سازی مدل بدون Generator، خروجی را مسدود می‌کند', function () {
+  test('Phase 5.2 VPN: Site-to-Site معتبر بدون خطای مسدودکننده اعتبارسنجی می‌شود', function () {
+    var p = VPN.defaultPlan(); p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+    p.localNetworks = ['192.168.10.0/24']; p.remoteNetworks = ['192.168.20.0/24']; p.tunnelAddress = '10.255.0.1/30'; p.access.allowedNetworks = ['192.168.10.0/24'];
+    p.endpointAddress = 'vpn.example.net'; p.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    assert(!VPN.validate(p, '7').some(function (x) { return x.level === 'error'; }), 'valid S2S plan should pass');
+  });
+
+  test('Phase 5.2 VPN: Site-to-Site خروجی WireGuard و Route شبکه مقابل را تولید می‌کند', function () {
+    var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30'; cfg.vpn.access.allowedNetworks = ['192.168.88.0/24']; cfg.vpn.access.allowedNetworks = ['192.168.88.0/24'];
+    cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    assert(r.indexOf('/interface wireguard add name=wireguard1 listen-port=51820') !== -1, 'WireGuard interface missing');
+    assert(r.indexOf('allowed-address=10.255.0.2/32,192.168.20.0/24') !== -1, 'peer allowed-address missing');
+    assert(r.indexOf('dst-address=192.168.20.0/24 gateway=wireguard1') !== -1, 'remote route missing');
+    assert(r.indexOf('action=accept place-before=0') < r.indexOf('action=masquerade'), 'NAT bypass must precede masquerade');
+    assert(r.indexOf('private-key=') === -1, 'private key must never be generated or stored');
+  });
+
+  test('Phase 5.2 VPN: Rule ورودی WireGuard قبل از Drop فایروال امنیتی درج می‌شود', function () {
+    var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['192.168.20.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
+    cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    cfg.vpn.access.allowedNetworks = ['192.168.88.0/24'];
+    cfg.extras.security.enabled = true;
+    var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
+    var allow = r.indexOf('protocol=udp dst-port=51820 action=accept place-before=[find where comment="mikrotik-config:input-anchor"]');
+    var drop = r.indexOf('chain=input action=drop place-before=[find where comment="mikrotik-config:input-anchor"]');
+    assert(allow !== -1 && drop !== -1 && allow < drop, 'WireGuard input allow must precede final input drop');
+    assert(r.indexOf('src-address=192.168.88.0/24 dst-address=192.168.20.0/24 action=accept') !== -1, 'forward rules must infer LAN from project topology');
+  });
+
+  test('Phase 5.2 VPN: دسترسی به VLAN مهمان و دوربین برای جلوگیری از دور زدن جداسازی مسدود است', function () {
+    var cfg = T.defaultConfig('vlan-guest'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.vpn.localNetworks = []; cfg.vpn.remoteNetworks = ['10.90.0.0/24']; cfg.vpn.tunnelAddress = '10.255.0.1/30';
+    cfg.vpn.endpointAddress = 'vpn.example.net'; cfg.vpn.peers = [{ name: 'branch', tunnelAddress: '10.255.0.2/32', publicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }];
+    cfg.vpn.access.allowedNetworks = ['192.168.20.0/24'];
+    assert(hasIssue(V.validateProject(cfg), 'error', 'vpn.access.allowedNetworks.0', 'دور زده نشود'), 'guest VLAN must not be exposed through VPN');
+  });
+
+  test('Phase 5.2 VPN: Multi-WAN ترکیب VPN را مسدود می‌کند', function () {
+    var cfg = T.defaultConfig('basic'); cfg.vpn = VPN.defaultPlan(); cfg.vpn.enabled = true;
+    cfg.multiWan = { enabled: true, mode: 'failover', connections: [] };
+    assert(hasIssue(V.validateProject(cfg), 'error', 'vpn', 'Multi-WAN'), 'VPN with Multi-WAN must fail closed');
+  });
+
+
+  test('Phase 5.2.1 VPN: خروجی Bootstrap برای هر دو روتر بدون Peer و Private Key ساخته می‌شود', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.tunnelAddress = '10.255.0.1/30'; p.publicEndpointAddress = 'vpn-a.example.net';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+    });
+    b.vpn.tunnelAddress = '10.255.0.2/30'; b.vpn.publicEndpointAddress = 'vpn-b.example.net';
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(pair.ok && pair.stage === 'bootstrap' && !pair.complete, 'bootstrap stage should be returned without public keys');
+    assert(pair.bootstrap.routerA.indexOf('/interface wireguard add name=wireguard1 listen-port=51820') !== -1, 'Router A interface missing');
+    assert(pair.bootstrap.routerB.indexOf('10.255.0.2/30') !== -1, 'Router B tunnel address missing');
+    assert(pair.bootstrap.routerA.indexOf('/interface wireguard peers add') === -1, 'bootstrap must not create incomplete peer');
+    assert(pair.bootstrap.routerA.indexOf('private-key=') === -1 && pair.bootstrap.routerB.indexOf('private-key=') === -1, 'private keys must never appear');
+  });
+
+  test('Phase 5.2.1 VPN: Finalize دو روتر endpoint، Public Key و Route متقابل می‌سازد', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.publicEndpointAddress = 'vpn-a.example.net'; b.vpn.publicEndpointAddress = 'vpn-b.example.net';
+    a.vpn.localPublicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+    b.vpn.localPublicKey = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=';
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(pair.ok && pair.complete && pair.finalize, 'finalize outputs should be generated when both public keys exist');
+    assert(pair.finalize.routerA.indexOf('endpoint-address=vpn-b.example.net endpoint-port=51820') !== -1, 'Router A must target Router B public endpoint');
+    assert(pair.finalize.routerB.indexOf('endpoint-address=vpn-a.example.net endpoint-port=51820') !== -1, 'Router B must target Router A public endpoint');
+    assert(pair.finalize.routerA.indexOf('public-key="BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="') !== -1, 'Router A must use Router B public key');
+    assert(pair.finalize.routerB.indexOf('public-key="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="') !== -1, 'Router B must use Router A public key');
+    assert(pair.finalize.routerA.indexOf('dst-address=192.168.89.0/24 gateway=wireguard1') !== -1, 'Router A remote route missing');
+    assert(pair.finalize.routerB.indexOf('dst-address=192.168.88.0/24 gateway=wireguard1') !== -1, 'Router B remote route missing');
+    assert(pair.finalize.routerA.indexOf('private-key=') === -1 && pair.finalize.routerB.indexOf('private-key=') === -1, 'private keys must never appear');
+  });
+
+  test('Phase 5.2.1 VPN: Public Key نامعتبر یا Tunnel subnet نامتطابق خروجی را مسدود می‌کند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net'; p.localPublicKey = 'invalid';
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.1.2/30';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'mismatched tunnel subnet must block both bootstrap and finalize');
+  });
+
+
+  test('Phase 5.2.1 VPN: کلید عمومی ناقص/نامعتبر Finalize را مسدود می‌کند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+      p.publicEndpointAddress = 'vpn.example.net';
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.localPublicKey = 'not-a-wireguard-key';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'invalid public key must fail closed');
+  });
+
+  test('Phase 5.2.1 VPN: شبکه‌های مجاز باید زیرمجموعه LAN همان روتر باشند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net';
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.access.allowedNetworks = ['192.168.99.0/24'];
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'out-of-scope network must fail closed');
+  });
+
+
+  test('Phase 5.2.1 VPN: آدرس عمومی نامعتبر یا دارای نویسه‌های اجرایی رد می‌شود', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+      p.tunnelAddress = '10.255.0.1/30';
+    });
+    a.vpn.publicEndpointAddress = 'vpn-a.example.net';
+    b.vpn.publicEndpointAddress = '999.999.999.999';
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
+    b.vpn.tunnelAddress = '10.255.0.2/30';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'invalid IPv4 endpoint must fail closed');
+    b.vpn.publicEndpointAddress = 'vpn-b.example.net; /system reset-configuration';
+    pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'command-like endpoint must fail closed');
+  });
+
+  test('Phase 5.2.1 VPN: شبکه‌های LAN دو روتر نباید هم‌پوشانی داشته باشند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.88.2/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'overlapping LANs must fail closed');
+  });
+
+
+  test('Phase 5.2.2 WireGuard Road Warrior: ابتدا Bootstrap بدون کلید سرور تولید می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.peers = [{ name: 'laptop', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(result.ok && result.stage === 'bootstrap', 'bootstrap stage should be returned before server public key');
+    assert(result.bootstrap.indexOf('/interface wireguard add') !== -1, 'server interface should be created');
+    assert(result.bootstrap.indexOf('private-key=') === -1, 'bootstrap must not contain private key');
+    assert(!result.server && result.clients.length === 0, 'final outputs must wait for server public key');
+  });
+
+  test('Phase 5.2.2 WireGuard Road Warrior: Split Tunnel، Peer مستقل و دستور لغو تولید می‌شود', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.clientDns = '192.168.1.1';
+    cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(result.ok && result.stage === 'finalize', result.error || 'finalize expected');
+    assert(result.server.indexOf('allowed-address=10.77.0.2/32') !== -1, 'peer must be restricted to its own /32');
+    assert(result.server.indexOf('in-interface=wan protocol=udp dst-port=51820') !== -1, 'WAN UDP listener rule missing');
+    assert(result.server.indexOf('chain=forward in-interface=wireguard1 src-address=10.77.0.2/32 dst-address=192.168.1.0/24') !== -1, 'client-to-LAN rule missing');
+    assert(result.server.indexOf('chain=forward out-interface=wireguard1 src-address=192.168.1.0/24 dst-address=10.77.0.2/32') !== -1, 'LAN-to-client rule missing');
+    assert(result.server.indexOf('private-key=') === -1 && result.server.indexOf('preshared-key=') === -1, 'router output must not contain secrets');
+    assert(result.server.indexOf('WG-RW-wireguard1-INPUT-DROP') !== -1 && result.server.indexOf('WG-RW-wireguard1-FWD-DROP-IN') !== -1, 'Road Warrior must isolate router input and unapproved forwarding');
+    assert(result.server.indexOf('DNS-UDP-laptop-01') !== -1 && result.rollback.indexOf('DNS-TCP-laptop-01') !== -1, 'configured DNS access must be narrow and reversible');
+    assert(result.server.indexOf('place-before=0') === -1, 'WireGuard Road Warrior must handle empty firewall chains');
+    assert(result.server.indexOf('/interface bridge add') === -1, 'Road Warrior Finalize must not recreate the base bridge');
+    assert(result.server.indexOf('/ip dhcp-server add') === -1, 'Road Warrior Finalize must not recreate DHCP services');
+    assertEq(result.clients.length, 1, 'one client config expected');
+    assert(result.clients[0].config.indexOf('PrivateKey = REPLACE_LOCALLY_WITH_DEVICE_PRIVATE_KEY') !== -1, 'client private key must remain a local placeholder');
+    assert(result.clients[0].config.indexOf('AllowedIPs = 192.168.1.0/24') !== -1, 'client must use selected split tunnel networks');
+    assert(result.clients[0].config.indexOf('0.0.0.0/0') === -1 && result.clients[0].config.indexOf('::/0') === -1, 'full tunnel must not be generated');
+    assert(result.clients[0].revoke.indexOf('public-key=') !== -1, 'peer revocation command missing');
+    assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-IFACE') !== -1, 'Road Warrior rollback must target the generated interface');
+    assert(result.rollback.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-PEER-laptop-01') !== -1, 'Road Warrior rollback must remove the matching peer');
+    assert(result.server.indexOf('WG-RW-' + cfg.vpn.interfaceName + '-INPUT') !== -1, 'Road Warrior input rule must have a unique rollback tag');
+  });
+
+  test('Phase 5.2.2 WireGuard Road Warrior: ورودی‌های ناامن و Peer تکراری fail-closed هستند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.peers = [
+      { name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' },
+      { name: 'phone-01', tunnelAddress: '10.77.0.2/32', publicKey: 'C'.repeat(43) + '=' }
+    ];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'duplicate peer address must be rejected');
+    cfg.vpn.peers[1].tunnelAddress = '10.77.0.3/32';
+    cfg.vpn.peers[1].name = 'bad; /system reset';
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'command injection in peer name must be rejected');
+    cfg.vpn.peers[1].name = 'phone-01';
+    cfg.vpn.peers[1].publicKey = 'not-a-key';
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'invalid public key must be rejected');
+  });
+
+  test('Phase 5.2.2 WireGuard Road Warrior: Guest VLAN از طریق VPN قابل دور زدن نیست', function () {
+    var cfg = vlanCfg();
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.20.0/24'];
+    cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'guest VLAN must remain blocked from Road Warrior');
+  });
+
+
+  test('Phase 5.2.2 WireGuard Road Warrior: NAT بالادست بدون Port Forward و CGNAT مسدود می‌شوند', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.vpn = VPN.defaultPlan();
+    cfg.vpn.enabled = true; cfg.vpn.protocol = 'wireguard'; cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.publicEndpointAddress = 'vpn.example.net'; cfg.vpn.listenPort = 51820;
+    cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
+    cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    cfg.vpn.behindNat = true;
+    var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('هدایت') !== -1, 'upstream NAT without forwarding must fail: ' + (result.error || 'no error'));
+    cfg.vpn.portForwardConfirmed = true;
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(result.ok && result.bootstrap.indexOf('NAT بالادست') !== -1, 'bootstrap should include upstream NAT instructions');
+    cfg.vpn.cgnat = true;
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('CGNAT') !== -1, 'CGNAT must fail closed');
+  });
+
+  test('Phase 5.2.2 VPN model: طرح معتبر Road Warrior خطای مسدودکننده ندارد', function () {
     var p = VPN.defaultPlan();
-    p.enabled = true;
-    p.localNetworks = ['192.168.10.0/24'];
-    p.remoteNetworks = ['192.168.20.0/24'];
-    p.tunnelAddress = '10.255.0.1/30';
-    p.endpointAddress = 'vpn.example.com';
-    assert(hasIssue(VPN.validate(p, '7'), 'error', 'vpn', 'تولید کانفیگ VPN هنوز'), 'VPN export must stay blocked until generator support exists');
+    p.enabled = true; p.protocol = 'wireguard'; p.mode = 'road-warrior';
+    p.publicEndpointAddress = 'vpn.example.net'; p.listenPort = 51820;
+    p.tunnelAddress = '10.77.0.1/24';
+    p.access.allowedNetworks = ['192.168.1.0/24'];
+    p.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    noErrors(VPN.validate(p, '7', ['192.168.1.0/24']), 'Road Warrior plan');
+  });
+
+  test('Phase 5.2.2 VPN model: آدرس عمومی IPv4 نامعتبر پذیرفته نمی‌شود', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true; p.protocol = 'wireguard'; p.mode = 'road-warrior';
+    p.publicEndpointAddress = '999.999.999.999'; p.listenPort = 51820;
+    p.tunnelAddress = '10.77.0.1/24'; p.access.allowedNetworks = ['192.168.1.0/24'];
+    p.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    assert(hasIssue(VPN.validate(p, '7', ['192.168.1.0/24']), 'error', 'vpn.publicEndpointAddress', null), 'invalid numeric IPv4 endpoint must be rejected');
+  });
+
+
+  function roadPairForNetworkTests() {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.10.1/24'; b.lan.ip = '192.168.20.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net';
+      p.localPublicKey = 'A'.repeat(43) + '=';
+    });
+    a.vpn.localPublicKey = 'A'.repeat(43) + '=';
+    b.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.localNetworks = ['192.168.11.0/24']; b.vpn.localNetworks = ['192.168.21.0/24'];
+    a.vpn.access.allowedNetworks = ['192.168.10.0/24', '192.168.11.0/24'];
+    b.vpn.access.allowedNetworks = ['192.168.20.0/24', '192.168.21.0/24'];
+    return { a: a, b: b };
+  }
+
+  test('Phase 5.2 WireGuard Site-to-Site: چند LAN موجود Route و Firewall متقابل می‌گیرند', function () {
+    var pairCfg = roadPairForNetworkTests();
+    var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(result.ok && result.complete, result.error || 'paired multi-network configuration expected');
+    assert(result.finalize.routerA.indexOf('dst-address=192.168.21.0/24') !== -1, 'Router A must route the additional remote LAN');
+    assert(result.finalize.routerA.indexOf('/interface wireguard add name=wireguard1') === -1, 'Finalize must not recreate the interface created by Bootstrap');
+    assert(result.finalize.routerA.indexOf('/ip address add address=10.255.0.1/30 interface=wireguard1') === -1, 'Finalize must not duplicate the tunnel address');
+    assert(result.finalize.routerA.indexOf('/interface bridge add') === -1, 'Finalize must not recreate the base bridge');
+    assert(result.finalize.routerA.indexOf('/ip dhcp-server add') === -1, 'Finalize must not recreate DHCP services');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-NAT-LOCAL-REMOTE') !== -1, 'Finalize must include VPN NAT bypass rules');
+    assert(result.finalize.routerB.indexOf('dst-address=192.168.11.0/24') !== -1, 'Router B must route the additional remote LAN');
+    assert(result.finalize.routerA.indexOf('src-address=192.168.11.0/24 dst-address=192.168.21.0/24') !== -1, 'additional LAN-to-LAN traffic must be permitted');
+    var natLines = result.finalize.routerA.split('\n').filter(function (line) { return line.indexOf('NAT') !== -1; }).join(' | ');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-NAT-LOCAL-REMOTE') !== -1, 'NAT bypass section must be present: ' + natLines);
+    assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router A rollback must target its unique interface tag');
+    assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-ROUTE') !== -1, 'Router A rollback must remove tagged routes');
+    assert(result.rollback.routerB.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router B rollback must be generated independently');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-INPUT-DROP') !== -1, 'Site-to-Site must block router management through the tunnel');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-NAT-ANCHOR') !== -1, 'NAT chain must support an initially empty table');
+    assert(result.finalize.routerA.indexOf('place-before=0') === -1, 'WireGuard Site-to-Site must not assume existing firewall rules');
+    assert(result.finalize.routerA.indexOf('-FWD-IN') < result.finalize.routerA.indexOf('-FWD-DROP-IN'), 'allowed forward traffic must precede tunnel isolation drop');
+    assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-FORWARD-ANCHOR') !== -1, 'rollback must remove any stale firewall anchor');
+  });
+
+  test('Phase 5.2 WireGuard Site-to-Site: NAT بالادست بدون Port Forward و CGNAT مسدود می‌شوند', function () {
+    var pairCfg = roadPairForNetworkTests();
+    pairCfg.a.vpn.behindNat = true;
+    pairCfg.a.vpn.portForwardConfirmed = false;
+    var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('هدایت') !== -1, 'upstream NAT without port forward must fail closed');
+    pairCfg.a.vpn.portForwardConfirmed = true;
+    result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(result.ok && result.bootstrap.routerA.indexOf('NAT بالادست') !== -1, 'NAT forward instructions should be included');
+    pairCfg.b.vpn.cgnat = true;
+    result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('CGNAT') !== -1, 'CGNAT must fail closed');
+  });
+
+  test('Phase 5.2 WireGuard Site-to-Site: نام Interface با WAN یا LAN تداخل ندارد', function () {
+    var pairCfg = roadPairForNetworkTests();
+    pairCfg.a.vpn.interfaceName = 'ether1';
+    var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('نام Interface') !== -1, 'WAN interface collision must be rejected');
+  });
+
+  test('Phase 5.2 WireGuard Site-to-Site: IP خصوصی به‌عنوان Public Endpoint پذیرفته نمی‌شود', function () {
+    var pairCfg = roadPairForNetworkTests();
+    pairCfg.a.vpn.publicEndpointAddress = '192.168.1.20';
+    var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('IP عمومی') !== -1, 'private endpoint must be rejected');
+  });
+
+
+  function ipsecPairForTests() {
+    var a = {
+      routerosVersion: '6', multiWan: { enabled: false },
+      vpn: { protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: 'branch-tunnel',
+        publicEndpointAddress: '8.8.8.8', wanInterface: 'ether1',
+        localNetworks: ['192.168.10.0/24'], remoteNetworks: ['192.168.20.0/24'],
+        behindNat: false, portForwardConfirmed: false, cgnat: false, listenPort: 500 }
+    };
+    var b = {
+      routerosVersion: '7', multiWan: { enabled: false },
+      vpn: { protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: 'branch-tunnel',
+        publicEndpointAddress: '9.9.9.9', wanInterface: 'pppoe-out1',
+        localNetworks: ['192.168.20.0/24'], remoteNetworks: ['192.168.10.0/24'],
+        behindNat: false, portForwardConfirmed: false, cgnat: false, listenPort: 500 }
+    };
+    return { a: a, b: b };
+  }
+
+  test('Phase 5.3 IPsec/IKEv2: RouterOS v6 و v7 خروجی هماهنگ دوطرفه می‌گیرند', function () {
+    var pair = ipsecPairForTests();
+    var result = LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b);
+    assert(result.ok, result.error || 'IKEv2 pair expected');
+    assert(result.routerA.indexOf('exchange-mode=ike2') !== -1, 'Router A must use IKEv2');
+    assert(result.routerB.indexOf('exchange-mode=ike2') !== -1, 'Router B must use IKEv2');
+    assert(result.routerA.indexOf('192.168.10.0/24 dst-address=192.168.20.0/24') !== -1, 'Router A policy must encrypt LAN-to-LAN traffic');
+    assert(result.routerB.indexOf('192.168.20.0/24 dst-address=192.168.10.0/24') !== -1, 'Router B policy must mirror Router A');
+    assert(result.routerA.indexOf('dst-port=500,4500 src-address=9.9.9.9') !== -1 && result.routerA.indexOf('protocol=ipsec-esp src-address=9.9.9.9') !== -1, 'IKE/NAT-T and ESP input rules must be scoped to the peer');
+    assert(result.routerA.indexOf('chain=input src-address=192.168.20.0/24 action=drop') !== -1, 'remote LAN must not access router management by default');
+    assert(result.routerA.indexOf('IPSEC-branch-tunnel-A-INPUT-ANCHOR') !== -1 && result.routerA.indexOf('IPSEC-branch-tunnel-A-NAT-ANCHOR') !== -1, 'IPsec must support initially empty chains');
+    assert(result.routerA.indexOf('place-before=0') === -1, 'IPsec Site-to-Site must not assume existing firewall rules');
+    assert(result.routerA.indexOf('ipsec-policy=in,ipsec') !== -1 && result.routerA.indexOf('ipsec-policy=out,ipsec') !== -1, 'IPsec traffic must bypass FastTrack');
+    assert(result.routerA.indexOf('REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK') !== -1, 'PSK placeholder must be explicit');
+    assert(!/secret="(?!REPLACE_LOCALLY)[^"]+"/.test(result.routerA), 'no actual PSK may be embedded');
+    assert(result.rollbackA.indexOf('IPSEC-branch-tunnel-A-POLICY-') !== -1, 'rollback must target only tagged policies');
+  });
+
+  test('Phase 5.3 IPsec: CGNAT، NAT بدون Port Forward و شبکه‌های نامتقارن مسدود می‌شوند', function () {
+    var pair = ipsecPairForTests();
+    pair.a.vpn.cgnat = true;
+    assert(!LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b).ok, 'CGNAT must fail closed');
+    pair.a.vpn.cgnat = false; pair.a.vpn.behindNat = true;
+    assert(!LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b).ok, 'unconfirmed NAT forwarding must fail closed');
+    pair.a.vpn.behindNat = false; pair.b.vpn.remoteNetworks = ['192.168.30.0/24'];
+    assert(!LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b).ok, 'network mismatch must fail closed');
+  });
+
+
+  test('Phase 5.3 IPsec Road Warrior: گواهی مستقل، Pool و Split Tunnel ساخته می‌شوند', function () {
+    var p = { routerosVersion: '6', name: 'ike2-rw', publicEndpointAddress: 'vpn.example.com',
+      wanInterface: 'ether1', poolCidr: '10.77.0.0/24', poolStart: '10.77.0.10', poolEnd: '10.77.0.50',
+      allowedNetworks: ['192.168.10.0/24', '192.168.20.0/24'], clients: ['laptop-01', 'phone-01'],
+      dns: '192.168.10.1', behindNat: false, portForwardConfirmed: false, cgnat: false };
+    var result = LegacyVPN.generateIpsecRoadWarriorServer(p);
+    assert(result.ok, result.error || 'IKEv2 Road Warrior expected');
+    assert(result.server.indexOf('auth-method=digital-signature') !== -1, 'certificate authentication must be used');
+    assert(result.server.indexOf('split-include=192.168.10.0/24,192.168.20.0/24') !== -1, 'only explicit networks should be split-included');
+    assert(result.server.indexOf('src-address=10.77.0.0/24 action=drop') !== -1, 'firewall must isolate clients from unapproved destinations');
+    assert(result.server.indexOf('IKE2-RW-ike2-rw-INPUT-ANCHOR') !== -1 && result.server.indexOf('IKE2-RW-ike2-rw-FORWARD-ANCHOR') !== -1, 'IKEv2 Road Warrior must anchor empty chains');
+    assert(result.server.indexOf('place-before=0') === -1, 'IKEv2 Road Warrior must not assume existing firewall rules');
+    assert(result.server.indexOf('key-usage=tls-client') !== -1, 'each client must receive a client certificate');
+    assert(result.clientExports.indexOf('REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE') !== -1, 'PKCS12 passphrase must remain a local placeholder');
+    assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
+    assert(result.server.indexOf('-ALLOW-1') < result.server.indexOf('-RETURN') && result.server.indexOf('-RETURN') < result.server.indexOf('-ISOLATE'), 'anchored forward rules must be ALLOW -> RETURN -> ISOLATE');
+  });
+
+  test('Phase 5.3 IPsec Road Warrior: Pool هم‌پوشان یا NAT/CGNAT ناامن مسدود می‌شوند', function () {
+    var p = { routerosVersion: '7', name: 'ike2-rw', publicEndpointAddress: '8.8.4.4',
+      wanInterface: 'ether1', poolCidr: '192.168.10.0/24', poolStart: '192.168.10.10', poolEnd: '192.168.10.30',
+      allowedNetworks: ['192.168.10.0/24'], clients: ['laptop-01'] };
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping client pool must fail closed');
+    p.poolCidr = '10.77.0.0/24'; p.poolStart = '10.77.0.10'; p.poolEnd = '10.77.0.30';
+    p.dns = '8.8.8.8';
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'DNS outside Split Tunnel must be rejected');
+    p.dns = '192.168.10.1';
+    p.allowedNetworks = ['192.168.10.0/24', '192.168.10.128/25'];
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping Split Tunnel networks must be rejected');
+    p.allowedNetworks = ['192.168.10.0/24'];
+    p.behindNat = true; p.portForwardConfirmed = false;
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'unconfirmed NAT must fail closed');
+    p.behindNat = false; p.cgnat = true;
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'CGNAT must fail closed');
+  });
+
+  test('Phase 5.3 PPTP: بدون تأیید هشدار امنیتی هیچ خروجی تولید نمی‌شود', function () {
+    var p = { enabled: true, acknowledgeInsecure: false, routerosVersion: '7', wanInterface: 'ether1',
+      username: 'legacy-user', localAddress: '10.99.0.1', remoteAddress: '10.99.0.2',
+      allowedNetworks: ['192.168.10.0/24'] };
+    assert(!LegacyVPN.generatePptpLegacyServer(p).ok, 'PPTP must require explicit insecure acknowledgement');
+  });
+
+  test('Phase 5.3 PPTP: خروجی Legacy محدود، رمز placeholder و Rollback دارد', function () {
+    var p = { enabled: true, acknowledgeInsecure: true, routerosVersion: '6', wanInterface: 'ether1',
+      username: 'legacy-user', localAddress: '10.99.0.1', remoteAddress: '10.99.0.2',
+      allowedNetworks: ['192.168.10.0/24'] };
+    var result = LegacyVPN.generatePptpLegacyServer(p);
+    assert(result.ok, result.error || 'PPTP legacy output expected');
+    assert(result.server.indexOf('authentication=mschap2') !== -1, 'PPTP must restrict authentication to MSCHAPv2');
+    assert(result.server.indexOf('use-encryption=yes') !== -1 && result.server.indexOf('address-list="PPTP-LEGACY-legacy-user"') !== -1, 'PPP profile must require MPPE and tag client addresses');
+    assert(result.server.indexOf('/ppp secret add') !== -1 && result.server.slice(result.server.indexOf('/ppp secret add'), result.server.indexOf('/ppp secret add') + 240).indexOf('address-list=') === -1, 'address-list belongs on PPP profile, not secret');
+    assert(result.server.indexOf('protocol=gre') !== -1 && result.server.indexOf('dst-port=1723') !== -1, 'PPTP TCP/GRE firewall rules must exist');
+    assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
+    assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
+    assert(result.server.indexOf('chain=input src-address-list=') !== -1, 'PPTP clients must not access router management');
+    assert(result.server.indexOf('PPTP-LEGACY-legacy-user-INPUT-ANCHOR') !== -1 && result.server.indexOf('PPTP-LEGACY-legacy-user-FORWARD-ANCHOR') !== -1, 'PPTP must support initially empty firewall chains');
+    assert(result.server.indexOf('place-before=0') === -1, 'PPTP must not assume existing firewall rules');
+    assert(result.server.indexOf('-FWD-1') < result.server.indexOf('-RETURN') && result.server.indexOf('-RETURN') < result.server.indexOf('-ISOLATE'), 'PPTP forward rules must be ALLOW -> RETURN -> ISOLATE');
+    assert(result.rollback.indexOf('PPTP-LEGACY-legacy-user-USER') !== -1, 'rollback must remove only generated user');
+  });
+
+
+  test('VPN Wizard: مسیرهای اصلی هر پروتکل به فرم درست هدایت می‌شوند', function () {
+    assertEq(VPNWizard.resolve('branch', 'wireguard', '7').panel, 'wireguard-pair-tool');
+    assertEq(VPNWizard.resolve('remote', 'wireguard', '7').panel, 'wireguard-roadwarrior-tool');
+    assertEq(VPNWizard.resolve('branch', 'ipsec', '6').panel, 'ipsec-ikev2-tool');
+    assertEq(VPNWizard.resolve('remote', 'ipsec', '7').panel, 'ipsec-roadwarrior-tool');
+    assertEq(VPNWizard.resolve('legacy', 'pptp', '6').panel, 'pptp-legacy-tool');
+  });
+
+  test('VPN Wizard: WireGuard روی RouterOS v6 و ترکیب‌های نامعتبر مسدود می‌شوند', function () {
+    assertEq(VPNWizard.resolve('branch', 'wireguard', '6').ok, false);
+    assertEq(VPNWizard.resolve('remote', 'wireguard', '6').ok, false);
+    assertEq(VPNWizard.resolve('branch', 'pptp', '7').ok, false);
+    assertEq(VPNWizard.resolve('legacy', 'ipsec', '7').ok, false);
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */

@@ -636,6 +636,7 @@
       });
     }
     if (cfg.vpn && cfg.vpn.enabled === true) {
+      if (cfg.multiWan && cfg.multiWan.enabled === true) out.push(err('vpn', 'در این نسخه ترکیب WireGuard با Multi-WAN تا پیاده‌سازی و آزمون Policy Routing مسدود است؛ ابتدا Multi-WAN را غیرفعال کنید.'));
       var vpnApi = typeof module !== 'undefined' && module.exports
         ? require('./vpn.js')
         : (typeof window !== 'undefined' ? window.MikroTikVpn : null);
@@ -655,6 +656,16 @@
         vpnApi.validate(cfg.vpn, cfg.routerosVersion, vpnLocalNetworks).forEach(function (issue) {
           out.push({ level: issue.level, field: issue.field, message: issue.message });
         });
+        if (cfg.vpn.mode === 'site-to-site' && (scenario === 'vlan' || scenario === 'vlan-guest')) {
+          var protectedVlans = (cfg.vlans || []).filter(function (item) { return item && (item.name === 'guest' || item.name === 'cameras'); });
+          (cfg.vpn.access && cfg.vpn.access.allowedNetworks || []).forEach(function (allowed, index) {
+            protectedVlans.forEach(function (item) {
+              if (isValidCIDR(allowed) && isValidCIDR(item.subnet) && cidrsOverlap(allowed, item.subnet)) {
+                out.push(err('vpn.access.allowedNetworks.' + index, 'دسترسی VPN به VLAN مهمان/دوربین در این مرحله مسدود است تا جداسازی شبکه‌ها دور زده نشود: ' + item.name));
+              }
+            });
+          });
+        }
       }
     }
 

@@ -168,6 +168,239 @@
           <div id="network-design-result" class="network-design-result hidden" role="status" aria-live="polite"></div>
         </div>
 
+        <div class="onboarding-block" id="wireguard-pair-tool">
+          <h3>اتصال امن دو شعبه با WireGuard (RouterOS v7)</h3>
+          <p class="hint">این ابزار دو فایل مستقل برای دو روتر می‌سازد. ابتدا Bootstrap را روی هر دو روتر اجرا کنید؛ سپس فقط Public Key عمومی هر روتر را وارد کنید تا فایل Finalize ساخته شود. کلید خصوصی هرگز وارد این فرم نمی‌شود.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <h4>روتر A</h4>
+              <label for="wg-a-endpoint">IP عمومی یا DDNS روتر A</label>
+              <input id="wg-a-endpoint" type="text" autocomplete="off" placeholder="branch-a.example.com">
+              <label for="wg-a-interface">نام Interface اختصاصی WireGuard</label>
+              <input id="wg-a-interface" type="text" value="wireguard1" placeholder="wg-site-a">
+              <small class="hint">نام باید روی روتر A آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
+              <label for="wg-a-wan">پورت فیزیکی WAN</label>
+              <input id="wg-a-wan" type="text" placeholder="ether1">
+              <label for="wg-a-port">پورت UDP</label>
+              <input id="wg-a-port" type="number" min="1" max="65535" value="51820">
+              <label for="wg-a-lan">آدرس LAN روتر با Prefix</label>
+              <input id="wg-a-lan" type="text" placeholder="192.168.10.1/24">
+              <label for="wg-a-extra">LAN/VLANهای اضافی از قبل پیکربندی‌شده (CIDR، جداشده با کاما)</label>
+              <input id="wg-a-extra" type="text" placeholder="192.168.11.0/24, 10.10.0.0/16">
+              <small class="hint">این شبکه‌ها باید از قبل روی روتر A وجود داشته باشند؛ این بخش فقط Route، Firewall و NAT VPN را اضافه می‌کند و VLAN جدید نمی‌سازد.</small>
+              <label for="wg-a-tunnel">آدرس تونل روتر A</label>
+              <input id="wg-a-tunnel" type="text" value="10.255.0.1/30">
+              <label for="wg-a-allowed">شبکه‌های LAN مجاز برای دسترسی از شعبه B</label>
+              <input id="wg-a-allowed" type="text" placeholder="192.168.10.0/24">
+              <label class="check-label"><input type="checkbox" id="wg-a-behind-nat"> روتر A پشت مودم/روتر NAT است</label>
+              <label class="check-label"><input type="checkbox" id="wg-a-forwarded"> پورت UDP روی دستگاه بالادست به MikroTik هدایت شده است</label>
+              <label class="check-label"><input type="checkbox" id="wg-a-cgnat"> اتصال A پشت CGNAT است و IP عمومی مستقیم ندارد</label>
+              <label for="wg-a-key">Public Key خود روتر A (پس از Bootstrap)</label>
+              <input id="wg-a-key" type="text" autocomplete="off" placeholder="در مرحله اول خالی بماند">
+            </section>
+            <section class="form-row">
+              <h4>روتر B</h4>
+              <label for="wg-b-endpoint">IP عمومی یا DDNS روتر B</label>
+              <input id="wg-b-endpoint" type="text" autocomplete="off" placeholder="branch-b.example.com">
+              <label for="wg-b-interface">نام Interface اختصاصی WireGuard</label>
+              <input id="wg-b-interface" type="text" value="wireguard1" placeholder="wg-site-b">
+              <small class="hint">نام باید روی روتر B آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
+              <label for="wg-b-wan">پورت فیزیکی WAN</label>
+              <input id="wg-b-wan" type="text" placeholder="ether1">
+              <label for="wg-b-port">پورت UDP</label>
+              <input id="wg-b-port" type="number" min="1" max="65535" value="51820">
+              <label for="wg-b-lan">آدرس LAN روتر با Prefix</label>
+              <input id="wg-b-lan" type="text" placeholder="192.168.20.1/24">
+              <label for="wg-b-extra">LAN/VLANهای اضافی از قبل پیکربندی‌شده (CIDR، جداشده با کاما)</label>
+              <input id="wg-b-extra" type="text" placeholder="192.168.21.0/24, 10.20.0.0/16">
+              <small class="hint">این شبکه‌ها باید از قبل روی روتر B وجود داشته باشند؛ این بخش فقط Route، Firewall و NAT VPN را اضافه می‌کند و VLAN جدید نمی‌سازد.</small>
+              <label for="wg-b-tunnel">آدرس تونل روتر B</label>
+              <input id="wg-b-tunnel" type="text" value="10.255.0.2/30">
+              <label for="wg-b-allowed">شبکه‌های LAN مجاز برای دسترسی از شعبه A</label>
+              <input id="wg-b-allowed" type="text" placeholder="192.168.20.0/24">
+              <label class="check-label"><input type="checkbox" id="wg-b-behind-nat"> روتر B پشت مودم/روتر NAT است</label>
+              <label class="check-label"><input type="checkbox" id="wg-b-forwarded"> پورت UDP روی دستگاه بالادست به MikroTik هدایت شده است</label>
+              <label class="check-label"><input type="checkbox" id="wg-b-cgnat"> اتصال B پشت CGNAT است و IP عمومی مستقیم ندارد</label>
+              <label for="wg-b-key">Public Key خود روتر B (پس از Bootstrap)</label>
+              <input id="wg-b-key" type="text" autocomplete="off" placeholder="در مرحله اول خالی بماند">
+            </section>
+          </div>
+          <div class="button-row">
+            <button type="button" class="btn btn-primary" id="btn-wg-pair-generate">اعتبارسنجی و تولید فایل‌ها</button>
+          </div>
+          <div id="wg-pair-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="wg-pair-output" class="hidden">
+            <h4>خلاصه طرح و ترتیب اجرا</h4>
+            <pre id="wg-pair-summary" class="code-block" dir="rtl"></pre>
+            <div class="warning-box">
+              پیش از اجرا از هر دو روتر Backup بگیرید (Export و System Backup) و در WinBox/Terminal با Safe Mode فعال کار کنید. ابتدا Bootstrap هر دو روتر، سپس Public Keyهای دو سمت، و در پایان Finalize هر دو روتر را اجرا کنید. برای عیب‌یابی، Last Handshake و RX/TX هر Peer را بررسی کنید.
+            </div>
+            <h4>Rollback — فایل بازگشت هر روتر</h4>
+            <p class="hint">فایل Rollback فقط قواعد و Interfaceهایی را حذف می‌کند که با شناسه همین WireGuard ساخته شده‌اند. آن را فقط روی روتر متناظر اجرا کنید؛ نام Interface باید در روتر از قبل آزاد بوده باشد.</p>
+            <div class="form-grid">
+              <div><strong>Router A</strong><textarea id="wg-a-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-wg-a-rollback">دانلود Rollback Router A</button></div>
+              <div><strong>Router B</strong><textarea id="wg-b-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-wg-b-rollback">دانلود Rollback Router B</button></div>
+            </div>
+            <h4>Bootstrap — ابتدا این دو فایل را اجرا کنید</h4>
+            <div class="form-grid">
+              <div><strong>Router A</strong><textarea id="wg-a-bootstrap" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-a-bootstrap">دریافت فایل Router A</button></div>
+              <div><strong>Router B</strong><textarea id="wg-b-bootstrap" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-b-bootstrap">دریافت فایل Router B</button></div>
+            </div>
+            <div id="wg-pair-finalize-wrap" class="hidden">
+              <h4>Finalize — پس از ثبت Public Key هر دو روتر</h4>
+              <div class="form-grid">
+                <div><strong>Router A</strong><textarea id="wg-a-finalize" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-a-finalize">دریافت فایل نهایی Router A</button></div>
+                <div><strong>Router B</strong><textarea id="wg-b-finalize" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-b-finalize">دریافت فایل نهایی Router B</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="onboarding-block" id="wireguard-roadwarrior-tool">
+          <h3>دسترسی امن کاربران و دستگاه‌ها با WireGuard (Road Warrior)</h3>
+          <p class="hint">هر موبایل یا لپ‌تاپ یک Peer مستقل دارد. ابتدا روی دستگاه کلاینت یک Key Pair بسازید و فقط Public Key را اینجا وارد کنید. Private Key فقط در همان دستگاه می‌ماند. این مسیر فعلاً Split Tunnel است و Full Tunnel تولید نمی‌کند.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <label for="wg-rw-endpoint">IP عمومی یا DDNS روتر</label>
+              <input id="wg-rw-endpoint" type="text" autocomplete="off" placeholder="vpn.example.com">
+              <label class="check-label"><input type="checkbox" id="wg-rw-behind-nat"> روتر پشت مودم/روتر NAT است</label>
+              <label class="check-label"><input type="checkbox" id="wg-rw-forwarded"> پورت UDP روی دستگاه بالادست به MikroTik هدایت شده است</label>
+              <label class="check-label"><input type="checkbox" id="wg-rw-cgnat"> اتصال پشت CGNAT است و IP عمومی مستقیم ندارد</label>
+              <label for="wg-rw-wan">نام Interface سمت WAN (برای PPPoE نام PPPoE را وارد کنید)</label>
+              <input id="wg-rw-wan" type="text" value="wan" placeholder="wan یا pppoe-out1">
+              <label for="wg-rw-port">پورت UDP</label>
+              <input id="wg-rw-port" type="number" min="1" max="65535" value="51820">
+              <label for="wg-rw-interface">نام Interface WireGuard</label>
+              <input id="wg-rw-interface" type="text" value="wireguard-rw">
+              <label for="wg-rw-tunnel">آدرس تونل روتر</label>
+              <input id="wg-rw-tunnel" type="text" value="10.77.0.1/24">
+              <label for="wg-rw-allowed">شبکه‌های داخلی مجاز (Split Tunnel، جداشده با کاما)</label>
+              <input id="wg-rw-allowed" type="text" placeholder="192.168.1.0/24">
+              <label for="wg-rw-dns">DNS کلاینت (اختیاری)</label>
+              <input id="wg-rw-dns" type="text" placeholder="خالی بگذارید تا DNS تنظیم نشود">
+              <label for="wg-rw-server-key">Public Key سرور (پس از اجرای Bootstrap)</label>
+              <input id="wg-rw-server-key" type="text" autocomplete="off" placeholder="در مرحله اول خالی بماند">
+            </section>
+            <section class="form-row">
+              <label for="wg-rw-peers">دستگاه‌ها — هر دستگاه در یک خط با قالب زیر:</label>
+              <textarea id="wg-rw-peers" rows="8" dir="ltr" placeholder="laptop-01|10.77.0.2/32|CLIENT_PUBLIC_KEY&#10;phone-01|10.77.0.3/32|CLIENT_PUBLIC_KEY"></textarea>
+              <small class="hint">قالب: نام یکتا | آدرس اختصاصی /32 | Public Key دستگاه. نام‌ها فقط انگلیسی و بدون فاصله باشند. برای هر دستگاه یک Key Pair مستقل بسازید.</small>
+            </section>
+          </div>
+          <div class="button-row">
+            <button type="button" class="btn btn-primary" id="btn-wg-rw-generate">اعتبارسنجی و تولید Road Warrior</button>
+          </div>
+          <div id="wg-rw-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="wg-rw-output" class="hidden">
+            <h4>Bootstrap — ابتدا روی روتر اجرا کنید</h4>
+            <textarea id="wg-rw-bootstrap" rows="8" readonly dir="ltr"></textarea>
+            <button type="button" class="btn btn-secondary" id="btn-wg-rw-bootstrap">دانلود Bootstrap روتر</button>
+            <h4>Rollback — بازگشت کامل Road Warrior</h4>
+            <textarea id="wg-rw-rollback" rows="8" readonly dir="ltr"></textarea>
+            <button type="button" class="btn btn-secondary" id="btn-wg-rw-rollback">دانلود Rollback روتر</button>
+            <div id="wg-rw-finalize-wrap" class="hidden">
+              <h4>کانفیگ نهایی روتر</h4>
+              <textarea id="wg-rw-server" rows="10" readonly dir="ltr"></textarea>
+              <button type="button" class="btn btn-secondary" id="btn-wg-rw-server">دانلود کانفیگ روتر</button>
+              <h4>فایل‌های کلاینت</h4>
+              <textarea id="wg-rw-clients" rows="12" readonly dir="ltr"></textarea>
+              <button type="button" class="btn btn-secondary" id="btn-wg-rw-clients">دانلود کانفیگ‌های کلاینت</button>
+              <h4>لغو دسترسی دستگاه</h4>
+              <textarea id="wg-rw-revoke" rows="6" readonly dir="ltr"></textarea>
+              <button type="button" class="btn btn-secondary" id="btn-wg-rw-revoke">دانلود دستورات لغو Peer</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="onboarding-block" id="ipsec-ikev2-tool">
+          <h3>IPsec / IKEv2 — Site-to-Site برای RouterOS 6 و 7</h3>
+          <p class="hint">دو روتر با IKEv2، AES-256-CBC، SHA-256، DH/PFS گروه 14 و NAT-T. Secret واقعی در فرم وارد نمی‌شود؛ پیش از Import باید placeholder یکسان را در هر دو فایل محلی جایگزین کنید.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <h4>Router A</h4>
+              <label for="ipsec-a-version">نسخه RouterOS</label><select id="ipsec-a-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="ipsec-a-endpoint">IPv4 عمومی</label><input id="ipsec-a-endpoint" placeholder="203.0.113.10">
+              <label for="ipsec-a-wan">WAN Interface</label><input id="ipsec-a-wan" value="ether1">
+              <label for="ipsec-a-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-a-local" rows="3" placeholder="192.168.10.0/24"></textarea>
+              <label class="check-label"><input type="checkbox" id="ipsec-a-nat"> پشت NAT بالادست است</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-a-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-a-cgnat"> پشت CGNAT است</label>
+            </section>
+            <section class="form-row">
+              <h4>Router B</h4>
+              <label for="ipsec-b-version">نسخه RouterOS</label><select id="ipsec-b-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="ipsec-b-endpoint">IPv4 عمومی</label><input id="ipsec-b-endpoint" placeholder="198.51.100.20">
+              <label for="ipsec-b-wan">WAN Interface</label><input id="ipsec-b-wan" value="ether1">
+              <label for="ipsec-b-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-b-local" rows="3" placeholder="192.168.20.0/24"></textarea>
+              <label class="check-label"><input type="checkbox" id="ipsec-b-nat"> پشت NAT بالادست است</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-b-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-b-cgnat"> پشت CGNAT است</label>
+            </section>
+          </div>
+          <label for="ipsec-name">شناسه تونل (در هر دو سمت یکسان)</label><input id="ipsec-name" value="ipsec-s2s">
+          <div class="button-row"><button type="button" class="btn btn-primary" id="btn-ipsec-generate">اعتبارسنجی و تولید دو سمت IPsec</button></div>
+          <div id="ipsec-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="ipsec-output" class="hidden">
+            <div class="form-grid">
+              <section class="form-row"><h4>Router A</h4><textarea id="ipsec-a-output" rows="12" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-a">دانلود Router A</button><textarea id="ipsec-a-rollback" rows="7" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-a-rollback">دانلود Rollback A</button></section>
+              <section class="form-row"><h4>Router B</h4><textarea id="ipsec-b-output" rows="12" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-b">دانلود Router B</button><textarea id="ipsec-b-rollback" rows="7" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-b-rollback">دانلود Rollback B</button></section>
+            </div>
+          </div>
+        </div>
+
+        <div class="onboarding-block" id="ipsec-roadwarrior-tool">
+          <h3>IPsec / IKEv2 — دسترسی کاربران با گواهی اختصاصی</h3>
+          <p class="hint">برای Windows، iOS و Android. روتر برای هر دستگاه Certificate و Private Key مستقل می‌سازد؛ فایل PKCS12 رمزگذاری‌شده را مستقیم و امن به همان دستگاه منتقل کنید. رمز Export فقط در فایل محلی جایگزین می‌شود.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <label for="ipsec-rw-version">RouterOS</label><select id="ipsec-rw-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="ipsec-rw-name">شناسه سرویس</label><input id="ipsec-rw-name" value="ike2-rw">
+              <label for="ipsec-rw-endpoint">IP عمومی یا نام DNS گواهی سرور</label><input id="ipsec-rw-endpoint" placeholder="vpn.example.com">
+              <label for="ipsec-rw-wan">WAN Interface</label><input id="ipsec-rw-wan" value="ether1">
+              <label for="ipsec-rw-pool">Pool CIDR اختصاصی VPN</label><input id="ipsec-rw-pool" value="10.77.0.0/24">
+              <label for="ipsec-rw-start">شروع بازه کلاینت‌ها</label><input id="ipsec-rw-start" value="10.77.0.10">
+              <label for="ipsec-rw-end">پایان بازه کلاینت‌ها</label><input id="ipsec-rw-end" value="10.77.0.50">
+              <label for="ipsec-rw-dns">DNS داخلی (اختیاری)</label><input id="ipsec-rw-dns" placeholder="192.168.10.1">
+            </section>
+            <section class="form-row">
+              <label for="ipsec-rw-networks">شبکه‌های داخلی مجاز (هر خط یک CIDR)</label><textarea id="ipsec-rw-networks" rows="4" placeholder="192.168.10.0/24"></textarea>
+              <label for="ipsec-rw-clients">نام دستگاه‌ها (هر خط یک نام یکتا)</label><textarea id="ipsec-rw-clients" rows="5" placeholder="laptop-01&#10;phone-01"></textarea>
+              <label class="check-label"><input type="checkbox" id="ipsec-rw-nat"> روتر پشت NAT بالادست است</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-rw-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-rw-cgnat"> پشت CGNAT است</label>
+            </section>
+          </div>
+          <div class="button-row"><button type="button" class="btn btn-primary" id="btn-ipsec-rw-generate">تولید سرور IKEv2 و گواهی دستگاه‌ها</button></div>
+          <div id="ipsec-rw-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="ipsec-rw-output" class="hidden">
+            <h4>کانفیگ سرور و ساخت Certificateها</h4><textarea id="ipsec-rw-server" rows="15" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-rw-server">دانلود کانفیگ سرور</button>
+            <h4>دستورات Export فایل‌های کلاینت</h4><textarea id="ipsec-rw-exports" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-rw-exports">دانلود دستورات Export</button>
+            <h4>Rollback</h4><textarea id="ipsec-rw-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-rw-rollback">دانلود Rollback</button>
+          </div>
+        </div>
+
+        <div class="onboarding-block" id="pptp-legacy-tool">
+          <h3>PPTP — سازگاری Legacy (ناامن)</h3>
+          <p class="hint"><strong>هشدار:</strong> PPTP دارای ضعف‌های امنیتی شناخته‌شده و رمزنگاری قدیمی MPPE/RC4 است. فقط برای مهاجرت موقت دستگاه قدیمی در شبکه غیرحساس. برای استفاده روزمره WireGuard یا IKEv2 را انتخاب کنید.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <label for="pptp-version">RouterOS</label><select id="pptp-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="pptp-wan">WAN Interface</label><input id="pptp-wan" value="ether1">
+              <label for="pptp-user">نام کاربر</label><input id="pptp-user" value="legacy-user">
+              <label for="pptp-local">Local Address (سمت روتر)</label><input id="pptp-local" value="10.99.0.1">
+              <label for="pptp-remote">Remote Address (کلاینت)</label><input id="pptp-remote" value="10.99.0.2">
+              <label for="pptp-networks">شبکه‌های داخلی مجاز (هر خط یک CIDR)</label><textarea id="pptp-networks" rows="3" placeholder="192.168.10.0/24"></textarea>
+              <label class="check-label"><input type="checkbox" id="pptp-enabled"> می‌دانم PPTP ناامن است و فقط برای سازگاری موقت می‌خواهم.</label>
+            </section>
+          </div>
+          <div class="button-row"><button type="button" class="btn btn-primary" id="btn-pptp-generate">تولید کانفیگ Legacy PPTP</button></div>
+          <div id="pptp-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="pptp-output" class="hidden">
+            <h4>کانفیگ سرور PPTP</h4><textarea id="pptp-server" rows="12" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-pptp-server">دانلود کانفیگ PPTP</button>
+            <h4>Rollback</h4><textarea id="pptp-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-pptp-rollback">دانلود Rollback PPTP</button>
+          </div>
+        </div>
+
         <!-- گزینه‌های سازگاری با قالب‌ها و سناریوهای موجود -->
         <div class="legacy-config hidden" aria-hidden="true">
           <div id="vlan-choice">
@@ -698,6 +931,7 @@
   </datalist>
 
   <script src="js/vpn.js"></script>
+  <script src="js/legacy-vpn.js"></script>
   <script src="js/validation.js"></script>
   <script src="js/multiwan.js"></script>
   <script src="js/generator.js"></script>
@@ -706,5 +940,6 @@
   <script src="js/assistant.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/vpn-wizard.js"></script>
 </body>
 </html>

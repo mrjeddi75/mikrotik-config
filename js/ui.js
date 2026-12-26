@@ -21,6 +21,7 @@
     mode: 'simple',
     needVlan: false, // پیش‌فرض: بدون VLAN — مناسب سازمان‌های کوچک/متوسط
     generated: null,
+    vpnPairGenerated: null,
     profile: 'home',
     level: 'simple',
   };
@@ -634,6 +635,69 @@
     }
   }
 
+
+  /* ---------------------- ذخیره‌سازی فضای کاری VPN ---------------------- */
+  var VPN_WORKSPACE_PANELS = [
+    'wireguard-pair-tool', 'wireguard-roadwarrior-tool',
+    'ipsec-ikev2-tool', 'ipsec-roadwarrior-tool', 'pptp-legacy-tool'
+  ];
+
+  function collectVpnWorkspace() {
+    var workspace = { fields: {}, selection: {} };
+    VPN_WORKSPACE_PANELS.forEach(function (panelId) {
+      var panel = $(panelId);
+      if (!panel) return;
+      Array.prototype.forEach.call(panel.querySelectorAll('input, select, textarea'), function (field) {
+        if (!field.id || field.readOnly || field.disabled ||
+            ['button', 'submit', 'reset', 'file', 'password'].indexOf(field.type) !== -1) return;
+        workspace.fields[field.id] = field.type === 'checkbox' ? field.checked : field.value;
+      });
+    });
+    var goal = $('vpn-goal'), protocol = $('vpn-protocol'), version = $('vpn-version');
+    if (goal && protocol && version) {
+      workspace.selection = {
+        goal: goal.value, protocol: protocol.value, version: version.value,
+        level: document.querySelector('#vpn-unified-wizard [data-vpn-level].selected') ?
+          document.querySelector('#vpn-unified-wizard [data-vpn-level].selected').getAttribute('data-vpn-level') : 'simple'
+      };
+    }
+    return workspace;
+  }
+
+  function applyVpnWorkspace(workspace) {
+    if (!workspace || typeof workspace !== 'object') {
+      VPN_WORKSPACE_PANELS.forEach(function (panelId) {
+        var panel = $(panelId);
+        if (!panel) return;
+        Array.prototype.forEach.call(panel.querySelectorAll('input, select, textarea'), function (field) {
+          if (!field.id || field.readOnly || field.disabled ||
+              ['button', 'submit', 'reset', 'file', 'password'].indexOf(field.type) !== -1) return;
+          if (field.type === 'checkbox') field.checked = field.defaultChecked;
+          else if (field.tagName === 'SELECT') {
+            var selected = Array.prototype.filter.call(field.options, function (option) { return option.defaultSelected; })[0];
+            field.value = selected ? selected.value : (field.options.length ? field.options[0].value : '');
+          } else field.value = field.defaultValue || '';
+        });
+      });
+      window.MikroTikVpnWizardInitialState = { goal: 'branch', protocol: 'wireguard', version: '7', level: 'simple' };
+      if (typeof window.MikroTikVpnWizardApplySelection === 'function') {
+        window.MikroTikVpnWizardApplySelection(window.MikroTikVpnWizardInitialState);
+      }
+      return;
+    }
+    var fields = workspace.fields || {};
+    Object.keys(fields).forEach(function (id) {
+      var field = $(id);
+      if (!field || field.readOnly || field.disabled) return;
+      if (field.type === 'checkbox') field.checked = fields[id] === true;
+      else if (typeof fields[id] === 'string' || typeof fields[id] === 'number') field.value = String(fields[id]);
+    });
+    window.MikroTikVpnWizardInitialState = workspace.selection || {};
+    if (typeof window.MikroTikVpnWizardApplySelection === 'function') {
+      window.MikroTikVpnWizardApplySelection(workspace.selection || {});
+    }
+  }
+
   /* ------------------------- خواندن فرم به cfg --------------------------- */
 
   function collectConfig() {
@@ -801,6 +865,7 @@
       },
     };
 
+    if ($('vpn-goal') && $('vpn-protocol') && $('vpn-version')) cfg.vpnWorkspace = collectVpnWorkspace();
     state.generated = null; // هر تغییری خروجی قبلی را باطل می‌کند
     return cfg;
   }
@@ -918,6 +983,7 @@
     setVal('bw-user-down', ex.bandwidth.perUserDown);
     setVal('bw-user-up', ex.bandwidth.perUserUp);
     updateExtrasFields(); updateFeatureFields();
+    applyVpnWorkspace(state.cfg.vpnWorkspace);
 
     renderScenarioCards();
     renderTemplates();
@@ -1394,10 +1460,349 @@
     if (checked('admin-enabled')) show($('admin-fields')); else hide($('admin-fields'));
   }
 
+
+  /* ------------------- WireGuard دو روتر: Bootstrap/Finalize ------------------- */
+
+  function pairField(id) {
+    return val(id).trim();
+  }
+
+  function buildWireGuardPairConfig(side) {
+    var prefix = side === 'A' ? 'wg-a-' : 'wg-b-';
+    var cfg = JSON.parse(JSON.stringify(state.cfg));
+    cfg.scenario = 'basic';
+    cfg.routerosVersion = '7';
+    cfg.multiWan = cfg.multiWan || { enabled: false, connections: [] };
+    cfg.multiWan.enabled = false;
+    cfg.features = { guest: false, hotspot: false };
+    cfg.lan = cfg.lan || {};
+    cfg.lan.ip = pairField(prefix + 'lan');
+    cfg.wan.interface = pairField(prefix + 'wan') || cfg.wan.interface;
+    var lanRange = window.MikroTikVpn.parseCidr(cfg.lan.ip);
+    if (lanRange && cfg.lan.dhcpEnabled) {
+      function toIp(n) { return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'); }
+      var first = lanRange.start + 1, last = lanRange.end - 1;
+      if (lanRange.ip === first) first++;
+      if (lanRange.ip === last) last--;
+      if (first > last) cfg.lan.dhcpEnabled = false;
+      else {
+        var poolStart = Math.min(last, first + Math.min(9, last - first));
+        var poolEnd = Math.min(last, poolStart + 99);
+        if (lanRange.ip >= poolStart && lanRange.ip <= poolEnd) {
+          if (lanRange.ip < last) poolStart = lanRange.ip + 1;
+          else poolEnd = lanRange.ip - 1;
+        }
+        if (poolStart > poolEnd) cfg.lan.dhcpEnabled = false;
+        else {
+          cfg.lan.dhcpStart = toIp(poolStart);
+          cfg.lan.dhcpEnd = toIp(poolEnd);
+        }
+      }
+    }
+    cfg.vpn = window.MikroTikVpn.defaultPlan();
+    cfg.vpn.enabled = true;
+    cfg.vpn.protocol = 'wireguard';
+    cfg.vpn.mode = 'site-to-site';
+    cfg.vpn.interfaceName = pairField(prefix + 'interface') || 'wireguard1';
+    cfg.vpn.publicEndpointAddress = pairField(prefix + 'endpoint');
+    cfg.vpn.listenPort = Number(pairField(prefix + 'port'));
+    cfg.vpn.tunnelAddress = pairField(prefix + 'tunnel');
+    cfg.vpn.localPublicKey = pairField(prefix + 'key');
+    cfg.vpn.access.allowedNetworks = pairField(prefix + 'allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    cfg.vpn.localNetworks = pairField(prefix + 'extra').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    cfg.vpn.behindNat = checked('wg-' + side.toLowerCase() + '-behind-nat');
+    cfg.vpn.portForwardConfirmed = checked('wg-' + side.toLowerCase() + '-forwarded');
+    cfg.vpn.cgnat = checked('wg-' + side.toLowerCase() + '-cgnat');
+    return cfg;
+  }
+
+  function renderWireGuardPair() {
+    var statusBox = $('wg-pair-status');
+    var outputBox = $('wg-pair-output');
+    var finalizeBox = $('wg-pair-finalize-wrap');
+    statusBox.textContent = '';
+    hide(outputBox);
+    hide(finalizeBox);
+    state.vpnPairGenerated = null;
+    collectConfig();
+    if (!['basic', 'beginner'].includes(state.cfg.scenario) || (state.cfg.features && (state.cfg.features.guest || state.cfg.features.hotspot))) {
+      statusBox.textContent = 'این ابزار فعلاً فقط توپولوژی تک‌شبکه‌ای LAN را پشتیبانی می‌کند. برای شبکه‌های VLAN، مهمان یا Hotspot باید از مسیر طراحی مربوط به همان روتر استفاده شود؛ هیچ‌کدام به‌صورت خودکار حذف یا بازنویسی نمی‌شوند.';
+      show(statusBox);
+      return;
+    }
+    if (state.cfg.multiWan && state.cfg.multiWan.enabled) {
+      statusBox.textContent = 'در این نسخه ترکیب Multi-WAN و VPN پشتیبانی نمی‌شود. ابتدا باید یکی از این دو قابلیت را انتخاب کنید.';
+      show(statusBox);
+      return;
+    }
+    if ($('sel-version').value !== '7') {
+      statusBox.textContent = 'این ابزار برای WireGuard به RouterOS v7 نیاز دارد. نسخه روتر را در ابتدای فرم روی ۷ قرار دهید.';
+      show(statusBox);
+      return;
+    }
+    try {
+      var a = buildWireGuardPairConfig('A');
+      var b = buildWireGuardPairConfig('B');
+      [a, b].forEach(function (base, index) {
+        base.vpn.enabled = false;
+        var errors = V.errorsOf(V.validateProject(base));
+        if (errors.length) throw new Error('پیکربندی پایه روتر ' + (index === 0 ? 'A' : 'B') + ' معتبر نیست: ' + errors.map(function (item) { return item.message; }).join('؛ '));
+        base.vpn.enabled = true;
+      });
+      var pair = G.generateWireGuardSiteToSitePair(a, b);
+      if (!pair.ok) {
+        statusBox.textContent = pair.error || 'اطلاعات واردشده معتبر نیست.';
+        show(statusBox);
+        return;
+      }
+      state.vpnPairGenerated = pair;
+      $('wg-a-bootstrap').value = pair.bootstrap.routerA;
+      $('wg-b-bootstrap').value = pair.bootstrap.routerB;
+      $('wg-a-rollback').value = pair.rollback ? pair.rollback.routerA : '';
+      $('wg-b-rollback').value = pair.rollback ? pair.rollback.routerB : '';
+      $('wg-pair-summary').textContent = [
+        'Router A — ' + pairField('wg-a-endpoint') + ':' + pairField('wg-a-port'),
+        'Interface: ' + pairField('wg-a-interface') + ' | WAN: ' + pairField('wg-a-wan'),
+        'LANهای محلی: ' + [pairField('wg-a-lan'), pairField('wg-a-extra')].filter(Boolean).join(', '),
+        'شبکه‌های مجاز از سمت B: ' + pairField('wg-a-allowed'),
+        '',
+        'Router B — ' + pairField('wg-b-endpoint') + ':' + pairField('wg-b-port'),
+        'Interface: ' + pairField('wg-b-interface') + ' | WAN: ' + pairField('wg-b-wan'),
+        'LANهای محلی: ' + [pairField('wg-b-lan'), pairField('wg-b-extra')].filter(Boolean).join(', '),
+        'شبکه‌های مجاز از سمت A: ' + pairField('wg-b-allowed'),
+        '',
+        'مرحله خروجی: ' + (pair.complete ? 'Finalize آماده است' : 'فقط Bootstrap آماده است'),
+        'NAT بالادست: A=' + (checked('wg-a-behind-nat') ? (checked('wg-a-forwarded') ? 'Port Forward تأیید شده' : 'نیازمند Port Forward') : 'ندارد') +
+          ' | B=' + (checked('wg-b-behind-nat') ? (checked('wg-b-forwarded') ? 'Port Forward تأیید شده' : 'نیازمند Port Forward') : 'ندارد')
+      ].join('\n');
+      $('wg-b-bootstrap').value = pair.bootstrap.routerB;
+      show(outputBox);
+      if (pair.complete && pair.finalize) {
+        $('wg-a-finalize').value = pair.finalize.routerA;
+        $('wg-b-finalize').value = pair.finalize.routerB;
+        show(finalizeBox);
+        statusBox.textContent = 'اعتبارسنجی موفق بود. ابتدا Bootstrap هر دو روتر را اجرا کنید؛ سپس با Public Keyهای واقعی، فایل‌های Finalize را تولید کرده‌اید. فایل هر روتر را فقط روی همان روتر اجرا کنید.';
+      } else {
+        statusBox.textContent = 'Bootstrap هر دو روتر آماده است. آن‌ها را اجرا کنید، Public Key هر Interface را از RouterOS بخوانید و در فیلد Public Key همان روتر وارد کنید؛ سپس دوباره تولید را بزنید تا Finalize ساخته شود.';
+      }
+      show(statusBox);
+    } catch (error) {
+      statusBox.textContent = 'تولید خروجی متوقف شد: ' + (error && error.message ? error.message : String(error));
+      show(statusBox);
+    }
+  }
+
+  function downloadWireGuardPair(key, filename) {
+    var pair = state.vpnPairGenerated;
+    if (!pair) return;
+    var parts = key.split('.');
+    var value = pair;
+    parts.forEach(function (part) { value = value && value[part]; });
+    if (typeof value === 'string' && value) S.downloadText(value, filename, 'text/plain');
+  }
+
+
+  /* ------------------- WireGuard Road Warrior ------------------- */
+
+  function buildWireGuardRoadWarriorConfig() {
+    collectConfig();
+    var cfg = JSON.parse(JSON.stringify(state.cfg));
+    cfg.routerosVersion = $('sel-version').value;
+    cfg.vpn = window.MikroTikVpn.defaultPlan();
+    cfg.vpn.enabled = true;
+    cfg.vpn.protocol = 'wireguard';
+    cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.interfaceName = val('wg-rw-interface').trim();
+    cfg.vpn.listenPort = Number(val('wg-rw-port'));
+    cfg.vpn.tunnelAddress = val('wg-rw-tunnel').trim();
+    cfg.vpn.publicEndpointAddress = val('wg-rw-endpoint').trim();
+    cfg.vpn.wanInterface = val('wg-rw-wan').trim();
+    cfg.vpn.localPublicKey = val('wg-rw-server-key').trim();
+    cfg.vpn.clientDns = val('wg-rw-dns').trim();
+    cfg.vpn.behindNat = checked('wg-rw-behind-nat');
+    cfg.vpn.portForwardConfirmed = checked('wg-rw-forwarded');
+    cfg.vpn.cgnat = checked('wg-rw-cgnat');
+    cfg.vpn.access.allowedNetworks = val('wg-rw-allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    cfg.vpn.peers = val('wg-rw-peers').split(/\r?\n/).map(function (line) {
+      var parts = line.split('|').map(function (item) { return item.trim(); });
+      if (!line.trim()) return null;
+      if (parts.length !== 3) throw new Error('هر خط دستگاه باید دقیقاً سه بخش داشته باشد: name|address/32|public-key');
+      return { name: parts[0], tunnelAddress: parts[1], publicKey: parts[2] };
+    }).filter(Boolean);
+    return cfg;
+  }
+
+  function renderWireGuardRoadWarrior() {
+    var statusBox = $('wg-rw-status'), outputBox = $('wg-rw-output'), finalizeBox = $('wg-rw-finalize-wrap');
+    statusBox.textContent = '';
+    hide(outputBox); hide(finalizeBox);
+    state.vpnRoadWarriorGenerated = null;
+    try {
+      var cfg = buildWireGuardRoadWarriorConfig();
+      var result = G.generateWireGuardRoadWarrior(cfg);
+      if (!result.ok) {
+        statusBox.textContent = result.error || 'اطلاعات واردشده معتبر نیست.';
+        show(statusBox);
+        return;
+      }
+      state.vpnRoadWarriorGenerated = result;
+      $('wg-rw-bootstrap').value = result.bootstrap || '';
+      $('wg-rw-rollback').value = result.rollback || '';
+      show(outputBox);
+      if (result.stage === 'finalize') {
+        $('wg-rw-server').value = result.server || '';
+        $('wg-rw-clients').value = result.clients.map(function (client) {
+          return '# ===== ' + client.name + ' (' + client.address + ') =====\n' + client.config;
+        }).join('\n');
+        $('wg-rw-revoke').value = result.clients.map(function (client) {
+          return '# لغو دسترسی ' + client.name + '\n' + client.revoke;
+        }).join('\n\n');
+        show(finalizeBox);
+        statusBox.textContent = 'خروجی نهایی آماده است. هر کلاینت را جداگانه در برنامه WireGuard خودش تکمیل کنید؛ Private Key فقط در همان دستگاه ساخته و نگهداری شود.';
+      } else {
+        statusBox.textContent = 'Bootstrap آماده است. آن را روی روتر اجرا کنید، Public Key سرور را از RouterOS بردارید و در فیلد مربوط وارد کنید؛ سپس دوباره تولید را بزنید.';
+      }
+      show(statusBox);
+    } catch (error) {
+      statusBox.textContent = 'تولید متوقف شد: ' + (error && error.message ? error.message : String(error));
+      show(statusBox);
+    }
+  }
+
+  function downloadWireGuardRoadWarrior(key, filename) {
+    var result = state.vpnRoadWarriorGenerated;
+    if (!result) return;
+    if (key === 'bootstrap') S.downloadText(result.bootstrap, filename, 'text/plain');
+    if (key === 'server' && result.server) S.downloadText(result.server, filename, 'text/plain');
+    if (key === 'rollback' && result.rollback) S.downloadText(result.rollback, filename, 'text/plain');
+    if (key === 'clients' && result.clients) S.downloadText(result.clients.map(function (client) {
+      return '# ===== ' + client.name + ' (' + client.address + ') =====\n' + client.config;
+    }).join('\n'), filename, 'text/plain');
+    if (key === 'revoke' && result.clients) S.downloadText(result.clients.map(function (client) {
+      return '# لغو دسترسی ' + client.name + '\n' + client.revoke;
+    }).join('\n\n'), filename, 'text/plain');
+  }
+
+
+  /* ------------------- IPsec/IKEv2 and Legacy PPTP ------------------- */
+
+  function renderIpsecPair() {
+    var statusBox = $('ipsec-status'), outputBox = $('ipsec-output');
+    hide(outputBox); statusBox.textContent = '';
+    function lines(id) { return val(id).split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+    function makeSide(side, other) {
+      var key = 'ipsec-' + side + '-', p = {
+        protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: val('ipsec-name').trim(),
+        publicEndpointAddress: val(key + 'endpoint').trim(), wanInterface: val(key + 'wan').trim(),
+        localNetworks: lines(key + 'local'), remoteNetworks: lines('ipsec-' + other + '-local'),
+        behindNat: checked(key + 'nat'), portForwardConfirmed: checked(key + 'forward'),
+        cgnat: checked(key + 'cgnat'), listenPort: 500
+      };
+      return { routerosVersion: val(key + 'version'), multiWan: { enabled: false }, vpn: p };
+    }
+    var a = makeSide('a', 'b'), b = makeSide('b', 'a');
+    var result = window.MikroTikLegacyVpn.generateIpsecSiteToSitePair(a, b);
+    if (!result.ok) {
+      statusBox.textContent = result.error; show(statusBox); return;
+    }
+    state.ipsecGenerated = result;
+    $('ipsec-a-output').value = result.routerA;
+    $('ipsec-b-output').value = result.routerB;
+    $('ipsec-a-rollback').value = result.rollbackA;
+    $('ipsec-b-rollback').value = result.rollbackB;
+    statusBox.textContent = result.warning + ' ابتدا ساعت/NTP و مسیر UDP 500/4500 و ESP را بررسی کنید. فایل هر سمت فقط روی همان روتر اجرا شود.';
+    show(outputBox); show(statusBox);
+  }
+
+
+  function renderIpsecRoadWarrior() {
+    var statusBox = $('ipsec-rw-status'), outputBox = $('ipsec-rw-output');
+    hide(outputBox); statusBox.textContent = '';
+    var result = window.MikroTikLegacyVpn.generateIpsecRoadWarriorServer({
+      routerosVersion: val('ipsec-rw-version'), name: val('ipsec-rw-name').trim(),
+      publicEndpointAddress: val('ipsec-rw-endpoint').trim(), wanInterface: val('ipsec-rw-wan').trim(),
+      poolCidr: val('ipsec-rw-pool').trim(), poolStart: val('ipsec-rw-start').trim(),
+      poolEnd: val('ipsec-rw-end').trim(), dns: val('ipsec-rw-dns').trim(),
+      allowedNetworks: val('ipsec-rw-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
+      clients: val('ipsec-rw-clients').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
+      behindNat: checked('ipsec-rw-nat'), portForwardConfirmed: checked('ipsec-rw-forward'),
+      cgnat: checked('ipsec-rw-cgnat')
+    });
+    if (!result.ok) {
+      statusBox.textContent = result.error; show(statusBox); return;
+    }
+    state.ipsecRoadWarriorGenerated = result;
+    $('ipsec-rw-server').value = result.server;
+    $('ipsec-rw-exports').value = result.clientExports;
+    $('ipsec-rw-rollback').value = result.rollback;
+    statusBox.textContent = result.warning + ' برای iOS، CA را جداگانه نصب و Trusted کنید؛ برای Android از strongSwan استفاده کنید. Windows باید روی IKEv2 و Use machine certificates تنظیم شود.';
+    show(outputBox); show(statusBox);
+  }
+
+  function renderPptpLegacy() {
+    var statusBox = $('pptp-status'), outputBox = $('pptp-output');
+    hide(outputBox); statusBox.textContent = '';
+    var result = window.MikroTikLegacyVpn.generatePptpLegacyServer({
+      enabled: checked('pptp-enabled'), acknowledgeInsecure: checked('pptp-enabled'),
+      routerosVersion: val('pptp-version'), wanInterface: val('pptp-wan').trim(),
+      username: val('pptp-user').trim(), localAddress: val('pptp-local').trim(),
+      remoteAddress: val('pptp-remote').trim(),
+      allowedNetworks: val('pptp-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean)
+    });
+    if (!result.ok) {
+      statusBox.textContent = result.error; show(statusBox); return;
+    }
+    state.pptpGenerated = result;
+    $('pptp-server').value = result.server;
+    $('pptp-rollback').value = result.rollback;
+    statusBox.textContent = result.warning + ' رمز کاربر فقط در فایل محلی جایگزین شود؛ آن را در فرم یا چت وارد نکنید.';
+    show(outputBox); show(statusBox);
+  }
+
+  function downloadLegacyVpn(kind) {
+    if (kind.indexOf('ipsec-') === 0 && state.ipsecGenerated) {
+      var map = {
+        'ipsec-a': ['routerA', 'ipsec-router-a.rsc'],
+        'ipsec-b': ['routerB', 'ipsec-router-b.rsc'],
+        'ipsec-a-rollback': ['rollbackA', 'ipsec-router-a-rollback.rsc'],
+        'ipsec-b-rollback': ['rollbackB', 'ipsec-router-b-rollback.rsc']
+      };
+      var item = map[kind];
+      if (item) S.downloadText(state.ipsecGenerated[item[0]], item[1], 'text/plain');
+    }
+    if (kind === 'pptp-server' && state.pptpGenerated) S.downloadText(state.pptpGenerated.server, 'pptp-legacy-server.rsc', 'text/plain');
+    if (kind === 'pptp-rollback' && state.pptpGenerated) S.downloadText(state.pptpGenerated.rollback, 'pptp-legacy-rollback.rsc', 'text/plain');
+  }
+
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
+    $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
+    $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);
+    $('btn-ipsec-generate').addEventListener('click', renderIpsecPair);
+    $('btn-ipsec-rw-generate').addEventListener('click', renderIpsecRoadWarrior);
+    $('btn-ipsec-rw-server').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.server, 'ikev2-roadwarrior-server.rsc', 'text/plain'); });
+    $('btn-ipsec-rw-exports').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.clientExports, 'ikev2-roadwarrior-client-exports.rsc', 'text/plain'); });
+    $('btn-ipsec-rw-rollback').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.rollback, 'ikev2-roadwarrior-rollback.rsc', 'text/plain'); });
+    $('btn-pptp-generate').addEventListener('click', renderPptpLegacy);
+    $('btn-ipsec-a').addEventListener('click', function () { downloadLegacyVpn('ipsec-a'); });
+    $('btn-ipsec-b').addEventListener('click', function () { downloadLegacyVpn('ipsec-b'); });
+    $('btn-ipsec-a-rollback').addEventListener('click', function () { downloadLegacyVpn('ipsec-a-rollback'); });
+    $('btn-ipsec-b-rollback').addEventListener('click', function () { downloadLegacyVpn('ipsec-b-rollback'); });
+    $('btn-pptp-server').addEventListener('click', function () { downloadLegacyVpn('pptp-server'); });
+    $('btn-pptp-rollback').addEventListener('click', function () { downloadLegacyVpn('pptp-rollback'); });
+    $('btn-wg-rw-bootstrap').addEventListener('click', function () { downloadWireGuardRoadWarrior('bootstrap', 'wireguard-roadwarrior-bootstrap.rsc'); });
+    $('btn-wg-rw-rollback').addEventListener('click', function () { downloadWireGuardRoadWarrior('rollback', 'wireguard-roadwarrior-rollback.rsc'); });
+    $('btn-wg-rw-server').addEventListener('click', function () { downloadWireGuardRoadWarrior('server', 'wireguard-roadwarrior-server.rsc'); });
+    $('btn-wg-rw-clients').addEventListener('click', function () { downloadWireGuardRoadWarrior('clients', 'wireguard-roadwarrior-clients.conf.txt'); });
+    $('btn-wg-rw-revoke').addEventListener('click', function () { downloadWireGuardRoadWarrior('revoke', 'wireguard-roadwarrior-revoke.rsc'); });
+    $('btn-wg-a-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerA', 'wireguard-router-a-bootstrap.rsc'); });
+    $('btn-wg-b-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerB', 'wireguard-router-b-bootstrap.rsc'); });
+    $('btn-wg-a-rollback').addEventListener('click', function () { downloadWireGuardPair('rollback.routerA', 'wireguard-router-a-rollback.rsc'); });
+    $('btn-wg-b-rollback').addEventListener('click', function () { downloadWireGuardPair('rollback.routerB', 'wireguard-router-b-rollback.rsc'); });
+    $('btn-wg-a-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerA', 'wireguard-router-a-finalize.rsc'); });
+    $('btn-wg-b-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerB', 'wireguard-router-b-finalize.rsc'); });
     ['design-remote-management','design-internet-redundancy','design-guest','design-cameras','design-enterprise-segments','design-camera-internet'].forEach(function (id) {
       $(id).addEventListener('change', updateDesignQuestionVisibility);
     });
