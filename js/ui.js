@@ -22,6 +22,10 @@
     needVlan: false, // پیش‌فرض: بدون VLAN — مناسب سازمان‌های کوچک/متوسط
     generated: null,
     vpnPairGenerated: null,
+    vpnRoadWarriorGenerated: null,
+    ipsecGenerated: null,
+    ipsecRoadWarriorGenerated: null,
+    pptpGenerated: null,
     profile: 'home',
     level: 'simple',
   };
@@ -635,6 +639,30 @@
     }
   }
 
+
+  /* -------------------- باطل‌کردن خروجی VPN قدیمی -------------------- */
+  var VPN_OUTPUT_MAP = {
+    'wireguard-pair-tool': { state: 'vpnPairGenerated', output: 'wg-pair-output', status: 'wg-pair-status' },
+    'wireguard-roadwarrior-tool': { state: 'vpnRoadWarriorGenerated', output: 'wg-rw-output', status: 'wg-rw-status' },
+    'ipsec-ikev2-tool': { state: 'ipsecGenerated', output: 'ipsec-output', status: 'ipsec-status' },
+    'ipsec-roadwarrior-tool': { state: 'ipsecRoadWarriorGenerated', output: 'ipsec-rw-output', status: 'ipsec-rw-status' },
+    'pptp-legacy-tool': { state: 'pptpGenerated', output: 'pptp-output', status: 'pptp-status' }
+  };
+
+  function invalidateVpnPanel(panelId) {
+    var config = VPN_OUTPUT_MAP[panelId];
+    if (!config) return;
+    var output = $(config.output);
+    var hadOutput = !!state[config.state] || !!(output && !output.classList.contains('hidden'));
+    if (!hadOutput) return;
+    state[config.state] = null;
+    hide(output);
+    var statusBox = $(config.status);
+    if (statusBox) {
+      statusBox.textContent = 'اطلاعات این سناریو تغییر کرده است؛ خروجی قبلی باطل شد. برای دریافت فایل به‌روز، دوباره اعتبارسنجی و تولید را اجرا کنید.';
+      show(statusBox);
+    }
+  }
 
   /* ---------------------- ذخیره‌سازی فضای کاری VPN ---------------------- */
   var VPN_WORKSPACE_PANELS = [
@@ -1786,6 +1814,12 @@
     $('btn-ipsec-rw-exports').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.clientExports, 'ikev2-roadwarrior-client-exports.rsc', 'text/plain'); });
     $('btn-ipsec-rw-rollback').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.rollback, 'ikev2-roadwarrior-rollback.rsc', 'text/plain'); });
     $('btn-pptp-generate').addEventListener('click', renderPptpLegacy);
+    VPN_WORKSPACE_PANELS.forEach(function (panelId) {
+      var panel = $(panelId);
+      if (!panel) return;
+      panel.addEventListener('input', function () { invalidateVpnPanel(panelId); });
+      panel.addEventListener('change', function () { invalidateVpnPanel(panelId); });
+    });
     $('btn-ipsec-a').addEventListener('click', function () { downloadLegacyVpn('ipsec-a'); });
     $('btn-ipsec-b').addEventListener('click', function () { downloadLegacyVpn('ipsec-b'); });
     $('btn-ipsec-a-rollback').addEventListener('click', function () { downloadLegacyVpn('ipsec-a-rollback'); });
@@ -2024,5 +2058,5 @@
     if (autosave) status('آخرین وضعیت فرم بازیابی شد (ذخیره‌ی خودکار مرورگر).');
   }
 
-  window.MikroTikUI = { init: init };
+  window.MikroTikUI = { init: init, invalidateVpnPanel: invalidateVpnPanel };
 })();
