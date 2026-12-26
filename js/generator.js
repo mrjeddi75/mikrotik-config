@@ -239,7 +239,7 @@
 
   function firewallAnchorCommands(menu, chain, comment, variable) {
     return [
-      ':local ' + variable + ' [' + menu + ' find where chain=' + chain + ']',
+      ':local ' + variable + ' [' + menu + ' find where chain=' + chain + '] # ' + comment,
       ':if ([:len $' + variable + '] > 0) do={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' place-before=[:pick $' + variable + ' 0] } else={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' }'
     ];
   }
@@ -1214,8 +1214,14 @@
       return [
         '# Rollback WireGuard Site-to-Site — فقط روی همین روتر اجرا شود.',
         '/ip firewall filter remove [find where comment=' + q(tag + '-INPUT') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-INPUT-DROP') + ']',
         '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-IN') + ']',
         '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-OUT') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-DROP-IN') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-DROP-OUT') + ']',
+        firewallAnchorRemove('/ip firewall filter', tag + '-INPUT-ANCHOR'),
+        firewallAnchorRemove('/ip firewall filter', tag + '-FORWARD-ANCHOR'),
+        firewallAnchorRemove('/ip firewall nat', tag + '-NAT-ANCHOR'),
         '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-LOCAL-REMOTE') + ']',
         '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-REMOTE-LOCAL') + ']',
         '/ip route remove [find where comment=' + q(tag + '-ROUTE') + ']',
@@ -1266,7 +1272,10 @@
         '# این فایل را روی روتر متناظر اجرا کنید؛ کانفیگ پایه، Bridge، DHCP و WAN دوباره ساخته نمی‌شوند.'
       ];
       if (cfg.extras && cfg.extras.security && cfg.extras.security.enabled) {
-        lines.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q(tag + '-INPUT'));
+        var finalizeInputAnchor = tag + '-INPUT-ANCHOR';
+        lines.push.apply(lines, firewallAnchorCommands('/ip firewall filter', 'input', finalizeInputAnchor, 'wgFinalizeInputRules'));
+        lines.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept' + firewallAnchorPlace(finalizeInputAnchor) + ' comment=' + q(tag + '-INPUT'));
+        lines.push(firewallAnchorRemove('/ip firewall filter', finalizeInputAnchor));
       }
       natSection(cfg).forEach(function (line) {
         if (line.indexOf(tag + '-NAT-') !== -1) lines.push(line);
