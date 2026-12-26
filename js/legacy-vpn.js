@@ -251,11 +251,11 @@
       '/ip ipsec identity add peer=' + q(peer) + ' auth-method=digital-signature certificate=' + q(name + '-server') + ' generate-policy=port-strict mode-config=' + q(modeName) + ' policy-template-group=' + q(groupName),
       '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept place-before=0 comment=' + q(tag + '-IKE'),
       '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP'),
-    lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
-    lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
       '/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address-list=!'+q(tag + '-ALLOWED')+' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
       '/ip firewall filter add chain=forward src-address=' + poolCidr + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
     ];
+    lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
+    lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
     locals.forEach(function (network, i) {
       lines.push('/ip firewall address-list add list=' + q(tag + '-ALLOWED') + ' address=' + network + ' comment=' + q(tag + '-NET-' + (i + 1)));
       lines.push('/ip firewall nat add chain=srcnat src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1)));
