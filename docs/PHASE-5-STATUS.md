@@ -3,7 +3,7 @@
 آخرین بازبینی: 2026-12-26  
 شاخه توسعه: `main` (PR #52 ادغام شده است)  
 PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)  
-آخرین commit بررسی‌شده: `b078f1e971019811080677638960e87e5106c8d4`
+آخرین commit بررسی‌شده: `ca1d5376b481e922cbaeaba4e35a9f84e0040831` (آخرین به‌روزرسانی وضعیت؛ Merge Commit کد: `b078f1e971019811080677638960e87e5106c8d4`)
 
 ## تکمیل‌شده
 
@@ -12,7 +12,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و بازنویسی ناخواسته توپولوژی VLAN/Guest/Hotspot.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** CI روی Merge Commit: **226 تست موفق، 0 ناموفق**. [گزارش CI](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51951359283)
+- [x] **5.2.1 — تست‌های آفلاین و CI:** CI روی آخرین main: **226 تست موفق، 0 ناموفق**. [گزارش CI](https://github.com/mrjeddi75/mikrotik-config/actions/runs/51951845555)
 
 ## باقی‌مانده
 
