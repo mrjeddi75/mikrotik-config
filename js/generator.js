@@ -1079,11 +1079,49 @@
     if (!ta || !tb || ta.prefix < 16 || ta.prefix > 30 || tb.prefix < 16 || tb.prefix > 30) {
       return fail('آدرس تونل هر دو روتر باید IPv4 CIDR معتبر با Prefix بین /16 و /30 باشد.');
     }
-    if (ta.network !== tb.network || ta.prefix !== tb.prefix || ta.ip === tb.ip) {
-      return fail('آدرس‌های تونل دو روتر باید در یک subnet مشترک و دارای IP متفاوت باشند.');
+    if (ta.network !== tb.network || ta.prefix !== tb.prefix || ta.ip === tb.ip ||
+        ta.ip === ta.network || ta.ip === ta.broadcast || tb.ip === tb.network || tb.ip === tb.broadcast) {
+      return fail('آدرس‌های تونل باید دو IP میزبان متفاوت در یک subnet مشترک باشند؛ Network و Broadcast قابل استفاده نیستند.');
     }
     var localA = vpnLocalNetworks(a), localB = vpnLocalNetworks(b);
     if (!localA.length || !localB.length) return fail('شبکه LAN هر دو روتر باید مشخص باشد.');
+    function ipNumber(value) {
+      return String(value).split('.').reduce(function (n, part) { return n * 256 + Number(part); }, 0);
+    }
+    function rangeOf(value) {
+      var parsed = require_cidr(value);
+      return parsed ? { start: ipNumber(parsed.network), end: ipNumber(parsed.broadcast), parsed: parsed } : null;
+    }
+    function overlapsRange(x, y) { return x.start <= y.end && y.start <= x.end; }
+    var networkRanges = [];
+    [[localA, 'A'], [localB, 'B']].forEach(function (group) {
+      group[0].forEach(function (network) {
+        var range = rangeOf(network);
+        if (!range) throw new Error('Invalid local CIDR: ' + network);
+        networkRanges.forEach(function (previous) {
+          if (overlapsRange(range, previous.range)) throw new Error('Overlapping local networks: ' + network + ' / ' + previous.network);
+        });
+        networkRanges.push({ range: range, network: network, side: group[1] });
+      });
+    });
+    var tunnelRange = rangeOf(pa.tunnelAddress);
+    networkRanges.forEach(function (entry) {
+      if (overlapsRange(tunnelRange, entry.range)) throw new Error('Tunnel subnet overlaps LAN: ' + entry.network);
+    });
+    function allowedWithin(plan, localNetworks) {
+      var allowed = plan.access && Array.isArray(plan.access.allowedNetworks) ? plan.access.allowedNetworks : [];
+      if (!allowed.length) return false;
+      return allowed.every(function (network) {
+        var range = rangeOf(network);
+        return range && localNetworks.some(function (local) {
+          var parent = rangeOf(local);
+          return parent && range.start >= parent.start && range.end <= parent.end;
+        });
+      });
+    }
+    if (!allowedWithin(pa, localA) || !allowedWithin(pb, localB)) {
+      return fail('شبکه‌های مجاز هر سمت باید مشخص و کاملاً زیرمجموعه LAN همان روتر باشند.');
+    }
     function keyValid(value) { return /^[A-Za-z0-9+/]{43}=$/.test(String(value || '').trim()); }
     var bootstrapA = clone(a), bootstrapB = clone(b);
     bootstrapA.vpn = clone(pa); bootstrapB.vpn = clone(pb);
@@ -1103,7 +1141,12 @@
       return base + lines.join('\\n') + '\\n';
     }
     var bootstrap = { routerA: bootstrapText(bootstrapA, pa, 'A'), routerB: bootstrapText(bootstrapB, pb, 'B') };
-    var hasKeys = keyValid(pa.localPublicKey) && keyValid(pb.localPublicKey);
+    var hasAKey = String(pa.localPublicKey || '').trim().length > 0;
+    var hasBKey = String(pb.localPublicKey || '').trim().length > 0;
+    if ((hasAKey && !keyValid(pa.localPublicKey)) || (hasBKey && !keyValid(pb.localPublicKey))) {
+      return fail('Public Key واردشده معتبر نیست؛ کلید عمومی WireGuard باید ۴۴ نویسه Base64 باشد.');
+    }
+    var hasKeys = hasAKey && hasBKey;
     if (!hasKeys) return { ok: true, complete: false, stage: 'bootstrap', bootstrap: bootstrap, finalize: null,
       message: 'Bootstrap آماده است؛ پس از ساخت Interface روی هر دو روتر، Public Key هر کدام را در localPublicKey همان سمت وارد کنید.' };
 
