@@ -2050,7 +2050,7 @@
     });
     a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.1.2/30';
     var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
-    assert(pair.ok && pair.stage === 'bootstrap' && !pair.finalize, 'invalid/incomplete key or mismatched tunnel should not produce finalize');
+    assert(!pair.ok && !pair.finalize, 'mismatched tunnel subnet must block both bootstrap and finalize');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
