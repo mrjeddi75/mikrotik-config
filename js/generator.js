@@ -1249,10 +1249,10 @@
       });
       var section = wireguardSiteToSiteSection(cfg);
       if (section[0] && Array.isArray(section[0].lines)) lines = lines.concat(section[0].lines);
-      return lines.join('\\n') + '\\n';
+      return lines.join('\n') + '\n';
     }
     var finalRouterA = finalizeText(finalA), finalRouterB = finalizeText(finalB);
-    if (/private-key\\s*=|preshared-key\\s*=/i.test(finalRouterA + finalRouterB)) return fail('خطای امنیتی: فایل Finalize نباید شامل Private Key یا PSK باشد.');
+    if (/private-key\s*=|preshared-key\s*=/i.test(finalRouterA + finalRouterB)) return fail('خطای امنیتی: فایل Finalize نباید شامل Private Key یا PSK باشد.');
     return {
       ok: true, complete: true, stage: 'finalize', bootstrap: bootstrap, rollback: rollback,
       finalize: { routerA: finalRouterA, routerB: finalRouterB },
