@@ -768,10 +768,17 @@
     out.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' endpoint-address=' + p.endpointAddress + ' endpoint-port=' + Number(p.endpointPort) + ' allowed-address=' + allowed + ' persistent-keepalive=25s comment=' + q('WG-S2S-' + p.interfaceName + '-PEER'));
     (p.remoteNetworks || []).forEach(function (network) { out.push('/ip route add dst-address=' + network + ' gateway=' + p.interfaceName + ' comment=' + q('WG-S2S-' + p.interfaceName + '-ROUTE')); });
     if (!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)) out.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-INPUT'));
+    out.push('/ip firewall filter add chain=input in-interface=' + p.interfaceName + ' action=drop place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-INPUT-DROP'));
+    // RouterOS place-before=0 inserts at the top. Add drops first so final order is allow rules, then isolation drops.
+    var forwardRules = [
+      '/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' action=drop place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-DROP-IN'),
+      '/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' action=drop place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-DROP-OUT')
+    ];
     ((p.access && p.access.allowedNetworks) || []).forEach(function (local) { (p.remoteNetworks || []).forEach(function (remote) {
-      out.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-IN'));
-      out.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-OUT'));
+      forwardRules.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + remote + ' dst-address=' + local + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-IN'));
+      forwardRules.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + local + ' dst-address=' + remote + ' action=accept place-before=0 comment=' + q('WG-S2S-' + p.interfaceName + '-FWD-OUT'));
     }); });
+    forwardRules.forEach(function (rule) { out.push(rule); });
     out.push('# اینترفیس WireGuard عضو LAN یا Interface List مدیریت نمی‌شود؛ دسترسی مدیریتی از تونل باز نیست.');
     out.push('# سمت مقابل باید به‌صورت معکوس تنظیم شود و Public Key این روتر را به‌عنوان Peer ثبت کند.');
     return [{ title: 'WireGuard Site-to-Site', lines: out }];
@@ -1190,8 +1197,11 @@
       return [
         '# Rollback WireGuard Site-to-Site — فقط روی همین روتر اجرا شود.',
         '/ip firewall filter remove [find where comment=' + q(tag + '-INPUT') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-INPUT-DROP') + ']',
         '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-IN') + ']',
         '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-OUT') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-DROP-IN') + ']',
+        '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-DROP-OUT') + ']',
         '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-LOCAL-REMOTE') + ']',
         '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-REMOTE-LOCAL') + ']',
         '/ip route remove [find where comment=' + q(tag + '-ROUTE') + ']',
@@ -1409,7 +1419,10 @@
     var rwTag = 'WG-RW-' + p.interfaceName;
     var rollbackLines = [
       '# Rollback WireGuard Road Warrior — فقط روی همین روتر اجرا شود.',
-      '/ip firewall filter remove [find where comment=' + q(rwTag + '-INPUT') + ']'
+      '/ip firewall filter remove [find where comment=' + q(rwTag + '-INPUT') + ']',
+      '/ip firewall filter remove [find where comment=' + q(rwTag + '-INPUT-DROP') + ']',
+      '/ip firewall filter remove [find where comment=' + q(rwTag + '-FWD-DROP-IN') + ']',
+      '/ip firewall filter remove [find where comment=' + q(rwTag + '-FWD-DROP-OUT') + ']'
     ];
     peers.forEach(function (peer) {
       rollbackLines.push('/ip firewall filter remove [find where comment=' + q(rwTag + '-FWD-IN-' + peer.name) + ']');
@@ -1434,14 +1447,21 @@
     peers.forEach(function (peer) {
       lines.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' allowed-address=' + peer.address + ' comment=' + q('WG-RW-' + p.interfaceName + '-PEER-' + peer.name));
     });
+    lines.push('/ip firewall filter add chain=input in-interface=' + p.interfaceName + ' action=drop place-before=0 comment=' + q(rwTag + '-INPUT-DROP'));
+    // Because place-before=0 prepends rules, emit isolation drops before per-network allows.
+    var rwForwardRules = [
+      '/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' action=drop place-before=0 comment=' + q(rwTag + '-FWD-DROP-IN'),
+      '/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' action=drop place-before=0 comment=' + q(rwTag + '-FWD-DROP-OUT')
+    ];
     peers.forEach(function (peer) {
       allowed.forEach(function (network) {
         lines.push('/ip firewall nat add chain=srcnat src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-NAT-LOCAL-' + peer.name));
         lines.push('/ip firewall nat add chain=srcnat src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-NAT-REMOTE-' + peer.name));
-        lines.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-FWD-IN-' + peer.name));
-        lines.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-FWD-OUT-' + peer.name));
+        rwForwardRules.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-FWD-IN-' + peer.name));
+        rwForwardRules.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('WG-RW-' + p.interfaceName + '-FWD-OUT-' + peer.name));
       });
     });
+    rwForwardRules.forEach(function (rule) { lines.push(rule); });
     lines.push('# WireGuard به Interface List LAN اضافه نشده است؛ دسترسی مدیریتی روتر از VPN مجاز نیست.');
     lines.push('# برای لغو دسترسی هر دستگاه، فقط همان Peer را با Public Key خودش حذف کنید.');
     var clients = peers.map(function (peer) {
