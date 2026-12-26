@@ -2425,6 +2425,12 @@
   });
 
 
+  test('VPN Wizard: نسخه انتخاب‌شده IPsec و PPTP در مسیر حفظ می‌شود', function () {
+    assertEq(VPNWizard.resolve('branch', 'ipsec', '6').version, '6');
+    assertEq(VPNWizard.resolve('remote', 'ipsec', '7').version, '7');
+    assertEq(VPNWizard.resolve('legacy', 'pptp', '6').version, '6');
+  });
+
   test('VPN Wizard: مسیرهای اصلی هر پروتکل به فرم درست هدایت می‌شوند', function () {
     assertEq(VPNWizard.resolve('branch', 'wireguard', '7').panel, 'wireguard-pair-tool');
     assertEq(VPNWizard.resolve('remote', 'wireguard', '7').panel, 'wireguard-roadwarrior-tool');
