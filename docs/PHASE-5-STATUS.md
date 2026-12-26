@@ -3,7 +3,7 @@
 آخرین بازبینی: 2026-12-26  
 شاخه توسعه: `phase5/wireguard-site-to-site`  
 PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)  
-آخرین commit بررسی‌شده: `cca7941af6b642521fc5d846a859070f68aeb218`
+آخرین commit بررسی‌شده: `977a23475955d1f6b0ee39087473f4eaaf9b9593`
 
 ## تکمیل‌شده
 
@@ -12,14 +12,14 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و توپولوژی‌های VLAN/Guest/Hotspot پشتیبانی‌نشده.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `cca7941af6b642521fc5d846a859070f68aeb218` با 213 تست موفق و 0 ناموفق.
+- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `977a23475955d1f6b0ee39087473f4eaaf9b9593` با 216 تست موفق و 0 ناموفق.
 
 ## باقی‌مانده
 
 ### 5.2 — تکمیل WireGuard
 
-- [ ] پشتیبانی دوطرفه از چند LAN/VLAN در Site-to-Site با رعایت جداسازی Guest و Cameras.
-- [ ] تشخیص و راهنمای NAT بالادست، Port Forward و محدودیت CGNAT؛ ورودی‌های صریح برای سناریوهای NAT.
+- [x] Route/Firewall/NAT دوطرفه برای چند LAN/VLAN از قبل پیکربندی‌شده در Site-to-Site؛ VLAN جدید در این مسیر ساخته نمی‌شود و Guest/Cameras در مسیرهای مجاز VPN قرار نمی‌گیرند.
+- [x] ورودی صریح برای NAT بالادست، الزام تأیید Port Forward و مسدودکردن CGNAT؛ راهنمای Port Forward در فایل Bootstrap اضافه شده است.
 - [ ] تکمیل نمایش پیش‌نمایش، خلاصه دسترسی و راهنمای اجرای امن/بازگشت در UI.
 - [x] Road Warrior: مدل، اعتبارسنجی و تولید RouterOS برای هر دستگاه با Peer مستقل و آدرس /32.
 - [x] قالب کلاینت WireGuard برای Windows، Android و iOS؛ Private Key فقط در برنامه WireGuard همان دستگاه تولید می‌شود و در ابزار وارد نمی‌شود.
@@ -55,7 +55,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 ## محدودیت‌های نسخه فعلی PR #52
 
 - رابط فعلی فقط توپولوژی تک-LAN را می‌پذیرد.
-- Site-to-Site فعلی فقط توپولوژی تک-LAN را می‌پذیرد؛ VLAN، Guest، Hotspot و Multi-WAN در این مسیر رد می‌شوند. در Road Warrior نیز Guest و Cameras از دسترسی VPN مستثنا هستند.
+- Site-to-Site چند شبکه LAN/VLAN از قبل موجود را Route می‌کند، اما VLAN جدید نمی‌سازد؛ شبکه‌ها باید از قبل روی هر روتر پیکربندی شده باشند. Guest و Cameras از دسترسی VPN مستثنا هستند.
 - Road Warrior اکنون در رابط مستقل و Generator تولید می‌شود؛ IPsec/IKEv2 هنوز تولید نمی‌شود.
 - IPv6 VPN، Full Tunnel، Multi-WAN + VPN و Site-to-Site چند LAN/VLAN هنوز پشتیبانی نمی‌شوند.
 - خروجی فعلی هنوز روی CHR/RouterOS واقعی آزمایش نشده و برای Production تأیید runtime ندارد.
