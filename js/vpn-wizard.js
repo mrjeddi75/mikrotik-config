@@ -42,6 +42,7 @@
         '<span class="wizard-kicker">دستیار یکپارچه VPN</span>' +
         '<h2 id="vpn-wizard-title">برای چه کاری VPN می‌خواهید؟</h2>' +
         '<p>ابتدا هدف را انتخاب کنید؛ سپس پروتکل مناسب را بر اساس نسخه روتر انتخاب می‌کنیم. فقط فرم مربوط به همان سناریو نمایش داده می‌شود.</p>' +
+        '<ol class="vpn-wizard-steps"><li><b>۱</b> انتخاب هدف و پروتکل</li><li><b>۲</b> تکمیل اطلاعات اتصال</li><li><b>۳</b> بازبینی، دریافت فایل و اجرا</li></ol>' +
       '</div>' +
       '<div class="vpn-wizard-grid">' +
         '<div class="vpn-wizard-field"><label for="vpn-goal">۱. هدف اتصال</label>' +
@@ -72,6 +73,8 @@
         '<small class="vpn-mode-note">در حالت مبتدی، گزینه‌های فنی اختیاری با مقادیر پیشنهادی پنهان می‌شوند؛ در حالت پیشرفته همه قابل ویرایش‌اند.</small>' +
       '</div>' +
       '<div id="vpn-wizard-explanation" class="vpn-wizard-explanation" aria-live="polite"></div>' +
+      '<div id="vpn-wizard-preparation" class="vpn-wizard-preparation" aria-live="polite"></div>' +
+      '<details class="vpn-wizard-glossary"><summary>واژه‌نامه ساده شبکه و VPN</summary><dl><dt>Endpoint</dt><dd>آدرس عمومی یا نام دامنه‌ای که دستگاه مقابل برای پیدا کردن روتر استفاده می‌کند.</dd><dt>Peer</dt><dd>هر روتر یا دستگاهی که یک هویت مستقل در تونل VPN دارد.</dd><dt>Split Tunnel</dt><dd>فقط شبکه‌های انتخاب‌شده از VPN عبور می‌کنند؛ اینترنت عادی دستگاه از مسیر خودش می‌رود.</dd><dt>Public Key / Private Key</dt><dd>کلید عمومی برای شناسایی طرف مقابل به اشتراک گذاشته می‌شود؛ کلید خصوصی باید فقط روی همان روتر یا دستگاه باقی بماند.</dd><dt>NAT</dt><dd>ترجمه آدرس شبکه؛ برای عبور درست ترافیک VPN باید ترافیک تونل قبل از قانون Masquerade مستثنا شود.</dd><dt>CGNAT</dt><dd>اشتراک IP عمومی بین چند مشترک؛ معمولاً اتصال ورودی مستقیم به روتر را ممکن نمی‌کند.</dd></dl></details>' +
       '<div id="vpn-wizard-error" class="vpn-wizard-error hidden" role="alert"></div>' +
       '<div class="vpn-wizard-selected" id="vpn-wizard-selected" aria-live="polite"></div>';
 
@@ -94,6 +97,7 @@
     var error = document.getElementById('vpn-wizard-error');
     var selected = document.getElementById('vpn-wizard-selected');
     var protocolHelp = document.getElementById('vpn-protocol-help');
+    var preparation = document.getElementById('vpn-wizard-preparation');
     var activePanel = null;
     var expertFieldIds = [
       'wg-a-interface','wg-a-port','wg-a-extra','wg-a-tunnel',
@@ -156,6 +160,17 @@
         activePanel.setAttribute('aria-hidden', 'false');
       }
       selected.textContent = 'سناریوی انتخاب‌شده: ' + route.title;
+      if (goal.value === 'branch' && protocol.value === 'wireguard') {
+        preparation.innerHTML = '<strong>قبل از شروع:</strong><ul><li>آدرس عمومی یا DDNS هر دو روتر را آماده کنید.</li><li>نام WAN و شبکه‌های LAN هر دو سمت را از WinBox بررسی کنید.</li><li>از هر دو روتر Backup بگیرید. ابتدا Bootstrap هر دو سمت را اجرا کنید، Public Keyها را جابه‌جا کنید و بعد فایل‌های Finalize را اجرا کنید.</li></ul>';
+      } else if (goal.value === 'branch' && protocol.value === 'ipsec') {
+        preparation.innerHTML = '<strong>قبل از شروع:</strong><ul><li>آدرس عمومی، WAN و شبکه‌های دو شعبه را مشخص کنید.</li><li>دو فایل خروجی باید با هم استفاده شوند؛ مقدار PSK placeholder را در هر دو فایل به‌صورت محلی با یک رمز تصادفی قوی و یکسان جایگزین کنید.</li><li>ساعت و NTP هر دو روتر باید هماهنگ باشد.</li></ul>';
+      } else if (goal.value === 'remote' && protocol.value === 'wireguard') {
+        preparation.innerHTML = '<strong>قبل از شروع:</strong><ul><li>برای هر لپ‌تاپ یا موبایل یک Peer جدا بسازید؛ Peer مشترک نسازید.</li><li>شبکه‌هایی را انتخاب کنید که کاربر واقعاً به آن‌ها نیاز دارد.</li><li>کلید خصوصی هر دستگاه فقط در برنامه WireGuard همان دستگاه تولید شود؛ در ابزار وارد نشود.</li></ul>';
+      } else if (goal.value === 'remote' && protocol.value === 'ipsec') {
+        preparation.innerHTML = '<strong>قبل از شروع:</strong><ul><li>IP عمومی یا DNS ثابت روتر و شبکه‌های داخلی مجاز را آماده کنید.</li><li>DNS باید داخل شبکه‌های Split Tunnel باشد.</li><li>برای هر دستگاه فایل PKCS12 مستقل می‌گیرید؛ آن را با Passphrase قوی محافظت و از مسیر امن منتقل کنید.</li></ul>';
+      } else {
+        preparation.innerHTML = '<strong>قبل از شروع:</strong><ul><li>فقط در صورت اجبار به سازگاری با دستگاه قدیمی ادامه دهید.</li><li>PPTP برای اطلاعات حساس و محیط Production مناسب نیست.</li><li>پس از مهاجرت به WireGuard یا IKEv2، حساب و سرویس PPTP را حذف یا غیرفعال کنید.</li></ul>';
+      }
       if (goal.value === 'branch') {
         explanation.innerHTML = '<strong>اتصال شعبه به شعبه:</strong> اطلاعات هر دو روتر را وارد می‌کنید. برای WireGuard ابتدا Bootstrap هر دو روتر اجرا می‌شود؛ بعد از تبادل Public Key، فایل‌های Finalize ساخته می‌شوند. در IPsec دو فایل هماهنگ برای دو سمت دریافت می‌کنید.';
       } else if (goal.value === 'remote') {
