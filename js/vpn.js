@@ -63,6 +63,7 @@
   function validEndpoint(value) {
     var s = String(value || '').trim();
     if (!s || s.length > 253 || /[\s/:]/.test(s)) return false;
+    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(s)) return ipv4Number(s) !== null;
     if (ipv4Number(s) !== null) return true;
     if (!/^[A-Za-z0-9.-]+$/.test(s) || s.indexOf('..') !== -1) return false;
     return s.split('.').every(function (label) {
@@ -77,8 +78,7 @@
     function warning(field, message) { issues.push({ level: 'warning', field: field, message: message }); }
     if (p.enabled !== true) return issues;
 
-    // Phase 5.2 supports WireGuard Site-to-Site only.
-    if (p.mode === 'road-warrior') error('vpn.mode', 'تولید Road Warrior در زیرمرحله بعدی فعال می‌شود؛ فعلاً فقط Site-to-Site پشتیبانی می‌شود.');
+    // WireGuard Site-to-Site and Road Warrior are supported by the 5.2 workflow.
     if (p.protocol !== 'wireguard') error('vpn.protocol', 'در زیرمرحله ۵.۲ فقط WireGuard پشتیبانی می‌شود؛ IPsec/IKEv2 در زیرمرحله مستقل پیاده‌سازی خواهد شد.');
     if (p.access && p.access.allowRouterManagement === true) error('vpn.access.allowRouterManagement', 'دسترسی مدیریتی از VPN در این مرحله پشتیبانی نمی‌شود؛ آن را غیرفعال کنید.');
 
@@ -165,16 +165,13 @@
       if (!Array.isArray(p.peers) || p.peers.length !== 1) error('vpn.peers', 'برای Site-to-Site باید دقیقاً یک Peer سمت مقابل تعریف کنید.');
       if (!p.access || !Array.isArray(p.access.allowedNetworks) || p.access.allowedNetworks.length === 0) error('vpn.access.allowedNetworks', 'برای امنیت، حداقل یک شبکه محلی مجاز برای دسترسی از سمت مقابل را صریحاً انتخاب کنید.');
       if (p.peers && p.peers[0] && !String(p.peers[0].publicKey || '').trim()) error('vpn.peers.0.publicKey', 'Public Key سمت مقابل را پس از ساخت Interface در روتر مقابل وارد کنید.');
-      if (!validEndpoint(p.endpointAddress)) {
-        error('vpn.endpointAddress', 'برای Site-to-Site آدرس IP یا نام دامنه معتبر سمت مقابل لازم است.');
-      }
-      if (!Array.isArray(p.remoteNetworks) || p.remoteNetworks.length === 0) {
-        error('vpn.remoteNetworks', 'حداقل یک شبکه LAN/VLAN در سمت مقابل وارد کنید.');
-      }
-    } else {
-      if (p.protocol === 'wireguard' && (!Array.isArray(p.peers) || p.peers.length === 0)) {
-        error('vpn.peers', 'برای Remote Access حداقل یک دستگاه/Peer تعریف کنید.');
-      }
+      if (!validEndpoint(p.endpointAddress)) error('vpn.endpointAddress', 'برای Site-to-Site آدرس IP یا نام دامنه معتبر سمت مقابل لازم است.');
+      if (!Array.isArray(p.remoteNetworks) || p.remoteNetworks.length === 0) error('vpn.remoteNetworks', 'حداقل یک شبکه LAN/VLAN در سمت مقابل وارد کنید.');
+    } else if (p.mode === 'road-warrior') {
+      if (!validEndpoint(p.publicEndpointAddress)) error('vpn.publicEndpointAddress', 'برای Road Warrior آدرس عمومی IP یا DDNS سرور لازم است.');
+      if (!Array.isArray(p.peers) || p.peers.length === 0) error('vpn.peers', 'برای Remote Access حداقل یک دستگاه/Peer تعریف کنید.');
+      if (!allowed.length) error('vpn.access.allowedNetworks', 'برای Split Tunnel حداقل یک شبکه داخلی مجاز را صریحاً انتخاب کنید.');
+      if (p.clientDns && ipv4Number(p.clientDns) === null) error('vpn.clientDns', 'DNS کلاینت باید یک آدرس IPv4 معتبر باشد.');
     }
 
     var peers = Array.isArray(p.peers) ? p.peers : [];
@@ -197,6 +194,9 @@
       } else {
         if (tunnel && (parsedAddress.ip < tunnel.start || parsedAddress.ip > tunnel.end)) {
           error(row + '.tunnelAddress', 'آدرس Peer باید داخل Subnet تونل باشد.');
+        }
+        if (p.mode === 'road-warrior' && tunnel && (parsedAddress.ip === tunnel.ip || parsedAddress.ip === tunnel.start || parsedAddress.ip === tunnel.end)) {
+          error(row + '.tunnelAddress', 'آدرس هر دستگاه باید با IP روتر، Network و Broadcast تونل متفاوت باشد.');
         }
         if (peerAddresses[address]) error(row + '.tunnelAddress', 'آدرس تونل Peer تکراری است.');
         peerAddresses[address] = true;
