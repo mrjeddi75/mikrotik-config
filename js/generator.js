@@ -1064,8 +1064,8 @@
         pa.mode !== 'site-to-site' || pb.mode !== 'site-to-site') return fail('هر دو سمت باید روی WireGuard و Site-to-Site تنظیم شده باشند.');
     function validHost(value) {
       var s = String(value || '').trim();
-      if (!s || s.length > 253 || /[\\s/:]/.test(s)) return false;
-      if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(s)) return s.split('.').every(function (x) { return Number(x) <= 255; });
+      if (!s || s.length > 253 || /[\s/:]/.test(s)) return false;
+      if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(s)) return s.split('.').every(function (x) { return Number(x) <= 255; });
       return /^[A-Za-z0-9.-]+$/.test(s) && s.split('.').every(function (label) {
         return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
       });
