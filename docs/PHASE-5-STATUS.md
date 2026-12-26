@@ -3,7 +3,7 @@
 آخرین بازبینی: 2026-12-26  
 شاخه توسعه: `phase5/wireguard-site-to-site`  
 PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)  
-آخرین commit بررسی‌شده: `ccd3e0216e23e21daa17580c915e1022e59af31c`
+آخرین commit بررسی‌شده: `cca7941af6b642521fc5d846a859070f68aeb218`
 
 ## تکمیل‌شده
 
@@ -12,7 +12,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و توپولوژی‌های VLAN/Guest/Hotspot پشتیبانی‌نشده.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز با 207 تست موفق و 0 ناموفق.
+- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `935326049a7d4d93bb1a4b4dc3d8ecf06672ce17` با 213 تست موفق و 0 ناموفق؛ اجرای commit جدیدتر پس از اصلاح کنترل هم‌پوشانی شبکه‌ها در انتظار تأیید است.
 
 ## باقی‌مانده
 
@@ -21,10 +21,10 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [ ] پشتیبانی دوطرفه از چند LAN/VLAN در Site-to-Site با رعایت جداسازی Guest و Cameras.
 - [ ] تشخیص و راهنمای NAT بالادست، Port Forward و محدودیت CGNAT؛ ورودی‌های صریح برای سناریوهای NAT.
 - [ ] تکمیل نمایش پیش‌نمایش، خلاصه دسترسی و راهنمای اجرای امن/بازگشت در UI.
-- [ ] Road Warrior: مدل و تولید RouterOS برای هر دستگاه با Peer مستقل و آدرس /32.
-- [ ] تولید فایل/راهنمای کلاینت Windows، Android و iOS؛ Private Key فقط در برنامه WireGuard دستگاه ساخته شود و هرگز به ابزار وارد نشود.
-- [ ] مدیریت و لغو Peer مستقل و حذف/غیرفعال‌سازی امن آن در خروجی روتر.
-- [ ] تصمیم‌گیری و پیاده‌سازی جداگانه درباره Split Tunnel؛ Full Tunnel تا زمان پیاده‌سازی NAT و DNS مناسب نباید فعال شود.
+- [x] Road Warrior: مدل، اعتبارسنجی و تولید RouterOS برای هر دستگاه با Peer مستقل و آدرس /32.
+- [x] قالب کلاینت WireGuard برای Windows، Android و iOS؛ Private Key فقط در برنامه WireGuard همان دستگاه تولید می‌شود و در ابزار وارد نمی‌شود.
+- [x] تولید دستور لغو مستقل هر Peer با Public Key همان دستگاه.
+- [x] Split Tunnel با شبکه‌های صریح مجاز؛ Full Tunnel و مسیرهای `0.0.0.0/0` و `::/0` در خروجی کلاینت تولید نمی‌شوند.
 
 ### 5.3 — IPsec/IKEv2
 
