@@ -110,6 +110,10 @@
       });
       lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 src-address=' + other.publicEndpointAddress + ' action=accept place-before=0 comment=' + q(tag + '-IKE'));
       lines.push('/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp src-address=' + other.publicEndpointAddress + ' action=accept place-before=0 comment=' + q(tag + '-ESP'));
+      // Decrypted remote LAN traffic must not reach router services by default.
+      p.remoteNetworks.forEach(function (network, index) {
+        lines.push('/ip firewall filter add chain=input src-address=' + network + ' action=drop place-before=0 comment=' + q(tag + '-MGMT-DROP-' + (index + 1)));
+      });
       lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
       lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
       lines.push('# دسترسی مدیریتی روتر از تونل باز نمی‌شود؛ فقط شبکه‌های policy شده رمزنگاری می‌شوند.');
@@ -122,6 +126,7 @@
         '# Rollback فقط برای اشیای دارای Comment tag همین تونل',
         '/ip firewall filter remove [find where comment~' + q(tag + '-IKE') + ']',
         '/ip firewall filter remove [find where comment~' + q(tag + '-ESP') + ']',
+        '/ip firewall filter remove [find where comment~' + q(tag + '-MGMT-DROP-') + ']',
         '/ip firewall nat remove [find where comment~' + q(tag + '-NAT-') + ']',
         '/ip ipsec policy remove [find where comment~' + q(tag + '-POLICY-') + ']',
         '/ip ipsec identity remove [find where comment=' + q(tag + '-IDENTITY') + ']',
