@@ -2086,6 +2086,41 @@
     assert(!pair.ok && !pair.finalize, 'out-of-scope network must fail closed');
   });
 
+
+  test('Phase 5.2.1 VPN: آدرس عمومی نامعتبر یا دارای نویسه‌های اجرایی رد می‌شود', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+      p.tunnelAddress = '10.255.0.1/30';
+    });
+    a.vpn.publicEndpointAddress = 'vpn-a.example.net';
+    b.vpn.publicEndpointAddress = '999.999.999.999';
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
+    b.vpn.tunnelAddress = '10.255.0.2/30';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'invalid IPv4 endpoint must fail closed');
+    b.vpn.publicEndpointAddress = 'vpn-b.example.net; /system reset-configuration';
+    pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'command-like endpoint must fail closed');
+  });
+
+  test('Phase 5.2.1 VPN: شبکه‌های LAN دو روتر نباید هم‌پوشانی داشته باشند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.88.2/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'overlapping LANs must fail closed');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
