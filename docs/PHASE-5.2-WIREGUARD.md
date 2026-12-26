@@ -45,3 +45,21 @@
 ## مرز تأیید
 سبز بودن تست‌های آفلاین فقط صحت ساختار و منطق تولید متن را نشان می‌دهد؛
 تأیید سازگاری runtime با RouterOS تا اجرای ماتریس نهایی CHR صادر نخواهد شد.
+
+
+## وضعیت پیاده‌سازی هماهنگ دو روتر
+
+ماژول Generator اکنون تابع برنامه‌نویسی‌پذیر `generateWireGuardSiteToSitePair(configA, configB, opts)` را ارائه می‌کند:
+
+1. **Bootstrap:** برای هر روتر، کانفیگ پایه بدون Peer تولید می‌شود و سپس Interface و Tunnel Address ساخته می‌شوند. RouterOS کلیدها را خودش می‌سازد.
+2. **تبادل Public Key:** پس از اجرای Bootstrap روی هر دو روتر، فقط Public Key هر Interface خوانده می‌شود و در `vpn.localPublicKey` همان سمت ثبت می‌شود.
+3. **Finalize:** با وجود دو Public Key معتبر، دو خروجی مستقل ساخته می‌شوند؛ Endpoint و Port سمت مقابل، Peer، Allowed Address و Routeها به‌صورت متقابل تنظیم می‌شوند.
+
+فیلدهای مورد نیاز هر سمت:
+- `vpn.publicEndpointAddress`: IP عمومی یا DDNS همان روتر
+- `vpn.listenPort`: پورت UDP همان روتر
+- `vpn.tunnelAddress`: آدرس Interface در subnet مشترک تونل
+- `vpn.localPublicKey`: Public Key تولیدشده در RouterOS؛ در Bootstrap خالی می‌ماند
+- `vpn.access.allowedNetworks`: شبکه‌های محلی مجاز برای دسترسی از سمت مقابل
+
+این API موتور خروجی را آماده می‌کند، اما هنوز به فرم/Wizard اصلی متصل نشده است؛ بنابراین تا تکمیل رابط کاربری، کاربر نهایی نباید آن را به‌عنوان قابلیت آماده در سایت ببیند. هر دو روتر باید کانفیگ پایه مستقل و صحیح داشته باشند. اعتبارسنجی نهایی پروژه و آزمون CHR همچنان الزامی است.
