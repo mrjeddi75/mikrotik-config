@@ -1554,6 +1554,9 @@
     cfg.vpn.wanInterface = val('wg-rw-wan').trim();
     cfg.vpn.localPublicKey = val('wg-rw-server-key').trim();
     cfg.vpn.clientDns = val('wg-rw-dns').trim();
+    cfg.vpn.behindNat = checked('wg-rw-behind-nat');
+    cfg.vpn.portForwardConfirmed = checked('wg-rw-forwarded');
+    cfg.vpn.cgnat = checked('wg-rw-cgnat');
     cfg.vpn.access.allowedNetworks = val('wg-rw-allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
     cfg.vpn.peers = val('wg-rw-peers').split(/\r?\n/).map(function (line) {
       var parts = line.split('|').map(function (item) { return item.trim(); });
