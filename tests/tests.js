@@ -2365,7 +2365,7 @@
     assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
     assert(result.server.indexOf('-MGMT-DROP') !== -1, 'VPN clients must not access router management/input services');
     assert(result.server.indexOf('dst-address=10.77.0.0/24 connection-state=established,related') !== -1, 'return traffic must be limited to established sessions toward the client pool');
-    var forwardCommands = result.server.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var forwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
     var finalForwardOrder = [];
     forwardCommands.forEach(function (line) { finalForwardOrder.unshift(line); }); // place-before=0 inserts at the top
     var allowAt = finalForwardOrder.findIndex(function (line) { return line.indexOf('-ALLOW-') !== -1; });
@@ -2407,7 +2407,7 @@
     assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
     assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
     assert(result.server.indexOf('chain=input src-address-list=') !== -1, 'PPTP clients must not access router management/input services');
-    var pptpForwardCommands = result.server.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var pptpForwardCommands = result.server.split('\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
     var pptpFinalOrder = [];
     pptpForwardCommands.forEach(function (line) { pptpFinalOrder.unshift(line); });
     var pptpAllowAt = pptpFinalOrder.findIndex(function (line) { return line.indexOf('-FWD-') !== -1; });
