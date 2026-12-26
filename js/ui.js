@@ -1579,6 +1579,7 @@
       }
       state.vpnRoadWarriorGenerated = result;
       $('wg-rw-bootstrap').value = result.bootstrap || '';
+      $('wg-rw-rollback').value = result.rollback || '';
       show(outputBox);
       if (result.stage === 'finalize') {
         $('wg-rw-server').value = result.server || '';
@@ -1605,6 +1606,7 @@
     if (!result) return;
     if (key === 'bootstrap') S.downloadText(result.bootstrap, filename, 'text/plain');
     if (key === 'server' && result.server) S.downloadText(result.server, filename, 'text/plain');
+    if (key === 'rollback' && result.rollback) S.downloadText(result.rollback, filename, 'text/plain');
     if (key === 'clients' && result.clients) S.downloadText(result.clients.map(function (client) {
       return '# ===== ' + client.name + ' (' + client.address + ') =====\n' + client.config;
     }).join('\n'), filename, 'text/plain');
@@ -1620,6 +1622,7 @@
     $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
     $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);
     $('btn-wg-rw-bootstrap').addEventListener('click', function () { downloadWireGuardRoadWarrior('bootstrap', 'wireguard-roadwarrior-bootstrap.rsc'); });
+    $('btn-wg-rw-rollback').addEventListener('click', function () { downloadWireGuardRoadWarrior('rollback', 'wireguard-roadwarrior-rollback.rsc'); });
     $('btn-wg-rw-server').addEventListener('click', function () { downloadWireGuardRoadWarrior('server', 'wireguard-roadwarrior-server.rsc'); });
     $('btn-wg-rw-clients').addEventListener('click', function () { downloadWireGuardRoadWarrior('clients', 'wireguard-roadwarrior-clients.conf.txt'); });
     $('btn-wg-rw-revoke').addEventListener('click', function () { downloadWireGuardRoadWarrior('revoke', 'wireguard-roadwarrior-revoke.rsc'); });
