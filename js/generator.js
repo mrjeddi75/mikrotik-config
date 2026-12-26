@@ -1071,8 +1071,13 @@
       });
     }
     function publicIPv4(value) {
-      if (!/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(String(value || ''))) return true;
-      var octets = String(value).split('.').map(Number);
+      var text = String(value || ''), parts = text.split('.');
+      var allNumeric = parts.length > 0 && parts.every(function (part) {
+        return part.length > 0 && part.split('').every(function (ch) { return ch >= '0' && ch <= '9'; });
+      });
+      if (!allNumeric) return true;
+      if (parts.length !== 4) return false;
+      var octets = parts.map(Number);
       if (octets.some(function (n) { return n < 0 || n > 255; })) return false;
       var a = octets[0], b = octets[1];
       if (a === 10 || a === 127 || a === 0 || a >= 224) return false;
