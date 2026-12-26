@@ -2009,6 +2009,7 @@
       p.access.allowedNetworks = ['192.168.88.0/24'];
     });
     b.vpn.tunnelAddress = '10.255.0.2/30'; b.vpn.publicEndpointAddress = 'vpn-b.example.net';
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
     var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
     assert(pair.ok && pair.stage === 'bootstrap' && !pair.complete, 'bootstrap stage should be returned without public keys');
     assert(pair.bootstrap.routerA.indexOf('/interface wireguard add name=wireguard1 listen-port=51820') !== -1, 'Router A interface missing');
