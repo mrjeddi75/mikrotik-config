@@ -1545,7 +1545,8 @@
   return {
     SCENARIO_TITLES: SCENARIO_TITLES,
     generateProject: generateProject,
-    generateWireGuardSiteToSitePair: generateWireGuardSiteToSitePair,\n    generateWireGuardRoadWarrior: generateWireGuardRoadWarrior,
+    generateWireGuardSiteToSitePair: generateWireGuardSiteToSitePair,
+    generateWireGuardRoadWarrior: generateWireGuardRoadWarrior,
     buildSections: buildSections,
     summarize: summarize,
     buildEffects: buildEffects,
