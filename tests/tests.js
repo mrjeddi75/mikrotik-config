@@ -2366,7 +2366,7 @@
   });
 
   test('Phase 5.3 IPsec Road Warrior: Pool هم‌پوشان یا NAT/CGNAT ناامن مسدود می‌شوند', function () {
-    var p = { routerosVersion: '7', name: 'ike2-rw', publicEndpointAddress: '203.0.113.8',
+    var p = { routerosVersion: '7', name: 'ike2-rw', publicEndpointAddress: '8.8.4.4',
       wanInterface: 'ether1', poolCidr: '192.168.10.0/24', poolStart: '192.168.10.10', poolEnd: '192.168.10.30',
       allowedNetworks: ['192.168.10.0/24'], clients: ['laptop-01'] };
     assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping client pool must fail closed');
