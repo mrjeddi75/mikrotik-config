@@ -3,7 +3,7 @@
 آخرین بازبینی: 2026-12-26  
 شاخه توسعه: `phase5/wireguard-site-to-site`  
 PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)  
-آخرین commit بررسی‌شده: `6f2affd3c8789df069bea2289d3355ca953d092a`
+آخرین commit بررسی‌شده: `e47694bf6e11a09886a39c4595868cfad8fe4606`
 
 ## تکمیل‌شده
 
@@ -12,18 +12,18 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
 - [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و بازنویسی ناخواسته توپولوژی VLAN/Guest/Hotspot.
-- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `6f2affd3c8789df069bea2289d3355ca953d092a` با 217 تست موفق و 0 ناموفق.
+- [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `e47694bf6e11a09886a39c4595868cfad8fe4606` با 218 تست موفق و 0 ناموفق.
 
 ## باقی‌مانده
 
 ### 5.2 — تکمیل WireGuard
 
 - [x] Route/Firewall/NAT دوطرفه برای چند LAN/VLAN از قبل پیکربندی‌شده در Site-to-Site؛ VLAN جدید در این مسیر ساخته نمی‌شود و Guest/Cameras در مسیرهای مجاز VPN قرار نمی‌گیرند.
-- [x] ورودی صریح برای NAT بالادست، الزام تأیید Port Forward و مسدودکردن CGNAT؛ راهنمای Port Forward در فایل Bootstrap اضافه شده است.
+- [x] ورودی صریح NAT برای Site-to-Site و Road Warrior، الزام تأیید Port Forward، مسدودکردن CGNAT و راهنمای UDP Port Forward در Bootstrap.
 - [x] پیش‌نمایش خلاصه دو سمت، ترتیب اجرای Bootstrap/Finalize، توصیه Backup/Safe Mode و فایل Rollback مجزا برای هر روتر.
-- [x] Road Warrior: مدل، اعتبارسنجی و تولید RouterOS برای هر دستگاه با Peer مستقل و آدرس /32.
+- [x] Road Warrior: مدل، اعتبارسنجی، Bootstrap و Finalize فقط-VPN برای هر دستگاه با Peer مستقل و آدرس /32.
 - [x] قالب کلاینت WireGuard برای Windows، Android و iOS؛ Private Key فقط در برنامه WireGuard همان دستگاه تولید می‌شود و در ابزار وارد نمی‌شود.
-- [x] تولید دستور لغو مستقل هر Peer با Public Key همان دستگاه.
+- [x] تولید دستور لغو مستقل هر Peer و فایل Rollback کامل Road Warrior.
 - [x] Split Tunnel با شبکه‌های صریح مجاز؛ Full Tunnel و مسیرهای `0.0.0.0/0` و `::/0` در خروجی کلاینت تولید نمی‌شوند.
 
 ### 5.3 — IPsec/IKEv2
