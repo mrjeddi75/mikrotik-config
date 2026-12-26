@@ -168,6 +168,61 @@
           <div id="network-design-result" class="network-design-result hidden" role="status" aria-live="polite"></div>
         </div>
 
+        <div class="onboarding-block" id="wireguard-pair-tool">
+          <h3>اتصال امن دو شعبه با WireGuard (RouterOS v7)</h3>
+          <p class="hint">این ابزار دو فایل مستقل برای دو روتر می‌سازد. ابتدا Bootstrap را روی هر دو روتر اجرا کنید؛ سپس فقط Public Key عمومی هر روتر را وارد کنید تا فایل Finalize ساخته شود. کلید خصوصی هرگز وارد این فرم نمی‌شود.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <h4>روتر A</h4>
+              <label for="wg-a-endpoint">IP عمومی یا DDNS روتر A</label>
+              <input id="wg-a-endpoint" type="text" autocomplete="off" placeholder="branch-a.example.com">
+              <label for="wg-a-port">پورت UDP</label>
+              <input id="wg-a-port" type="number" min="1" max="65535" value="51820">
+              <label for="wg-a-lan">آدرس LAN روتر با Prefix</label>
+              <input id="wg-a-lan" type="text" placeholder="192.168.10.1/24">
+              <label for="wg-a-tunnel">آدرس تونل روتر A</label>
+              <input id="wg-a-tunnel" type="text" value="10.255.0.1/30">
+              <label for="wg-a-allowed">شبکه‌های LAN مجاز برای دسترسی از شعبه B</label>
+              <input id="wg-a-allowed" type="text" placeholder="192.168.10.0/24">
+              <label for="wg-a-key">Public Key خود روتر A (پس از Bootstrap)</label>
+              <input id="wg-a-key" type="text" autocomplete="off" placeholder="در مرحله اول خالی بماند">
+            </section>
+            <section class="form-row">
+              <h4>روتر B</h4>
+              <label for="wg-b-endpoint">IP عمومی یا DDNS روتر B</label>
+              <input id="wg-b-endpoint" type="text" autocomplete="off" placeholder="branch-b.example.com">
+              <label for="wg-b-port">پورت UDP</label>
+              <input id="wg-b-port" type="number" min="1" max="65535" value="51820">
+              <label for="wg-b-lan">آدرس LAN روتر با Prefix</label>
+              <input id="wg-b-lan" type="text" placeholder="192.168.20.1/24">
+              <label for="wg-b-tunnel">آدرس تونل روتر B</label>
+              <input id="wg-b-tunnel" type="text" value="10.255.0.2/30">
+              <label for="wg-b-allowed">شبکه‌های LAN مجاز برای دسترسی از شعبه A</label>
+              <input id="wg-b-allowed" type="text" placeholder="192.168.20.0/24">
+              <label for="wg-b-key">Public Key خود روتر B (پس از Bootstrap)</label>
+              <input id="wg-b-key" type="text" autocomplete="off" placeholder="در مرحله اول خالی بماند">
+            </section>
+          </div>
+          <div class="button-row">
+            <button type="button" class="btn btn-primary" id="btn-wg-pair-generate">اعتبارسنجی و تولید فایل‌ها</button>
+          </div>
+          <div id="wg-pair-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="wg-pair-output" class="hidden">
+            <h4>Bootstrap — ابتدا این دو فایل را اجرا کنید</h4>
+            <div class="form-grid">
+              <div><strong>Router A</strong><textarea id="wg-a-bootstrap" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-a-bootstrap">دریافت فایل Router A</button></div>
+              <div><strong>Router B</strong><textarea id="wg-b-bootstrap" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-b-bootstrap">دریافت فایل Router B</button></div>
+            </div>
+            <div id="wg-pair-finalize-wrap" class="hidden">
+              <h4>Finalize — پس از ثبت Public Key هر دو روتر</h4>
+              <div class="form-grid">
+                <div><strong>Router A</strong><textarea id="wg-a-finalize" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-a-finalize">دریافت فایل نهایی Router A</button></div>
+                <div><strong>Router B</strong><textarea id="wg-b-finalize" rows="8" readonly></textarea><button type="button" class="btn btn-secondary" id="btn-wg-b-finalize">دریافت فایل نهایی Router B</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- گزینه‌های سازگاری با قالب‌ها و سناریوهای موجود -->
         <div class="legacy-config hidden" aria-hidden="true">
           <div id="vlan-choice">
