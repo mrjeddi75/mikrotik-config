@@ -2151,6 +2151,8 @@
     assert(result.server.indexOf('chain=forward in-interface=wireguard1 src-address=10.77.0.2/32 dst-address=192.168.1.0/24') !== -1, 'client-to-LAN rule missing');
     assert(result.server.indexOf('chain=forward out-interface=wireguard1 src-address=192.168.1.0/24 dst-address=10.77.0.2/32') !== -1, 'LAN-to-client rule missing');
     assert(result.server.indexOf('private-key=') === -1 && result.server.indexOf('preshared-key=') === -1, 'router output must not contain secrets');
+    assert(result.server.indexOf('/interface bridge add') === -1, 'Road Warrior Finalize must not recreate the base bridge');
+    assert(result.server.indexOf('/ip dhcp-server add') === -1, 'Road Warrior Finalize must not recreate DHCP services');
     assertEq(result.clients.length, 1, 'one client config expected');
     assert(result.clients[0].config.indexOf('PrivateKey = REPLACE_LOCALLY_WITH_DEVICE_PRIVATE_KEY') !== -1, 'client private key must remain a local placeholder');
     assert(result.clients[0].config.indexOf('AllowedIPs = 192.168.1.0/24') !== -1, 'client must use selected split tunnel networks');
