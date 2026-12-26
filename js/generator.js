@@ -1234,10 +1234,29 @@
     if (checkA.rsc.indexOf('private-key=') !== -1 || checkB.rsc.indexOf('private-key=') !== -1) {
       return fail('خطای امنیتی: خروجی نباید شامل Private Key باشد.');
     }
+    function finalizeText(cfg) {
+      var p = cfg.vpn, tag = 'WG-S2S-' + p.interfaceName;
+      var lines = [
+        '# ===== WireGuard Site-to-Site Finalize — RouterOS v7 =====',
+        '# فقط بخش VPN اضافه می‌شود؛ Bootstrap قبلاً Interface و IP تونل را ساخته است.',
+        '# این فایل را روی روتر متناظر اجرا کنید؛ کانفیگ پایه، Bridge، DHCP و WAN دوباره ساخته نمی‌شوند.'
+      ];
+      if (cfg.extras && cfg.extras.security && cfg.extras.security.enabled) {
+        lines.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q(tag + '-INPUT'));
+      }
+      natSection(cfg).forEach(function (line) {
+        if (line.indexOf(tag + '-NAT-') !== -1) lines.push(line);
+      });
+      var section = wireguardSiteToSiteSection(cfg);
+      if (section[0] && Array.isArray(section[0].lines)) lines = lines.concat(section[0].lines);
+      return lines.join('\\n') + '\\n';
+    }
+    var finalRouterA = finalizeText(finalA), finalRouterB = finalizeText(finalB);
+    if (/private-key\\s*=|preshared-key\\s*=/i.test(finalRouterA + finalRouterB)) return fail('خطای امنیتی: فایل Finalize نباید شامل Private Key یا PSK باشد.');
     return {
       ok: true, complete: true, stage: 'finalize', bootstrap: bootstrap, rollback: rollback,
-      finalize: { routerA: checkA.rsc, routerB: checkB.rsc },
-      message: 'خروجی نهایی دو روتر هماهنگ ساخته شد؛ فایل هر روتر فقط روی همان روتر وارد شود.'
+      finalize: { routerA: finalRouterA, routerB: finalRouterB },
+      message: 'فایل‌های Finalize فقط تغییرات VPN را اضافه می‌کنند؛ کانفیگ پایه دوباره اجرا نمی‌شود.'
     };
   }
 
