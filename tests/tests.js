@@ -2363,7 +2363,16 @@
     assert(result.server.indexOf('key-usage=tls-client') !== -1, 'each client must receive a client certificate');
     assert(result.clientExports.indexOf('REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE') !== -1, 'PKCS12 passphrase must remain a local placeholder');
     assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
-    assert(result.server.indexOf('-ISOLATE') < result.server.indexOf('ipsec-policy=in,ipsec'), 'policy bypass must be placed after isolation in script order');
+    assert(result.server.indexOf('-MGMT-DROP') !== -1, 'VPN clients must not access router management/input services');
+    assert(result.server.indexOf('dst-address=10.77.0.0/24 connection-state=established,related') !== -1, 'return traffic must be limited to established sessions toward the client pool');
+    var forwardCommands = result.server.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var finalForwardOrder = [];
+    forwardCommands.forEach(function (line) { finalForwardOrder.unshift(line); }); // place-before=0 inserts at the top
+    var allowAt = finalForwardOrder.findIndex(function (line) { return line.indexOf('-ALLOW-') !== -1; });
+    var returnAt = finalForwardOrder.findIndex(function (line) { return line.indexOf('-RETURN') !== -1; });
+    var isolateAt = finalForwardOrder.findIndex(function (line) { return line.indexOf('-ISOLATE') !== -1; });
+    assert(allowAt !== -1 && returnAt > allowAt && isolateAt > returnAt, 'effective RouterOS order must be ALLOW -> RETURN -> ISOLATE');
+    assert(!/chain=forward ipsec-policy=(?:in|out),ipsec action=accept/.test(result.server), 'generic IPsec accept rules must not bypass Road Warrior isolation');
   });
 
   test('Phase 5.3 IPsec Road Warrior: Pool هم‌پوشان یا NAT/CGNAT ناامن مسدود می‌شوند', function () {
@@ -2397,6 +2406,14 @@
     assert(result.server.indexOf('protocol=gre') !== -1 && result.server.indexOf('dst-port=1723') !== -1, 'PPTP TCP/GRE firewall rules must exist');
     assert(result.server.indexOf('REPLACE_LOCALLY_WITH_A_UNIQUE_PASSWORD') !== -1, 'password placeholder must be explicit');
     assert(result.server.indexOf('192.168.10.0/24') !== -1, 'forwarding must be limited to selected LAN');
+    assert(result.server.indexOf('chain=input src-address-list=') !== -1, 'PPTP clients must not access router management/input services');
+    var pptpForwardCommands = result.server.split('\\n').filter(function (line) { return line.indexOf('/ip firewall filter add chain=forward') === 0; });
+    var pptpFinalOrder = [];
+    pptpForwardCommands.forEach(function (line) { pptpFinalOrder.unshift(line); });
+    var pptpAllowAt = pptpFinalOrder.findIndex(function (line) { return line.indexOf('-FWD-') !== -1; });
+    var pptpReturnAt = pptpFinalOrder.findIndex(function (line) { return line.indexOf('-RETURN') !== -1; });
+    var pptpIsolateAt = pptpFinalOrder.findIndex(function (line) { return line.indexOf('-ISOLATE') !== -1; });
+    assert(pptpAllowAt !== -1 && pptpReturnAt > pptpAllowAt && pptpIsolateAt > pptpReturnAt, 'effective PPTP order must be ALLOW -> RETURN -> ISOLATE');
     assert(result.rollback.indexOf('PPTP-LEGACY-legacy-user-USER') !== -1, 'rollback must remove only generated user');
   });
 
