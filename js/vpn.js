@@ -27,6 +27,8 @@
       remoteNetworks: [],
       endpointAddress: '',
       endpointPort: 51820,
+      publicEndpointAddress: '',
+      localPublicKey: '',
       peers: [],
       access: { allowRouterManagement: false, allowedNetworks: [] }
     };
