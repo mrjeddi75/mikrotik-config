@@ -2377,7 +2377,7 @@
     assert(result.ok, result.error || 'IKEv2 Road Warrior expected');
     assert(result.server.indexOf('auth-method=digital-signature') !== -1, 'certificate authentication must be used');
     assert(result.server.indexOf('split-include=192.168.10.0/24,192.168.20.0/24') !== -1, 'only explicit networks should be split-included');
-    assert(result.server.indexOf('dst-address-list=!') !== -1, 'firewall must isolate clients from unapproved destinations');
+    assert(result.server.indexOf('src-address=10.77.0.0/24 action=drop') !== -1, 'firewall must isolate clients from unapproved destinations');
     assert(result.server.indexOf('key-usage=tls-client') !== -1, 'each client must receive a client certificate');
     assert(result.clientExports.indexOf('REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE') !== -1, 'PKCS12 passphrase must remain a local placeholder');
     assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
