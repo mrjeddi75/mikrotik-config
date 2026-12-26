@@ -1261,7 +1261,7 @@
     });
     if (allowed.some(function (network) { return protectedNetworks.some(function (blocked) {
       var a = range(network), b = range(blocked);
-      return a && b && a.start >= b.start && a.end <= b.end;
+      return a && b && a.start <= b.end && b.start <= a.end;
     }); })) return fail('دسترسی VPN به VLAN مهمان یا دوربین در این مسیر مجاز نیست؛ جداسازی موجود حفظ می‌شود.');
     if (!Array.isArray(p.peers) || !p.peers.length) return fail('حداقل یک دستگاه/Peer تعریف کنید.');
     var names = {}, addresses = {}, keys = {}, peers = [];
