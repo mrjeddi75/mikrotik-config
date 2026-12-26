@@ -2209,7 +2209,7 @@
     cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
     cfg.vpn.behindNat = true;
     var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
-    assert(!result.ok && result.error.indexOf('Port Forward') !== -1, 'upstream NAT without forwarding must fail');
+    assert(!result.ok && result.error.indexOf('هدایت') !== -1, 'upstream NAT without forwarding must fail');
     cfg.vpn.portForwardConfirmed = true;
     result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
     assert(result.ok && result.bootstrap.indexOf('NAT بالادست') !== -1, 'bootstrap should include upstream NAT instructions');
