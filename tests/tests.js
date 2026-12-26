@@ -2348,6 +2348,35 @@
     assert(!LegacyVPN.generateIpsecSiteToSitePair(pair.a, pair.b).ok, 'network mismatch must fail closed');
   });
 
+
+  test('Phase 5.3 IPsec Road Warrior: گواهی مستقل، Pool و Split Tunnel ساخته می‌شوند', function () {
+    var p = { routerosVersion: '6', name: 'ike2-rw', publicEndpointAddress: 'vpn.example.com',
+      wanInterface: 'ether1', poolCidr: '10.77.0.0/24', poolStart: '10.77.0.10', poolEnd: '10.77.0.50',
+      allowedNetworks: ['192.168.10.0/24', '192.168.20.0/24'], clients: ['laptop-01', 'phone-01'],
+      dns: '192.168.10.1', behindNat: false, portForwardConfirmed: false, cgnat: false };
+    var result = LegacyVPN.generateIpsecRoadWarriorServer(p);
+    assert(result.ok, result.error || 'IKEv2 Road Warrior expected');
+    assert(result.server.indexOf('auth-method=digital-signature') !== -1, 'certificate authentication must be used');
+    assert(result.server.indexOf('split-include=192.168.10.0/24,192.168.20.0/24') !== -1, 'only explicit networks should be split-included');
+    assert(result.server.indexOf('dst-address-list=!') !== -1, 'firewall must isolate clients from unapproved destinations');
+    assert(result.server.indexOf('key-usage=tls-client') !== -1, 'each client must receive a client certificate');
+    assert(result.clientExports.indexOf('REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE') !== -1, 'PKCS12 passphrase must remain a local placeholder');
+    assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
+    assert(result.server.indexOf('ipsec-policy=in,ipsec') < result.server.indexOf('-ISOLATE'), 'policy bypass must be placed after isolation in script order');
+  });
+
+  test('Phase 5.3 IPsec Road Warrior: Pool هم‌پوشان یا NAT/CGNAT ناامن مسدود می‌شوند', function () {
+    var p = { routerosVersion: '7', name: 'ike2-rw', publicEndpointAddress: '203.0.113.8',
+      wanInterface: 'ether1', poolCidr: '192.168.10.0/24', poolStart: '192.168.10.10', poolEnd: '192.168.10.30',
+      allowedNetworks: ['192.168.10.0/24'], clients: ['laptop-01'] };
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'overlapping client pool must fail closed');
+    p.poolCidr = '10.77.0.0/24'; p.poolStart = '10.77.0.10'; p.poolEnd = '10.77.0.30';
+    p.behindNat = true; p.portForwardConfirmed = false;
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'unconfirmed NAT must fail closed');
+    p.behindNat = false; p.cgnat = true;
+    assert(!LegacyVPN.generateIpsecRoadWarriorServer(p).ok, 'CGNAT must fail closed');
+  });
+
   test('Phase 5.3 PPTP: بدون تأیید هشدار امنیتی هیچ خروجی تولید نمی‌شود', function () {
     var p = { enabled: true, acknowledgeInsecure: false, routerosVersion: '7', wanInterface: 'ether1',
       username: 'legacy-user', localAddress: '10.99.0.1', remoteAddress: '10.99.0.2',
