@@ -2146,6 +2146,7 @@
     cfg.vpn.tunnelAddress = '10.77.0.1/24'; cfg.vpn.localPublicKey = 'B'.repeat(43) + '=';
     cfg.vpn.access.allowedNetworks = ['192.168.1.0/24'];
     cfg.vpn.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    cfg.vpn.clientDns = '192.168.1.1';
     var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
     assert(result.ok && result.stage === 'finalize', result.error || 'finalize expected');
     assert(result.server.indexOf('allowed-address=10.77.0.2/32') !== -1, 'peer must be restricted to its own /32');
@@ -2153,6 +2154,7 @@
     assert(result.server.indexOf('chain=forward in-interface=wireguard1 src-address=10.77.0.2/32 dst-address=192.168.1.0/24') !== -1, 'client-to-LAN rule missing');
     assert(result.server.indexOf('chain=forward out-interface=wireguard1 src-address=192.168.1.0/24 dst-address=10.77.0.2/32') !== -1, 'LAN-to-client rule missing');
     assert(result.server.indexOf('private-key=') === -1 && result.server.indexOf('preshared-key=') === -1, 'router output must not contain secrets');
+    assert(result.server.indexOf('DNS-UDP-laptop-01') !== -1 && result.rollback.indexOf('DNS-TCP-laptop-01') !== -1, 'configured DNS access must be narrow and reversible');
     assert(result.server.indexOf('/interface bridge add') === -1, 'Road Warrior Finalize must not recreate the base bridge');
     assert(result.server.indexOf('/ip dhcp-server add') === -1, 'Road Warrior Finalize must not recreate DHCP services');
     assertEq(result.clients.length, 1, 'one client config expected');
@@ -2194,6 +2196,10 @@
     assert(!result.ok, 'command injection in peer name must be rejected');
     cfg.vpn.peers[1].name = 'phone-01';
     cfg.vpn.peers[1].publicKey = 'not-a-key';
+    cfg.vpn.clientDns = '8.8.8.8';
+    result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
+    assert(!result.ok, 'client DNS outside the split tunnel must be rejected');
+    cfg.vpn.clientDns = '';
     result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
     assert(!result.ok, 'invalid public key must be rejected');
   });
