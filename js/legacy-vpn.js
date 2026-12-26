@@ -190,9 +190,114 @@
     };
   }
 
+
+  function generateIpsecRoadWarriorServer(p) {
+    p = p || {};
+    var errors = [];
+    if (['6', '7'].indexOf(String(p.routerosVersion)) === -1) errors.push('نسخه RouterOS باید 6 یا 7 باشد.');
+    if (!safeName(p.name || 'ike2-rw')) errors.push('شناسه IKEv2 نامعتبر است.');
+    if (!/^[A-Za-z0-9_.-]{1,31}$/.test(String(p.wanInterface || ''))) errors.push('نام Interface سمت WAN نامعتبر است.');
+    var endpoint = String(p.publicEndpointAddress || '').trim();
+    var endpointOk = publicIp(endpoint) || /^[A-Za-z0-9.-]{1,253}$/.test(endpoint);
+    if (!endpointOk || endpoint.indexOf('..') !== -1) errors.push('Endpoint باید IPv4 عمومی یا نام DNS معتبر باشد.');
+    if (p.cgnat === true) errors.push('CGNAT اتصال ورودی مستقیم IKEv2 را مسدود می‌کند.');
+    if (p.behindNat === true && p.portForwardConfirmed !== true) errors.push('پشت NAT هستید؛ UDP 500/4500 و ESP باید به روتر هدایت شوند.');
+    var locals = Array.isArray(p.allowedNetworks) ? p.allowedNetworks : [];
+    if (!locals.length || locals.some(function (n) { return !cidr(n); })) errors.push('حداقل یک شبکه مجاز IPv4 CIDR لازم است.');
+    var start = validIPv4(p.poolStart) ? ipNumber(p.poolStart) : null;
+    var end = validIPv4(p.poolEnd) ? ipNumber(p.poolEnd) : null;
+    if (start === null || end === null || start > end) errors.push('بازه IP کلاینت‌ها معتبر نیست.');
+    if (start !== null && end !== null) {
+      var pool = { start: start, end: end };
+      locals.forEach(function (n) { var c = cidr(n); if (c && overlap(pool, c)) errors.push('بازه IP کلاینت‌ها با شبکه مجاز ' + n + ' هم‌پوشانی دارد.'); });
+    }
+    var clients = Array.isArray(p.clients) ? p.clients : [];
+    if (!clients.length) errors.push('حداقل یک نام گواهی/دستگاه لازم است.');
+    var seen = {};
+    clients.forEach(function (n) {
+      if (!safeName(n)) errors.push('نام هر دستگاه فقط باید شامل حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط باشد.');
+      if (seen[n]) errors.push('نام دستگاه تکراری است: ' + n);
+      seen[n] = true;
+    });
+    if (errors.length) return fail(errors.join('\n'));
+
+    var name = p.name || 'ike2-rw', tag = 'IKE2-RW-' + name;
+    var poolName = name + '-pool', modeName = name + '-mode', groupName = name + '-group';
+    var profile = name + '-profile', proposal = name + '-proposal', peer = name + '-peer';
+    var poolCidr = p.poolCidr || '192.168.77.0/24';
+    var poolParsed = cidr(poolCidr);
+    if (!poolParsed || start < poolParsed.start || end > poolParsed.end) return fail('بازه IP کلاینت باید داخل Pool CIDR مشخص‌شده باشد.');
+    if (locals.some(function (n) { return overlap(poolParsed, cidr(n)); })) return fail('Pool کلاینت‌ها با شبکه‌های داخلی مجاز هم‌پوشانی دارد.');
+    var san = validIPv4(endpoint) ? 'IP:' + endpoint : 'DNS:' + endpoint;
+    var lines = [
+      '# IKEv2 Road Warrior — certificate authentication — RouterOS v' + p.routerosVersion,
+      '# هر دستگاه گواهی و کلید خصوصی مستقل دارد؛ کلیدها روی خود روتر ساخته می‌شوند.',
+      '# فایل PKCS12 حاوی کلید خصوصی است؛ پس از Export با رمز قوی محافظت و فقط از مسیر امن منتقل شود.',
+      '/certificate add name=' + q(name + '-ca') + ' common-name=' + q(name + '-ca') + ' key-usage=key-cert-sign,crl-sign',
+      '/certificate sign [find name=' + q(name + '-ca') + '] name=' + q(name + '-ca') + ' ca-crl-host=' + endpoint,
+      '/certificate add name=' + q(name + '-server') + ' common-name=' + q(endpoint) + ' subject-alt-name=' + q(san) + ' key-usage=tls-server',
+      '/certificate sign [find name=' + q(name + '-server') + '] ca=' + q(name + '-ca') + ' name=' + q(name + '-server'),
+      '/ip pool add name=' + q(poolName) + ' ranges=' + p.poolStart + '-' + p.poolEnd,
+      '/ip ipsec profile add name=' + q(profile) + ' hash-algorithm=sha256 enc-algorithm=aes-256 dh-group=modp2048 nat-traversal=yes dpd-interval=30s dpd-maximum-failures=5',
+      '/ip ipsec proposal add name=' + q(proposal) + ' auth-algorithms=sha256 enc-algorithms=aes-256-cbc pfs-group=none',
+      '/ip ipsec mode-config add name=' + q(modeName) + ' address-pool=' + q(poolName) + ' address-prefix-length=32 split-include=' + locals.join(',') + ' system-dns=no' + (p.dns && validIPv4(p.dns) ? ' static-dns=' + p.dns : ''),
+      '/ip ipsec policy group add name=' + q(groupName),
+      '/ip ipsec policy add template=yes group=' + q(groupName) + ' proposal=' + q(proposal) + ' src-address=0.0.0.0/0 dst-address=' + poolCidr,
+      '/ip ipsec peer add name=' + q(peer) + ' exchange-mode=ike2 passive=yes profile=' + q(profile),
+      '/ip ipsec identity add peer=' + q(peer) + ' auth-method=digital-signature certificate=' + q(name + '-server') + ' generate-policy=port-strict mode-config=' + q(modeName) + ' policy-template-group=' + q(groupName),
+      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=udp dst-port=500,4500 action=accept place-before=0 comment=' + q(tag + '-IKE'),
+      '/ip firewall filter add chain=input in-interface=' + p.wanInterface + ' protocol=ipsec-esp action=accept place-before=0 comment=' + q(tag + '-ESP'),
+      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address-list=!'+q(tag + '-ALLOWED')+' action=drop place-before=0 comment=' + q(tag + '-ISOLATE'),
+      '/ip firewall filter add chain=forward src-address=' + poolCidr + ' connection-state=established,related action=accept place-before=0 comment=' + q(tag + '-RETURN')
+    ];
+    locals.forEach(function (network, i) {
+      lines.push('/ip firewall address-list add list=' + q(tag + '-ALLOWED') + ' address=' + network + ' comment=' + q(tag + '-NET-' + (i + 1)));
+      lines.push('/ip firewall nat add chain=srcnat src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-NAT-' + (i + 1)));
+      lines.push('/ip firewall filter add chain=forward src-address=' + poolCidr + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q(tag + '-ALLOW-' + (i + 1)));
+    });
+    lines.push('/ip firewall filter add chain=forward ipsec-policy=in,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-IN'));
+    lines.push('/ip firewall filter add chain=forward ipsec-policy=out,ipsec action=accept place-before=0 comment=' + q(tag + '-FASTTRACK-OUT'));
+    var exports = [
+      '# Export CA certificate separately for Windows/iOS/Android trust installation.',
+      '/certificate export-certificate [find name=' + q(name + '-ca') + '] file-name=' + q(name + '-ca') + ' type=pem'
+    ];
+    clients.forEach(function (client) {
+      lines.push('/certificate add name=' + q(name + '-' + client) + ' common-name=' + q(client) + ' key-usage=tls-client');
+      lines.push('/certificate sign [find name=' + q(name + '-' + client) + '] ca=' + q(name + '-ca') + ' name=' + q(name + '-' + client));
+      exports.push('# Client ' + client + ': replace export passphrase locally with a unique strong value.');
+      exports.push('/certificate export-certificate [find name=' + q(name + '-' + client) + '] type=pkcs12 export-passphrase="REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE" file-name=' + q(name + '-' + client));
+    });
+    var rollback = [
+      '# Rollback IKEv2 Road Warrior — verify active sessions before removing certificates.',
+      '/ip firewall filter remove [find where comment~' + q(tag + '-') + ']',
+      '/ip firewall nat remove [find where comment~' + q(tag + '-') + ']',
+      '/ip firewall address-list remove [find where list=' + q(tag + '-ALLOWED') + ']',
+      '/ip ipsec identity remove [find where peer=' + q(peer) + ']',
+      '/ip ipsec peer remove [find where name=' + q(peer) + ']',
+      '/ip ipsec policy remove [find where group=' + q(groupName) + ']',
+      '/ip ipsec policy group remove [find where name=' + q(groupName) + ']',
+      '/ip ipsec mode-config remove [find where name=' + q(modeName) + ']',
+      '/ip pool remove [find where name=' + q(poolName) + ']',
+      '/ip ipsec proposal remove [find where name=' + q(proposal) + ']',
+      '/ip ipsec profile remove [find where name=' + q(profile) + ']'
+    ];
+    clients.forEach(function (client) {
+      rollback.push('/certificate revoke [find name=' + q(name + '-' + client) + ']');
+      rollback.push('/certificate remove [find name=' + q(name + '-' + client) + ']');
+    });
+    rollback.push('/certificate remove [find name=' + q(name + '-server') + ']');
+    rollback.push('/certificate remove [find name=' + q(name + '-ca') + ']');
+    return {
+      ok: true, server: lines.join('\n') + '\n', clientExports: exports.join('\n') + '\n',
+      rollback: rollback.join('\n') + '\n',
+      warning: 'کلیدهای خصوصی روی RouterOS ساخته می‌شوند و فایل‌های PKCS12 شامل کلید خصوصی‌اند. Passphrase را فقط در فایل محلی جایگزین و فایل‌ها را امن منتقل کنید. ابتدا CA را روی کلاینت‌ها Trusted کنید.'
+    };
+  }
+
   return {
     validateIpsecPair: validateIpsecPair,
     generateIpsecSiteToSitePair: generateIpsecSiteToSitePair,
+    generateIpsecRoadWarriorServer: generateIpsecRoadWarriorServer,
     validatePptpServer: validatePptpServer,
     generatePptpLegacyServer: generatePptpLegacyServer
   };
