@@ -43,6 +43,7 @@
         '<h2 id="vpn-wizard-title">برای چه کاری VPN می‌خواهید؟</h2>' +
         '<p>ابتدا هدف را انتخاب کنید؛ سپس پروتکل مناسب را بر اساس نسخه روتر انتخاب می‌کنیم. فقط فرم مربوط به همان سناریو نمایش داده می‌شود.</p>' +
         '<ol class="vpn-wizard-steps"><li><b>۱</b> انتخاب هدف و پروتکل</li><li><b>۲</b> تکمیل اطلاعات اتصال</li><li><b>۳</b> بازبینی، دریافت فایل و اجرا</li></ol>' +
+        '<p class="vpn-wizard-runtime-warning"><strong>وضعیت آزمایشی:</strong> خروجی این نسخه هنوز روی RouterOS/CHR واقعی و همه مدل‌های روتر تأیید نشده است. پیش از استفاده عملیاتی، Backup بگیرید، Safe Mode را فعال کنید و ابتدا در محیط آزمایشی اجرا کنید؛ مستقیماً روی Production اعمال نکنید.</p>' +
       '</div>' +
       '<div class="vpn-wizard-grid">' +
         '<div class="vpn-wizard-field"><label for="vpn-goal">۱. هدف اتصال</label>' +
