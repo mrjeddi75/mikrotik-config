@@ -263,6 +263,9 @@
             <section class="form-row">
               <label for="wg-rw-endpoint">IP عمومی یا DDNS روتر</label>
               <input id="wg-rw-endpoint" type="text" autocomplete="off" placeholder="vpn.example.com">
+              <label class="check-label"><input type="checkbox" id="wg-rw-behind-nat"> روتر پشت مودم/روتر NAT است</label>
+              <label class="check-label"><input type="checkbox" id="wg-rw-forwarded"> پورت UDP روی دستگاه بالادست به MikroTik هدایت شده است</label>
+              <label class="check-label"><input type="checkbox" id="wg-rw-cgnat"> اتصال پشت CGNAT است و IP عمومی مستقیم ندارد</label>
               <label for="wg-rw-wan">نام Interface سمت WAN (برای PPPoE نام PPPoE را وارد کنید)</label>
               <input id="wg-rw-wan" type="text" value="wan" placeholder="wan یا pppoe-out1">
               <label for="wg-rw-port">پورت UDP</label>
