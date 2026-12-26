@@ -227,6 +227,56 @@
           </div>
         </div>
 
+        <div class="onboarding-block" id="wireguard-roadwarrior-tool">
+          <h3>دسترسی امن کاربران و دستگاه‌ها با WireGuard (Road Warrior)</h3>
+          <p class="hint">هر موبایل یا لپ‌تاپ یک Peer مستقل دارد. ابتدا روی دستگاه کلاینت یک Key Pair بسازید و فقط Public Key را اینجا وارد کنید. Private Key فقط در همان دستگاه می‌ماند. این مسیر فعلاً Split Tunnel است و Full Tunnel تولید نمی‌کند.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <label for="wg-rw-endpoint">IP عمومی یا DDNS روتر</label>
+              <input id="wg-rw-endpoint" type="text" autocomplete="off" placeholder="vpn.example.com">
+              <label for="wg-rw-wan">نام Interface سمت WAN (برای PPPoE نام PPPoE را وارد کنید)</label>
+              <input id="wg-rw-wan" type="text" value="wan" placeholder="wan یا pppoe-out1">
+              <label for="wg-rw-port">پورت UDP</label>
+              <input id="wg-rw-port" type="number" min="1" max="65535" value="51820">
+              <label for="wg-rw-interface">نام Interface WireGuard</label>
+              <input id="wg-rw-interface" type="text" value="wireguard-rw">
+              <label for="wg-rw-tunnel">آدرس تونل روتر</label>
+              <input id="wg-rw-tunnel" type="text" value="10.77.0.1/24">
+              <label for="wg-rw-allowed">شبکه‌های داخلی مجاز (Split Tunnel، جداشده با کاما)</label>
+              <input id="wg-rw-allowed" type="text" placeholder="192.168.1.0/24">
+              <label for="wg-rw-dns">DNS کلاینت (اختیاری)</label>
+              <input id="wg-rw-dns" type="text" placeholder="خالی بگذارید تا DNS تنظیم نشود">
+              <label for="wg-rw-server-key">Public Key سرور (پس از اجرای Bootstrap)</label>
+              <input id="wg-rw-server-key" type="text" autocomplete="off" placeholder="در مرحله اول خالی بماند">
+            </section>
+            <section class="form-row">
+              <label for="wg-rw-peers">دستگاه‌ها — هر دستگاه در یک خط با قالب زیر:</label>
+              <textarea id="wg-rw-peers" rows="8" dir="ltr" placeholder="laptop-01|10.77.0.2/32|CLIENT_PUBLIC_KEY&#10;phone-01|10.77.0.3/32|CLIENT_PUBLIC_KEY"></textarea>
+              <small class="hint">قالب: نام یکتا | آدرس اختصاصی /32 | Public Key دستگاه. نام‌ها فقط انگلیسی و بدون فاصله باشند. برای هر دستگاه یک Key Pair مستقل بسازید.</small>
+            </section>
+          </div>
+          <div class="button-row">
+            <button type="button" class="btn btn-primary" id="btn-wg-rw-generate">اعتبارسنجی و تولید Road Warrior</button>
+          </div>
+          <div id="wg-rw-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="wg-rw-output" class="hidden">
+            <h4>Bootstrap — ابتدا روی روتر اجرا کنید</h4>
+            <textarea id="wg-rw-bootstrap" rows="8" readonly dir="ltr"></textarea>
+            <button type="button" class="btn btn-secondary" id="btn-wg-rw-bootstrap">دانلود Bootstrap روتر</button>
+            <div id="wg-rw-finalize-wrap" class="hidden">
+              <h4>کانفیگ نهایی روتر</h4>
+              <textarea id="wg-rw-server" rows="10" readonly dir="ltr"></textarea>
+              <button type="button" class="btn btn-secondary" id="btn-wg-rw-server">دانلود کانفیگ روتر</button>
+              <h4>فایل‌های کلاینت</h4>
+              <textarea id="wg-rw-clients" rows="12" readonly dir="ltr"></textarea>
+              <button type="button" class="btn btn-secondary" id="btn-wg-rw-clients">دانلود کانفیگ‌های کلاینت</button>
+              <h4>لغو دسترسی دستگاه</h4>
+              <textarea id="wg-rw-revoke" rows="6" readonly dir="ltr"></textarea>
+              <button type="button" class="btn btn-secondary" id="btn-wg-rw-revoke">دانلود دستورات لغو Peer</button>
+            </div>
+          </div>
+        </div>
+
         <!-- گزینه‌های سازگاری با قالب‌ها و سناریوهای موجود -->
         <div class="legacy-config hidden" aria-hidden="true">
           <div id="vlan-choice">
