@@ -237,6 +237,9 @@
         error.classList.remove('hidden');
         selected.textContent = 'پروتکل انتخاب‌شده با نسخه روتر سازگار نیست.';
         explanation.textContent = 'برای ادامه، نسخه یا پروتکل را تغییر دهید. هیچ خروجی ناسازگاری تولید نخواهد شد.';
+        if (preparation) preparation.textContent = '';
+        if (afterGuide) afterGuide.textContent = '';
+        updatePreview();
         return;
       }
 
