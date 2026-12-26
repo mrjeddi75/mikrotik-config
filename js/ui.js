@@ -1514,11 +1514,88 @@
     if (typeof value === 'string' && value) S.downloadText(value, filename, 'text/plain');
   }
 
+
+  /* ------------------- WireGuard Road Warrior ------------------- */
+
+  function buildWireGuardRoadWarriorConfig() {
+    collectConfig();
+    var cfg = JSON.parse(JSON.stringify(state.cfg));
+    cfg.routerosVersion = $('sel-version').value;
+    cfg.vpn = window.MikroTikVpn.defaultPlan();
+    cfg.vpn.enabled = true;
+    cfg.vpn.protocol = 'wireguard';
+    cfg.vpn.mode = 'road-warrior';
+    cfg.vpn.interfaceName = val('wg-rw-interface').trim();
+    cfg.vpn.listenPort = Number(val('wg-rw-port'));
+    cfg.vpn.tunnelAddress = val('wg-rw-tunnel').trim();
+    cfg.vpn.publicEndpointAddress = val('wg-rw-endpoint').trim();
+    cfg.vpn.wanInterface = val('wg-rw-wan').trim();
+    cfg.vpn.localPublicKey = val('wg-rw-server-key').trim();
+    cfg.vpn.clientDns = val('wg-rw-dns').trim();
+    cfg.vpn.access.allowedNetworks = val('wg-rw-allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    cfg.vpn.peers = val('wg-rw-peers').split(/\r?\n/).map(function (line) {
+      var parts = line.split('|').map(function (item) { return item.trim(); });
+      if (!line.trim()) return null;
+      if (parts.length !== 3) throw new Error('هر خط دستگاه باید دقیقاً سه بخش داشته باشد: name|address/32|public-key');
+      return { name: parts[0], tunnelAddress: parts[1], publicKey: parts[2] };
+    }).filter(Boolean);
+    return cfg;
+  }
+
+  function renderWireGuardRoadWarrior() {
+    var statusBox = $('wg-rw-status'), outputBox = $('wg-rw-output'), finalizeBox = $('wg-rw-finalize-wrap');
+    statusBox.textContent = '';
+    hide(outputBox); hide(finalizeBox);
+    state.vpnRoadWarriorGenerated = null;
+    try {
+      var cfg = buildWireGuardRoadWarriorConfig();
+      var result = G.generateWireGuardRoadWarrior(cfg);
+      if (!result.ok) {
+        statusBox.textContent = result.error || 'اطلاعات واردشده معتبر نیست.';
+        show(statusBox);
+        return;
+      }
+      state.vpnRoadWarriorGenerated = result;
+      $('wg-rw-bootstrap').value = result.bootstrap || '';
+      show(outputBox);
+      if (result.stage === 'finalize') {
+        $('wg-rw-server').value = result.server || '';
+        $('wg-rw-clients').value = result.clients.map(function (client) {
+          return '# ===== ' + client.name + ' (' + client.address + ') =====\n' + client.config;
+        }).join('\n');
+        $('wg-rw-revoke').value = result.clients.map(function (client) {
+          return '# لغو دسترسی ' + client.name + '\n' + client.revoke;
+        }).join('\n\n');
+        show(finalizeBox);
+        statusBox.textContent = 'خروجی نهایی آماده است. هر کلاینت را جداگانه در برنامه WireGuard خودش تکمیل کنید؛ Private Key فقط در همان دستگاه ساخته و نگهداری شود.';
+      } else {
+        statusBox.textContent = 'Bootstrap آماده است. آن را روی روتر اجرا کنید، Public Key سرور را از RouterOS بردارید و در فیلد مربوط وارد کنید؛ سپس دوباره تولید را بزنید.';
+      }
+      show(statusBox);
+    } catch (error) {
+      statusBox.textContent = 'تولید متوقف شد: ' + (error && error.message ? error.message : String(error));
+      show(statusBox);
+    }
+  }
+
+  function downloadWireGuardRoadWarrior(key, filename) {
+    var result = state.vpnRoadWarriorGenerated;
+    if (!result) return;
+    if (key === 'bootstrap') S.downloadText(result.bootstrap, filename, 'text/plain');
+    if (key === 'server' && result.server) S.downloadText(result.server, filename, 'text/plain');
+    if (key === 'clients' && result.clients) S.downloadText(result.clients.map(function (client) {
+      return '# ===== ' + client.name + ' (' + client.address + ') =====\\n' + client.config;
+    }).join('\\n'), filename, 'text/plain');
+    if (key === 'revoke' && result.clients) S.downloadText(result.clients.map(function (client) {
+      return '# لغو دسترسی ' + client.name + '\\n' + client.revoke;
+    }).join('\\n\\n'), filename, 'text/plain');
+  }
+
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
-    $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
+    $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);\n    $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);\n    $('btn-wg-rw-bootstrap').addEventListener('click', function () { downloadWireGuardRoadWarrior('bootstrap', 'wireguard-roadwarrior-bootstrap.rsc'); });\n    $('btn-wg-rw-server').addEventListener('click', function () { downloadWireGuardRoadWarrior('server', 'wireguard-roadwarrior-server.rsc'); });\n    $('btn-wg-rw-clients').addEventListener('click', function () { downloadWireGuardRoadWarrior('clients', 'wireguard-roadwarrior-clients.conf.txt'); });\n    $('btn-wg-rw-revoke').addEventListener('click', function () { downloadWireGuardRoadWarrior('revoke', 'wireguard-roadwarrior-revoke.rsc'); });
     $('btn-wg-a-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerA', 'wireguard-router-a-bootstrap.rsc'); });
     $('btn-wg-b-bootstrap').addEventListener('click', function () { downloadWireGuardPair('bootstrap.routerB', 'wireguard-router-b-bootstrap.rsc'); });
     $('btn-wg-a-finalize').addEventListener('click', function () { downloadWireGuardPair('finalize.routerA', 'wireguard-router-a-finalize.rsc'); });
