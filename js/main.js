@@ -1,9 +1,13 @@
 /* main.js — راه‌اندازی اولیه‌ی ابزار */
 (function () {
   'use strict';
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { window.MikroTikUI.init(); });
-  } else {
+  function boot() {
     window.MikroTikUI.init();
+    if (window.MikroTikVpnWizard) window.MikroTikVpnWizard.init();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
   }
 })();
