@@ -218,6 +218,19 @@
     if (p.behindNat === true && p.portForwardConfirmed !== true) errors.push('پشت NAT هستید؛ UDP 500/4500 و ESP باید به روتر هدایت شوند.');
     var locals = Array.isArray(p.allowedNetworks) ? p.allowedNetworks : [];
     if (!locals.length || locals.some(function (n) { return !cidr(n); })) errors.push('حداقل یک شبکه مجاز IPv4 CIDR لازم است.');
+    var allowedRanges = locals.map(cidr).filter(Boolean);
+    for (var ai = 0; ai < allowedRanges.length; ai++) {
+      for (var aj = ai + 1; aj < allowedRanges.length; aj++) {
+        if (overlap(allowedRanges[ai], allowedRanges[aj])) errors.push('شبکه‌های مجاز نباید تکراری یا هم‌پوشان باشند.');
+      }
+    }
+    if (p.dns && !validIPv4(p.dns)) errors.push('DNS داخلی باید IPv4 معتبر باشد.');
+    else if (p.dns && validIPv4(p.dns)) {
+      var dnsNumber = ipNumber(p.dns);
+      if (!allowedRanges.some(function (network) { return dnsNumber >= network.start && dnsNumber <= network.end; })) {
+        errors.push('DNS داخلی باید داخل یکی از شبکه‌های مجاز Split Tunnel باشد تا کلاینت به آن دسترسی داشته باشد.');
+      }
+    }
     var start = validIPv4(p.poolStart) ? ipNumber(p.poolStart) : null;
     var end = validIPv4(p.poolEnd) ? ipNumber(p.poolEnd) : null;
     if (start === null || end === null || start > end) errors.push('بازه IP کلاینت‌ها معتبر نیست.');
