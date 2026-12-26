@@ -1649,6 +1649,31 @@
     show(outputBox); show(statusBox);
   }
 
+
+  function renderIpsecRoadWarrior() {
+    var statusBox = $('ipsec-rw-status'), outputBox = $('ipsec-rw-output');
+    hide(outputBox); statusBox.textContent = '';
+    var result = window.MikroTikLegacyVpn.generateIpsecRoadWarriorServer({
+      routerosVersion: val('ipsec-rw-version'), name: val('ipsec-rw-name').trim(),
+      publicEndpointAddress: val('ipsec-rw-endpoint').trim(), wanInterface: val('ipsec-rw-wan').trim(),
+      poolCidr: val('ipsec-rw-pool').trim(), poolStart: val('ipsec-rw-start').trim(),
+      poolEnd: val('ipsec-rw-end').trim(), dns: val('ipsec-rw-dns').trim(),
+      allowedNetworks: val('ipsec-rw-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
+      clients: val('ipsec-rw-clients').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
+      behindNat: checked('ipsec-rw-nat'), portForwardConfirmed: checked('ipsec-rw-forward'),
+      cgnat: checked('ipsec-rw-cgnat')
+    });
+    if (!result.ok) {
+      statusBox.textContent = result.error; show(statusBox); return;
+    }
+    state.ipsecRoadWarriorGenerated = result;
+    $('ipsec-rw-server').value = result.server;
+    $('ipsec-rw-exports').value = result.clientExports;
+    $('ipsec-rw-rollback').value = result.rollback;
+    statusBox.textContent = result.warning + ' برای iOS، CA را جداگانه نصب و Trusted کنید؛ برای Android از strongSwan استفاده کنید. Windows باید روی IKEv2 و Use machine certificates تنظیم شود.';
+    show(outputBox); show(statusBox);
+  }
+
   function renderPptpLegacy() {
     var statusBox = $('pptp-status'), outputBox = $('pptp-output');
     hide(outputBox); statusBox.textContent = '';
@@ -1691,6 +1716,10 @@
     $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
     $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);
     $('btn-ipsec-generate').addEventListener('click', renderIpsecPair);
+    $('btn-ipsec-rw-generate').addEventListener('click', renderIpsecRoadWarrior);
+    $('btn-ipsec-rw-server').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.server, 'ikev2-roadwarrior-server.rsc', 'text/plain'); });
+    $('btn-ipsec-rw-exports').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.clientExports, 'ikev2-roadwarrior-client-exports.rsc', 'text/plain'); });
+    $('btn-ipsec-rw-rollback').addEventListener('click', function () { if (state.ipsecRoadWarriorGenerated) S.downloadText(state.ipsecRoadWarriorGenerated.rollback, 'ikev2-roadwarrior-rollback.rsc', 'text/plain'); });
     $('btn-pptp-generate').addEventListener('click', renderPptpLegacy);
     $('btn-ipsec-a').addEventListener('click', function () { downloadLegacyVpn('ipsec-a'); });
     $('btn-ipsec-b').addEventListener('click', function () { downloadLegacyVpn('ipsec-b'); });
