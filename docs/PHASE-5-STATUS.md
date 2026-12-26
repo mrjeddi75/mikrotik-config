@@ -11,7 +11,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - [x] **5.2.1 — هسته WireGuard Site-to-Site:** تولید Interface، Peer، Allowed Address، Route، قواعد Firewall و NAT bypass برای RouterOS v7.
 - [x] **5.2.1 — جریان دو مرحله‌ای دو روتر:** Bootstrap برای ساخت Interface و تولید کلید در RouterOS؛ سپس تبادل Public Key و Finalize با Peer و Route متقابل.
 - [x] **5.2.1 — رابط اولیه دو روتر:** ورودی مستقل Endpoint، WAN interface، LAN، Tunnel، Allowed Networks و Public Key؛ دانلود فایل‌های مجزای Bootstrap/Finalize برای هر روتر.
-- [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و توپولوژی‌های VLAN/Guest/Hotspot پشتیبانی‌نشده.
+- [x] **5.2.1 — کنترل‌های fail-closed:** جلوگیری از Endpoint دستکاری‌شده، Public Key نامعتبر، هم‌پوشانی LAN/Tunnel، شبکه مجاز خارج از LAN، Multi-WAN و بازنویسی ناخواسته توپولوژی VLAN/Guest/Hotspot.
 - [x] **5.2.1 — تست‌های آفلاین و CI:** آخرین CI سبز در commit `977a23475955d1f6b0ee39087473f4eaaf9b9593` با 216 تست موفق و 0 ناموفق.
 
 ## باقی‌مانده
@@ -57,7 +57,7 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 - رابط فعلی فقط توپولوژی تک-LAN را می‌پذیرد.
 - Site-to-Site چند شبکه LAN/VLAN از قبل موجود را Route می‌کند، اما VLAN جدید نمی‌سازد؛ شبکه‌ها باید از قبل روی هر روتر پیکربندی شده باشند. Guest و Cameras از دسترسی VPN مستثنا هستند.
 - Road Warrior اکنون در رابط مستقل و Generator تولید می‌شود؛ IPsec/IKEv2 هنوز تولید نمی‌شود.
-- IPv6 VPN، Full Tunnel، Multi-WAN + VPN و Site-to-Site چند LAN/VLAN هنوز پشتیبانی نمی‌شوند.
+- IPv6 VPN، Full Tunnel و Multi-WAN + VPN هنوز پشتیبانی نمی‌شوند.
 - خروجی فعلی هنوز روی CHR/RouterOS واقعی آزمایش نشده و برای Production تأیید runtime ندارد.
 - PR تا تکمیل زیرمرحله‌های بعدی و بازبینی نهایی Draft باقی می‌ماند.
 
