@@ -1444,6 +1444,10 @@
     cfg.vpn.tunnelAddress = pairField(prefix + 'tunnel');
     cfg.vpn.localPublicKey = pairField(prefix + 'key');
     cfg.vpn.access.allowedNetworks = pairField(prefix + 'allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    cfg.vpn.localNetworks = pairField(prefix + 'extra').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    cfg.vpn.behindNat = checked('wg-' + side.toLowerCase() + '-behind-nat');
+    cfg.vpn.portForwardConfirmed = checked('wg-' + side.toLowerCase() + '-forwarded');
+    cfg.vpn.cgnat = checked('wg-' + side.toLowerCase() + '-cgnat');
     return cfg;
   }
 
