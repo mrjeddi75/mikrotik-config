@@ -1998,6 +1998,61 @@
     assert(hasIssue(V.validateProject(cfg), 'error', 'vpn', 'Multi-WAN'), 'VPN with Multi-WAN must fail closed');
   });
 
+
+  test('Phase 5.2.1 VPN: خروجی Bootstrap برای هر دو روتر بدون Peer و Private Key ساخته می‌شود', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.tunnelAddress = '10.255.0.1/30'; p.publicEndpointAddress = 'vpn-a.example.net';
+    });
+    b.vpn.tunnelAddress = '10.255.0.2/30'; b.vpn.publicEndpointAddress = 'vpn-b.example.net';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(pair.ok && pair.stage === 'bootstrap' && !pair.complete, 'bootstrap stage should be returned without public keys');
+    assert(pair.bootstrap.routerA.indexOf('/interface wireguard add name=wireguard1 listen-port=51820') !== -1, 'Router A interface missing');
+    assert(pair.bootstrap.routerB.indexOf('10.255.0.2/30') !== -1, 'Router B tunnel address missing');
+    assert(pair.bootstrap.routerA.indexOf('/interface wireguard peers add') === -1, 'bootstrap must not create incomplete peer');
+    assert(pair.bootstrap.routerA.indexOf('private-key=') === -1 && pair.bootstrap.routerB.indexOf('private-key=') === -1, 'private keys must never appear');
+  });
+
+  test('Phase 5.2.1 VPN: Finalize دو روتر endpoint، Public Key و Route متقابل می‌سازد', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.publicEndpointAddress = 'vpn-a.example.net'; b.vpn.publicEndpointAddress = 'vpn-b.example.net';
+    a.vpn.localPublicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+    b.vpn.localPublicKey = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=';
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(pair.ok && pair.complete && pair.finalize, 'finalize outputs should be generated when both public keys exist');
+    assert(pair.finalize.routerA.indexOf('endpoint-address=vpn-b.example.net endpoint-port=51820') !== -1, 'Router A must target Router B public endpoint');
+    assert(pair.finalize.routerB.indexOf('endpoint-address=vpn-a.example.net endpoint-port=51820') !== -1, 'Router B must target Router A public endpoint');
+    assert(pair.finalize.routerA.indexOf('public-key="BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="') !== -1, 'Router A must use Router B public key');
+    assert(pair.finalize.routerB.indexOf('public-key="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="') !== -1, 'Router B must use Router A public key');
+    assert(pair.finalize.routerA.indexOf('dst-address=192.168.89.0/24 gateway=wireguard1') !== -1, 'Router A remote route missing');
+    assert(pair.finalize.routerB.indexOf('dst-address=192.168.88.0/24 gateway=wireguard1') !== -1, 'Router B remote route missing');
+    assert(pair.finalize.routerA.indexOf('private-key=') === -1 && pair.finalize.routerB.indexOf('private-key=') === -1, 'private keys must never appear');
+  });
+
+  test('Phase 5.2.1 VPN: Public Key نامعتبر یا Tunnel subnet نامتطابق خروجی را مسدود می‌کند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net'; p.localPublicKey = 'invalid';
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.1.2/30';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(pair.ok && pair.stage === 'bootstrap' && !pair.finalize, 'invalid/incomplete key or mismatched tunnel should not produce finalize');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
