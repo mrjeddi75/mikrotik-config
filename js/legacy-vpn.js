@@ -198,8 +198,12 @@
     if (!safeName(p.name || 'ike2-rw')) errors.push('شناسه IKEv2 نامعتبر است.');
     if (!/^[A-Za-z0-9_.-]{1,31}$/.test(String(p.wanInterface || ''))) errors.push('نام Interface سمت WAN نامعتبر است.');
     var endpoint = String(p.publicEndpointAddress || '').trim();
-    var endpointOk = publicIp(endpoint) || /^[A-Za-z0-9.-]{1,253}$/.test(endpoint);
-    if (!endpointOk || endpoint.indexOf('..') !== -1) errors.push('Endpoint باید IPv4 عمومی یا نام DNS معتبر باشد.');
+    var endpointIsNumeric = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(endpoint);
+    var endpointOk = endpointIsNumeric ? publicIp(endpoint) : /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(endpoint) &&
+      endpoint.indexOf('..') === -1 && endpoint.split('.').every(function (label) {
+        return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
+      });
+    if (!endpointOk) errors.push('Endpoint باید IPv4 عمومی یا نام DNS معتبر باشد.');
     if (p.cgnat === true) errors.push('CGNAT اتصال ورودی مستقیم IKEv2 را مسدود می‌کند.');
     if (p.behindNat === true && p.portForwardConfirmed !== true) errors.push('پشت NAT هستید؛ UDP 500/4500 و ESP باید به روتر هدایت شوند.');
     var locals = Array.isArray(p.allowedNetworks) ? p.allowedNetworks : [];
@@ -226,7 +230,7 @@
     var profile = name + '-profile', proposal = name + '-proposal', peer = name + '-peer';
     var poolCidr = p.poolCidr || '192.168.77.0/24';
     var poolParsed = cidr(poolCidr);
-    if (!poolParsed || start < poolParsed.start || end > poolParsed.end) return fail('بازه IP کلاینت باید داخل Pool CIDR مشخص‌شده باشد.');
+    if (!poolParsed || start <= poolParsed.start || end >= poolParsed.end || start < poolParsed.start || end > poolParsed.end) return fail('بازه IP کلاینت باید داخل Pool CIDR باشد و Network/Broadcast را شامل نشود.');
     if (locals.some(function (n) { return overlap(poolParsed, cidr(n)); })) return fail('Pool کلاینت‌ها با شبکه‌های داخلی مجاز هم‌پوشانی دارد.');
     var san = validIPv4(endpoint) ? 'IP:' + endpoint : 'DNS:' + endpoint;
     var lines = [
@@ -234,9 +238,9 @@
       '# هر دستگاه گواهی و کلید خصوصی مستقل دارد؛ کلیدها روی خود روتر ساخته می‌شوند.',
       '# فایل PKCS12 حاوی کلید خصوصی است؛ پس از Export با رمز قوی محافظت و فقط از مسیر امن منتقل شود.',
       '/certificate add name=' + q(name + '-ca') + ' common-name=' + q(name + '-ca') + ' key-usage=key-cert-sign,crl-sign',
-      '/certificate sign [find name=' + q(name + '-ca') + '] name=' + q(name + '-ca') + ' ca-crl-host=' + endpoint,
+      '/certificate sign [find name=' + q(name + '-ca') + '] ca-crl-host=' + endpoint,
       '/certificate add name=' + q(name + '-server') + ' common-name=' + q(endpoint) + ' subject-alt-name=' + q(san) + ' key-usage=tls-server',
-      '/certificate sign [find name=' + q(name + '-server') + '] ca=' + q(name + '-ca') + ' name=' + q(name + '-server'),
+      '/certificate sign [find name=' + q(name + '-server') + '] ca=' + q(name + '-ca'),
       '/ip pool add name=' + q(poolName) + ' ranges=' + p.poolStart + '-' + p.poolEnd,
       '/ip ipsec profile add name=' + q(profile) + ' hash-algorithm=sha256 enc-algorithm=aes-256 dh-group=modp2048 nat-traversal=yes dpd-interval=30s dpd-maximum-failures=5',
       '/ip ipsec proposal add name=' + q(proposal) + ' auth-algorithms=sha256 enc-algorithms=aes-256-cbc pfs-group=none',
