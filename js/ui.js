@@ -1618,12 +1618,86 @@
     }).join('\n\n'), filename, 'text/plain');
   }
 
+
+  /* ------------------- IPsec/IKEv2 and Legacy PPTP ------------------- */
+
+  function renderIpsecPair() {
+    var statusBox = $('ipsec-status'), outputBox = $('ipsec-output');
+    hide(outputBox); statusBox.textContent = '';
+    function lines(id) { return val(id).split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+    function makeSide(side, other) {
+      var key = 'ipsec-' + side + '-', p = {
+        protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: val('ipsec-name').trim(),
+        publicEndpointAddress: val(key + 'endpoint').trim(), wanInterface: val(key + 'wan').trim(),
+        localNetworks: lines(key + 'local'), remoteNetworks: lines('ipsec-' + other + '-local'),
+        behindNat: checked(key + 'nat'), portForwardConfirmed: checked(key + 'forward'),
+        cgnat: checked(key + 'cgnat'), listenPort: 500
+      };
+      return { routerosVersion: val(key + 'version'), multiWan: { enabled: false }, vpn: p };
+    }
+    var a = makeSide('a', 'b'), b = makeSide('b', 'a');
+    var result = window.MikroTikLegacyVpn.generateIpsecSiteToSitePair(a, b);
+    if (!result.ok) {
+      statusBox.textContent = result.error; show(statusBox); return;
+    }
+    state.ipsecGenerated = result;
+    $('ipsec-a-output').value = result.routerA;
+    $('ipsec-b-output').value = result.routerB;
+    $('ipsec-a-rollback').value = result.rollbackA;
+    $('ipsec-b-rollback').value = result.rollbackB;
+    statusBox.textContent = result.warning + ' ابتدا ساعت/NTP و مسیر UDP 500/4500 و ESP را بررسی کنید. فایل هر سمت فقط روی همان روتر اجرا شود.';
+    show(outputBox); show(statusBox);
+  }
+
+  function renderPptpLegacy() {
+    var statusBox = $('pptp-status'), outputBox = $('pptp-output');
+    hide(outputBox); statusBox.textContent = '';
+    var result = window.MikroTikLegacyVpn.generatePptpLegacyServer({
+      enabled: checked('pptp-enabled'), acknowledgeInsecure: checked('pptp-enabled'),
+      routerosVersion: val('pptp-version'), wanInterface: val('pptp-wan').trim(),
+      username: val('pptp-user').trim(), localAddress: val('pptp-local').trim(),
+      remoteAddress: val('pptp-remote').trim(),
+      allowedNetworks: val('pptp-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean)
+    });
+    if (!result.ok) {
+      statusBox.textContent = result.error; show(statusBox); return;
+    }
+    state.pptpGenerated = result;
+    $('pptp-server').value = result.server;
+    $('pptp-rollback').value = result.rollback;
+    statusBox.textContent = result.warning + ' رمز کاربر فقط در فایل محلی جایگزین شود؛ آن را در فرم یا چت وارد نکنید.';
+    show(outputBox); show(statusBox);
+  }
+
+  function downloadLegacyVpn(kind) {
+    if (kind.indexOf('ipsec-') === 0 && state.ipsecGenerated) {
+      var map = {
+        'ipsec-a': ['routerA', 'ipsec-router-a.rsc'],
+        'ipsec-b': ['routerB', 'ipsec-router-b.rsc'],
+        'ipsec-a-rollback': ['rollbackA', 'ipsec-router-a-rollback.rsc'],
+        'ipsec-b-rollback': ['rollbackB', 'ipsec-router-b-rollback.rsc']
+      };
+      var item = map[kind];
+      if (item) S.downloadText(state.ipsecGenerated[item[0]], item[1], 'text/plain');
+    }
+    if (kind === 'pptp-server' && state.pptpGenerated) S.downloadText(state.pptpGenerated.server, 'pptp-legacy-server.rsc', 'text/plain');
+    if (kind === 'pptp-rollback' && state.pptpGenerated) S.downloadText(state.pptpGenerated.rollback, 'pptp-legacy-rollback.rsc', 'text/plain');
+  }
+
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
     $('btn-design-network').addEventListener('click', runNetworkDesign);
     $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
     $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);
+    $('btn-ipsec-generate').addEventListener('click', renderIpsecPair);
+    $('btn-pptp-generate').addEventListener('click', renderPptpLegacy);
+    $('btn-ipsec-a').addEventListener('click', function () { downloadLegacyVpn('ipsec-a'); });
+    $('btn-ipsec-b').addEventListener('click', function () { downloadLegacyVpn('ipsec-b'); });
+    $('btn-ipsec-a-rollback').addEventListener('click', function () { downloadLegacyVpn('ipsec-a-rollback'); });
+    $('btn-ipsec-b-rollback').addEventListener('click', function () { downloadLegacyVpn('ipsec-b-rollback'); });
+    $('btn-pptp-server').addEventListener('click', function () { downloadLegacyVpn('pptp-server'); });
+    $('btn-pptp-rollback').addEventListener('click', function () { downloadLegacyVpn('pptp-rollback'); });
     $('btn-wg-rw-bootstrap').addEventListener('click', function () { downloadWireGuardRoadWarrior('bootstrap', 'wireguard-roadwarrior-bootstrap.rsc'); });
     $('btn-wg-rw-rollback').addEventListener('click', function () { downloadWireGuardRoadWarrior('rollback', 'wireguard-roadwarrior-rollback.rsc'); });
     $('btn-wg-rw-server').addEventListener('click', function () { downloadWireGuardRoadWarrior('server', 'wireguard-roadwarrior-server.rsc'); });
