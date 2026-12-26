@@ -1338,6 +1338,7 @@
   return {
     SCENARIO_TITLES: SCENARIO_TITLES,
     generateProject: generateProject,
+    generateWireGuardSiteToSitePair: generateWireGuardSiteToSitePair,
     buildSections: buildSections,
     summarize: summarize,
     buildEffects: buildEffects,
