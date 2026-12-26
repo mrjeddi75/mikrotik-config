@@ -2241,7 +2241,7 @@
     assert(result.finalize.routerA.indexOf('/ip address add address=10.255.0.1/30 interface=wireguard1') === -1, 'Finalize must not duplicate the tunnel address');
     assert(result.finalize.routerB.indexOf('dst-address=192.168.11.0/24') !== -1, 'Router B must route the additional remote LAN');
     assert(result.finalize.routerA.indexOf('src-address=192.168.11.0/24 dst-address=192.168.21.0/24') !== -1, 'additional LAN-to-LAN traffic must be permitted');
-    assert(result.finalize.routerA.indexOf('WireGuard NAT bypass LAN به LAN') !== -1, 'NAT bypass section must be present');
+    assert(result.finalize.routerA.indexOf('WG-S2S-wireguard1-NAT-LOCAL-REMOTE') !== -1, 'NAT bypass section must be present');
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router A rollback must target its unique interface tag');
     assert(result.rollback.routerA.indexOf('WG-S2S-wireguard1-ROUTE') !== -1, 'Router A rollback must remove tagged routes');
     assert(result.rollback.routerB.indexOf('WG-S2S-wireguard1-IFACE') !== -1, 'Router B rollback must be generated independently');
