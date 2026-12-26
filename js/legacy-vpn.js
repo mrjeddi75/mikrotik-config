@@ -47,6 +47,7 @@
 
   function anchorCommands(menu, chain, comment, variable) {
     return [
+      menu + ' remove [find where comment=' + q(comment) + ']',
       ':local ' + variable + ' [' + menu + ' find where chain=' + chain + ']',
       ':if ([:len $' + variable + '] > 0) do={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' place-before=[:pick $' + variable + ' 0] } else={ ' + menu + ' add chain=' + chain + ' action=accept disabled=yes comment=' + q(comment) + ' }'
     ];
