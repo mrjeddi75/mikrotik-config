@@ -1378,7 +1378,7 @@
     if (!serverPublicKey) return { ok: true, stage: 'bootstrap', bootstrap: bootstrap, server: null, clients: [], message: 'Bootstrap آماده است؛ پس از ساخت Interface، Public Key سرور را از RouterOS بردارید و برای تولید نهایی وارد کنید.' };
     var lines = [
       '',
-      '# ===== WireGuard Road Warrior peers — RouterOS v7 =====',
+      '# ===== WireGuard Road Warrior Finalize — RouterOS v7 =====',\n      '# Bootstrap قبلاً Interface و IP تونل را ساخته است؛ این فایل فقط Peer و قواعد دسترسی را اضافه می‌کند.',
       '# فقط Public Key کلاینت‌ها در این فایل است؛ هیچ Private Key یا PSK تولید/ذخیره نمی‌شود.',
       '/ip firewall filter add chain=input in-interface=' + wan + ' protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP endpoint from WAN')
     ];
@@ -1417,7 +1417,7 @@
         revoke: '/interface wireguard peers remove [find where public-key=' + q(peer.publicKey) + ']'
       };
     });
-    var server = baseText + lines.join('\n') + '\n';
+    var server = lines.join('\n') + '\n';
     if (/private-key\s*=|preshared-key\s*=/i.test(server)) return fail('خروجی سرور نباید حاوی Private Key یا PSK باشد.');
     return { ok: true, stage: 'finalize', bootstrap: bootstrap, server: server, clients: clients, message: 'خروجی Split Tunnel آماده است؛ کلید خصوصی هر کلاینت باید فقط داخل همان برنامه WireGuard تولید و نگهداری شود.' };
   }
