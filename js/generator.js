@@ -1182,6 +1182,160 @@
     };
   }
 
+
+  /*
+   * Road Warrior WireGuard workflow (RouterOS v7).
+   * RouterOS creates the server keypair. Client private keys are never collected.
+   */
+  function generateWireGuardRoadWarrior(config, opts) {
+    opts = opts || {};
+    function fail(message) { return { ok: false, error: message, stage: null, bootstrap: null, server: null, clients: [] }; }
+    function validKey(value) { return /^[A-Za-z0-9+/]{43}=$/.test(String(value || '').trim()); }
+    function validHost(value) {
+      var s = String(value || '').trim();
+      if (!s || s.length > 253 || /[\\s/:;]/.test(s)) return false;
+      if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(s)) return s.split('.').every(function (x) { return Number(x) <= 255; });
+      return /^[A-Za-z0-9.-]+$/.test(s) && s.split('.').every(function (label) {
+        return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
+      });
+    }
+    function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
+    function safeName(value) { return /^[A-Za-z0-9_.-]{1,32}$/.test(String(value || '')); }
+    if (!config || typeof config !== 'object') return fail('پیکربندی روتر لازم است.');
+    var cfg = JSON.parse(JSON.stringify(config)), p = cfg.vpn || {};
+    if (cfg.routerosVersion !== '7') return fail('WireGuard فقط روی RouterOS v7 پشتیبانی می‌شود.');
+    if (cfg.multiWan && cfg.multiWan.enabled) return fail('ترکیب Multi-WAN و WireGuard تا پیاده‌سازی Policy Routing مسدود است.');
+    if (p.protocol !== 'wireguard' || p.mode !== 'road-warrior' || p.enabled !== true) return fail('حالت VPN باید WireGuard Road Warrior و فعال باشد.');
+    if (!/^[A-Za-z0-9_.-]{1,31}$/.test(String(p.interfaceName || ''))) return fail('نام Interface وایرگارد نامعتبر است.');
+    if (!validPort(p.listenPort)) return fail('پورت UDP باید بین 1 تا 65535 باشد.');
+    if (!validHost(p.publicEndpointAddress)) return fail('IP عمومی یا DDNS سرور نامعتبر است.');
+    var wan = String(p.wanInterface || (cfg.wan && (cfg.wan.name || cfg.wan.interface)) || '').trim();
+    if (!/^[A-Za-z0-9_.-]{1,31}$/.test(wan)) return fail('نام Interface سمت WAN معتبر نیست؛ در PPPoE نام Interface PPPoE را وارد کنید.');
+    var tunnel = require_cidr(p.tunnelAddress);
+    if (!tunnel || tunnel.prefix < 16 || tunnel.prefix > 30 || tunnel.ip === tunnel.network || tunnel.ip === tunnel.broadcast) {
+      return fail('آدرس Interface تونل باید یک IPv4 میزبان معتبر با Prefix بین /16 و /30 باشد.');
+    }
+    var localNetworks = vpnLocalNetworks(cfg);
+    if (!localNetworks.length) return fail('حداقل یک شبکه محلی فعال روی روتر لازم است.');
+    function ipNum(value) { return String(value).split('.').reduce(function (n, part) { return n * 256 + Number(part); }, 0); }
+    function range(value) {
+      var c = require_cidr(value);
+      return c ? { start: ipNum(c.network), end: ipNum(c.broadcast), ip: ipNum(c.ip), prefix: c.prefix } : null;
+    }
+    var tunnelRange = range(p.tunnelAddress);
+    var localRanges = [];
+    for (var li = 0; li < localNetworks.length; li++) {
+      var lr = range(localNetworks[li]);
+      if (!lr) return fail('شبکه محلی نامعتبر است: ' + localNetworks[li]);
+      if (tunnelRange.start <= lr.end && lr.start <= tunnelRange.end) return fail('Subnet تونل با شبکه محلی هم‌پوشانی دارد.');
+      for (var lj = 0; lj < li; lj++) {
+        if (lr.start <= localRanges[lj].end && localRanges[lj].start <= lr.end) return fail('شبکه‌های محلی انتخاب‌شده با هم هم‌پوشانی دارند.');
+      }
+      localRanges.push(lr);
+    }
+    var allowed = p.access && Array.isArray(p.access.allowedNetworks) ? p.access.allowedNetworks.slice() : [];
+    if (!allowed.length) return fail('برای Split Tunnel حداقل یک شبکه داخلی مجاز را صریحاً انتخاب کنید.');
+    var allowedRanges = [];
+    for (var ai = 0; ai < allowed.length; ai++) {
+      var ar = range(allowed[ai]);
+      if (!ar || !localRanges.some(function (lr) { return ar.start >= lr.start && ar.end <= lr.end; })) {
+        return fail('هر شبکه مجاز باید CIDR معتبر و کاملاً داخل یکی از شبکه‌های محلی همین روتر باشد: ' + allowed[ai]);
+      }
+      if (allowedRanges.some(function (prev) { return ar.start <= prev.end && prev.start <= ar.end; })) return fail('شبکه‌های مجاز تکراری یا هم‌پوشان هستند.');
+      allowedRanges.push(ar);
+    }
+    // Never let remote users bypass existing guest/camera isolation by selecting those VLANs.
+    var protectedNetworks = [];
+    if (cfg.guest && cfg.guest.enabled && cfg.vlans) {
+      cfg.vlans.forEach(function (v) { if (Number(v.id) === Number(cfg.guest.vlanId)) protectedNetworks.push(v.subnet); });
+    }
+    (cfg.vlans || []).forEach(function (v) {
+      if (/guest|camera|cctv|دوربین|مهمان/i.test(String(v.name || ''))) protectedNetworks.push(v.subnet);
+    });
+    if (allowed.some(function (network) { return protectedNetworks.some(function (blocked) {
+      var a = range(network), b = range(blocked);
+      return a && b && a.start >= b.start && a.end <= b.end;
+    }); })) return fail('دسترسی VPN به VLAN مهمان یا دوربین در این مسیر مجاز نیست؛ جداسازی موجود حفظ می‌شود.');
+    if (!Array.isArray(p.peers) || !p.peers.length) return fail('حداقل یک دستگاه/Peer تعریف کنید.');
+    var names = {}, addresses = {}, keys = {}, peers = [];
+    for (var pi = 0; pi < p.peers.length; pi++) {
+      var peer = p.peers[pi] || {}, name = String(peer.name || '').trim();
+      if (!safeName(name) || names[name]) return fail('نام هر دستگاه باید یکتا و فقط شامل حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط باشد.');
+      names[name] = true;
+      var addr = String(peer.tunnelAddress || '').trim(), pr = require_cidr(addr);
+      if (!pr || pr.prefix !== 32) return fail('آدرس هر دستگاه باید IPv4 با Prefix /32 باشد: ' + name);
+      var pn = ipNum(pr.ip);
+      if (pn <= tunnelRange.start || pn >= tunnelRange.end || pn === tunnelRange.ip) return fail('آدرس Peer باید یک IP میزبان آزاد داخل subnet تونل باشد: ' + name);
+      if (addresses[pr.ip]) return fail('آدرس تونل دستگاه‌ها تکراری است: ' + pr.ip);
+      addresses[pr.ip] = true;
+      if (!validKey(peer.publicKey)) return fail('Public Key دستگاه نامعتبر یا خالی است: ' + name);
+      if (keys[peer.publicKey]) return fail('Public Key بین دستگاه‌ها تکراری است.');
+      keys[peer.publicKey] = true;
+      peers.push({ name: name, address: pr.ip + '/32', publicKey: String(peer.publicKey).trim() });
+    }
+    var serverPublicKey = String(p.localPublicKey || '').trim();
+    if (serverPublicKey && !validKey(serverPublicKey)) return fail('Public Key سرور نامعتبر است.');
+    var base = JSON.parse(JSON.stringify(cfg));
+    base.vpn.enabled = false;
+    var baseText = generateProject(base, opts).rsc;
+    var bootstrapLines = [
+      '',
+      '# ===== WireGuard Road Warrior bootstrap — RouterOS v7 =====',
+      '# Private Key توسط RouterOS ساخته می‌شود؛ آن را Export یا در ابزار وارد نکنید.',
+      '/interface wireguard add name=' + p.interfaceName + ' listen-port=' + Number(p.listenPort) + ' mtu=1420 comment=' + q('WireGuard Road Warrior'),
+      '/ip address add address=' + p.tunnelAddress + ' interface=' + p.interfaceName + ' comment=' + q('آدرس سرور WireGuard'),
+      '# Public Key سرور را پس از اجرا با دستور زیر بخوانید:',
+      '# /interface wireguard print detail where name=' + p.interfaceName,
+      '# سپس Public Key را در فیلد localPublicKey وارد و دوباره تولید کنید.'
+    ];
+    var bootstrap = baseText + bootstrapLines.join('\\n') + '\\n';
+    if (!serverPublicKey) return { ok: true, stage: 'bootstrap', bootstrap: bootstrap, server: null, clients: [], message: 'Bootstrap آماده است؛ پس از ساخت Interface، Public Key سرور را از RouterOS بردارید و برای تولید نهایی وارد کنید.' };
+    var lines = [
+      '',
+      '# ===== WireGuard Road Warrior peers — RouterOS v7 =====',
+      '# فقط Public Key کلاینت‌ها در این فایل است؛ هیچ Private Key یا PSK تولید/ذخیره نمی‌شود.',
+      '/ip firewall filter add chain=input in-interface=' + wan + ' protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q('WireGuard UDP endpoint from WAN')
+    ];
+    peers.forEach(function (peer) {
+      lines.push('/interface wireguard peers add interface=' + p.interfaceName + ' public-key=' + q(peer.publicKey) + ' allowed-address=' + peer.address + ' comment=' + q('WG client ' + peer.name));
+    });
+    peers.forEach(function (peer) {
+      allowed.forEach(function (network) {
+        lines.push('/ip firewall nat add chain=srcnat src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('WG NAT bypass LAN to ' + peer.name));
+        lines.push('/ip firewall nat add chain=srcnat src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG NAT bypass ' + peer.name + ' to LAN'));
+        lines.push('/ip firewall filter add chain=forward in-interface=' + p.interfaceName + ' src-address=' + peer.address + ' dst-address=' + network + ' action=accept place-before=0 comment=' + q('WG ' + peer.name + ' to LAN'));
+        lines.push('/ip firewall filter add chain=forward out-interface=' + p.interfaceName + ' src-address=' + network + ' dst-address=' + peer.address + ' action=accept place-before=0 comment=' + q('LAN to WG ' + peer.name));
+      });
+    });
+    lines.push('# WireGuard به Interface List LAN اضافه نشده است؛ دسترسی مدیریتی روتر از VPN مجاز نیست.');
+    lines.push('# برای لغو دسترسی هر دستگاه، فقط همان Peer را با Public Key خودش حذف کنید.');
+    var clients = peers.map(function (peer) {
+      var conf = [
+        '[Interface]',
+        '# در برنامه WireGuard دستگاه، ابتدا Generate keypair را بزنید؛ PrivateKey را فقط همان‌جا نگه دارید.',
+        '# مقدار زیر را با Private Key تولیدشده در همان دستگاه جایگزین کنید؛ هرگز آن را در این ابزار وارد نکنید.',
+        'PrivateKey = REPLACE_LOCALLY_WITH_DEVICE_PRIVATE_KEY',
+        'Address = ' + peer.address,
+        '',
+        '[Peer]',
+        'PublicKey = ' + serverPublicKey,
+        'AllowedIPs = ' + allowed.join(', '),
+        'Endpoint = ' + p.publicEndpointAddress + ':' + Number(p.listenPort),
+        'PersistentKeepalive = 25'
+      ];
+      if (p.clientDns && V4_ADDRESS.test(String(p.clientDns))) conf.splice(5, 0, 'DNS = ' + p.clientDns);
+      return {
+        name: peer.name,
+        address: peer.address,
+        config: conf.join('\\n') + '\\n',
+        revoke: '/interface wireguard peers remove [find where public-key=' + q(peer.publicKey) + ']'
+      };
+    });
+    var server = baseText + lines.join('\\n') + '\\n';
+    if (/private-key\\s*=|preshared-key\\s*=/i.test(server)) return fail('خروجی سرور نباید حاوی Private Key یا PSK باشد.');
+    return { ok: true, stage: 'finalize', bootstrap: bootstrap, server: server, clients: clients, message: 'خروجی Split Tunnel آماده است؛ کلید خصوصی هر کلاینت باید فقط داخل همان برنامه WireGuard تولید و نگهداری شود.' };
+  }
+
   /* ------------------------ خلاصه و اثر انتخاب‌ها ------------------------- */
 
   /**
@@ -1383,7 +1537,7 @@
   return {
     SCENARIO_TITLES: SCENARIO_TITLES,
     generateProject: generateProject,
-    generateWireGuardSiteToSitePair: generateWireGuardSiteToSitePair,
+    generateWireGuardSiteToSitePair: generateWireGuardSiteToSitePair,\n    generateWireGuardRoadWarrior: generateWireGuardRoadWarrior,
     buildSections: buildSections,
     summarize: summarize,
     buildEffects: buildEffects,
