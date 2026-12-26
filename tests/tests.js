@@ -2053,6 +2053,37 @@
     assert(!pair.ok && !pair.finalize, 'mismatched tunnel subnet must block both bootstrap and finalize');
   });
 
+
+  test('Phase 5.2.1 VPN: کلید عمومی ناقص/نامعتبر Finalize را مسدود می‌کند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.access.allowedNetworks = ['192.168.88.0/24'];
+      p.publicEndpointAddress = 'vpn.example.net';
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.localPublicKey = 'not-a-wireguard-key';
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'invalid public key must fail closed');
+  });
+
+  test('Phase 5.2.1 VPN: شبکه‌های مجاز باید زیرمجموعه LAN همان روتر باشند', function () {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.88.1/24'; b.lan.ip = '192.168.89.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net';
+    });
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.access.allowedNetworks = ['192.168.99.0/24'];
+    b.vpn.access.allowedNetworks = ['192.168.89.0/24'];
+    var pair = G.generateWireGuardSiteToSitePair(a, b, { now: FIXED_NOW });
+    assert(!pair.ok && !pair.finalize, 'out-of-scope network must fail closed');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
