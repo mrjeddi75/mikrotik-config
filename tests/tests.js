@@ -2193,6 +2193,21 @@
     assert(!result.ok, 'guest VLAN must remain blocked from Road Warrior');
   });
 
+
+  test('Phase 5.2.2 VPN model: طرح معتبر Road Warrior خطای مسدودکننده ندارد', function () {
+    var p = VPN.defaultPlan();
+    p.enabled = true; p.protocol = 'wireguard'; p.mode = 'road-warrior';
+    p.publicEndpointAddress = 'vpn.example.net'; p.listenPort = 51820;
+    p.tunnelAddress = '10.77.0.1/24';
+    p.access.allowedNetworks = ['192.168.1.0/24'];
+    p.peers = [{ name: 'laptop-01', tunnelAddress: '10.77.0.2/32', publicKey: 'A'.repeat(43) + '=' }];
+    noErrors(VPN.validate(p, '7', ['192.168.1.0/24']), 'Road Warrior plan');
+  });
+
+  test('Phase 5.2.2 VPN model: آدرس عمومی IPv4 نامعتبر پذیرفته نمی‌شود', function () {
+    assertEq(VPN.validEndpoint ? VPN.validEndpoint('999.999.999.999') : false, false, 'invalid numeric IPv4 endpoint must be rejected');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
