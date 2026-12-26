@@ -2213,6 +2213,56 @@
     assert(hasIssue(VPN.validate(p, '7', ['192.168.1.0/24']), 'error', 'vpn.publicEndpointAddress', null), 'invalid numeric IPv4 endpoint must be rejected');
   });
 
+
+  function roadPairForNetworkTests() {
+    var a = T.defaultConfig('basic'), b = T.defaultConfig('basic');
+    a.lan.ip = '192.168.10.1/24'; b.lan.ip = '192.168.20.1/24';
+    a.vpn = VPN.defaultPlan(); b.vpn = VPN.defaultPlan();
+    [a.vpn, b.vpn].forEach(function (p) {
+      p.enabled = true; p.protocol = 'wireguard'; p.mode = 'site-to-site';
+      p.publicEndpointAddress = 'vpn.example.net';
+      p.localPublicKey = 'A'.repeat(43) + '=';
+    });
+    a.vpn.localPublicKey = 'A'.repeat(43) + '=';
+    b.vpn.localPublicKey = 'B'.repeat(43) + '=';
+    a.vpn.tunnelAddress = '10.255.0.1/30'; b.vpn.tunnelAddress = '10.255.0.2/30';
+    a.vpn.localNetworks = ['192.168.11.0/24']; b.vpn.localNetworks = ['192.168.21.0/24'];
+    a.vpn.access.allowedNetworks = ['192.168.10.0/24', '192.168.11.0/24'];
+    b.vpn.access.allowedNetworks = ['192.168.20.0/24', '192.168.21.0/24'];
+    return { a: a, b: b };
+  }
+
+  test('Phase 5.2 WireGuard Site-to-Site: چند LAN موجود Route و Firewall متقابل می‌گیرند', function () {
+    var pairCfg = roadPairForNetworkTests();
+    var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(result.ok && result.complete, result.error || 'paired multi-network configuration expected');
+    assert(result.finalize.routerA.indexOf('dst-address=192.168.21.0/24') !== -1, 'Router A must route the additional remote LAN');
+    assert(result.finalize.routerB.indexOf('dst-address=192.168.11.0/24') !== -1, 'Router B must route the additional remote LAN');
+    assert(result.finalize.routerA.indexOf('src-address=192.168.11.0/24 dst-address=192.168.21.0/24') !== -1, 'additional LAN-to-LAN traffic must be permitted');
+    assert(result.finalize.routerA.indexOf('WireGuard NAT bypass LAN به LAN') !== -1, 'NAT bypass section must be present');
+  });
+
+  test('Phase 5.2 WireGuard Site-to-Site: NAT بالادست بدون Port Forward و CGNAT مسدود می‌شوند', function () {
+    var pairCfg = roadPairForNetworkTests();
+    pairCfg.a.vpn.behindNat = true;
+    pairCfg.a.vpn.portForwardConfirmed = false;
+    var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('هدایت') !== -1, 'upstream NAT without port forward must fail closed');
+    pairCfg.a.vpn.portForwardConfirmed = true;
+    result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(result.ok && result.bootstrap.routerA.indexOf('NAT بالادست') !== -1, 'NAT forward instructions should be included');
+    pairCfg.b.vpn.cgnat = true;
+    result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('CGNAT') !== -1, 'CGNAT must fail closed');
+  });
+
+  test('Phase 5.2 WireGuard Site-to-Site: IP خصوصی به‌عنوان Public Endpoint پذیرفته نمی‌شود', function () {
+    var pairCfg = roadPairForNetworkTests();
+    pairCfg.a.vpn.publicEndpointAddress = '192.168.1.20';
+    var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
+    assert(!result.ok && result.error.indexOf('IP عمومی') !== -1, 'private endpoint must be rejected');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
