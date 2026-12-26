@@ -2237,6 +2237,8 @@
     var result = G.generateWireGuardSiteToSitePair(pairCfg.a, pairCfg.b, { now: FIXED_NOW });
     assert(result.ok && result.complete, result.error || 'paired multi-network configuration expected');
     assert(result.finalize.routerA.indexOf('dst-address=192.168.21.0/24') !== -1, 'Router A must route the additional remote LAN');
+    assert(result.finalize.routerA.indexOf('/interface wireguard add name=wireguard1') === -1, 'Finalize must not recreate the interface created by Bootstrap');
+    assert(result.finalize.routerA.indexOf('/ip address add address=10.255.0.1/30 interface=wireguard1') === -1, 'Finalize must not duplicate the tunnel address');
     assert(result.finalize.routerB.indexOf('dst-address=192.168.11.0/24') !== -1, 'Router B must route the additional remote LAN');
     assert(result.finalize.routerA.indexOf('src-address=192.168.11.0/24 dst-address=192.168.21.0/24') !== -1, 'additional LAN-to-LAN traffic must be permitted');
     assert(result.finalize.routerA.indexOf('WireGuard NAT bypass LAN به LAN') !== -1, 'NAT bypass section must be present');
