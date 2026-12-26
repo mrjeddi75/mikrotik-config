@@ -69,6 +69,7 @@
         '<span>نحوه راهنمایی:</span>' +
         '<button type="button" class="vpn-mode-choice selected" data-vpn-level="simple">راهنمای مبتدی</button>' +
         '<button type="button" class="vpn-mode-choice" data-vpn-level="advanced">کنترل پیشرفته</button>' +
+        '<small class="vpn-mode-note">در حالت مبتدی، گزینه‌های فنی اختیاری با مقادیر پیشنهادی پنهان می‌شوند؛ در حالت پیشرفته همه قابل ویرایش‌اند.</small>' +
       '</div>' +
       '<div id="vpn-wizard-explanation" class="vpn-wizard-explanation" aria-live="polite"></div>' +
       '<div id="vpn-wizard-error" class="vpn-wizard-error hidden" role="alert"></div>' +
@@ -94,6 +95,30 @@
     var selected = document.getElementById('vpn-wizard-selected');
     var protocolHelp = document.getElementById('vpn-protocol-help');
     var activePanel = null;
+    var expertFieldIds = [
+      'wg-a-interface','wg-a-port','wg-a-extra','wg-a-tunnel',
+      'wg-b-interface','wg-b-port','wg-b-extra','wg-b-tunnel',
+      'wg-rw-port','wg-rw-interface','wg-rw-tunnel','wg-rw-dns',
+      'ipsec-name','ipsec-rw-name','ipsec-rw-pool','ipsec-rw-start','ipsec-rw-end','ipsec-rw-dns'
+    ];
+
+    function applyExpertVisibility(level) {
+      var advanced = level === 'advanced';
+      shell.setAttribute('data-level', advanced ? 'advanced' : 'simple');
+      expertFieldIds.forEach(function (id) {
+        var field = document.getElementById(id);
+        if (!field) return;
+        field.classList.add('vpn-expert-only');
+        var label = document.querySelector('label[for="' + id + '"]');
+        if (label) label.classList.add('vpn-expert-only');
+        field.hidden = !advanced;
+        if (label) label.hidden = !advanced;
+      });
+      var note = shell.querySelector('.vpn-mode-note');
+      if (note) note.textContent = advanced
+        ? 'همه پارامترهای فنی قابل ویرایش هستند؛ مقادیر را فقط با اطلاع از توپولوژی واقعی تغییر دهید.'
+        : 'گزینه‌های فنی اختیاری پنهان‌اند و مقدار پیشنهادی آن‌ها استفاده می‌شود؛ برای تغییرشان «کنترل پیشرفته» را بزنید.';
+    }
 
     function optionsForGoal() {
       var allowed = goal.value === 'legacy' ? ['pptp'] : ['wireguard', 'ipsec'];
@@ -162,7 +187,7 @@
         });
         var legacyChoice = document.querySelector('[data-level="' + (level === 'advanced' ? 'advanced' : 'simple') + '"]');
         if (legacyChoice) legacyChoice.click();
-        shell.setAttribute('data-level', level);
+        applyExpertVisibility(level);
         explanation.setAttribute('data-level', level);
       });
     });
@@ -170,7 +195,7 @@
     // Keep the beginner/advanced choice aligned with saved project preferences.
     var advancedChoice = document.querySelector('[data-level="advanced"]');
     var isAdvanced = document.body.classList.contains('mode-pro') || (advancedChoice && advancedChoice.classList.contains('selected'));
-    shell.setAttribute('data-level', isAdvanced ? 'advanced' : 'simple');
+    applyExpertVisibility(isAdvanced ? 'advanced' : 'simple');
     shell.querySelector('[data-vpn-level="advanced"]').classList.toggle('selected', isAdvanced);
     shell.querySelector('[data-vpn-level="simple"]').classList.toggle('selected', !isAdvanced);
 
