@@ -1070,9 +1070,28 @@
         return label.length > 0 && label.length <= 63 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label);
       });
     }
-    if (!validHost(pa.publicEndpointAddress) || !validHost(pb.publicEndpointAddress)) {
-      return fail('آدرس عمومی یا DDNS هر دو روتر باید معتبر باشد.');
+    function publicIPv4(value) {
+      if (!/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(String(value || ''))) return true;
+      var octets = String(value).split('.').map(Number);
+      if (octets.some(function (n) { return n < 0 || n > 255; })) return false;
+      var a = octets[0], b = octets[1];
+      if (a === 10 || a === 127 || a === 0 || a >= 224) return false;
+      if (a === 172 && b >= 16 && b <= 31) return false;
+      if (a === 192 && b === 168) return false;
+      if (a === 169 && b === 254) return false;
+      if (a === 100 && b >= 64 && b <= 127) return false;
+      if (a === 192 && b === 0 && octets[2] === 2) return false;
+      if (a === 198 && (b === 18 || b === 19 || (b === 51 && octets[2] === 100))) return false;
+      if (a === 203 && b === 0 && octets[2] === 113) return false;
+      return true;
     }
+    if (!validHost(pa.publicEndpointAddress) || !validHost(pb.publicEndpointAddress) ||
+        !publicIPv4(pa.publicEndpointAddress) || !publicIPv4(pb.publicEndpointAddress)) {
+      return fail('Endpoint باید IP عمومی قابل مسیریابی یا DDNS عمومی باشد؛ IP خصوصی، CGNAT و آدرس‌های رزروشده قابل استفاده نیستند.');
+    }
+    if (pa.cgnat === true || pb.cgnat === true) return fail('CGNAT اتصال مستقیم ورودی WireGuard را مسدود می‌کند؛ از ISP یک IPv4 عمومی بگیرید یا طراحی را با یک سرور واسط جداگانه انجام دهید.');
+    if (pa.behindNat === true && pa.portForwardConfirmed !== true) return fail('روتر A پشت NAT است؛ ابتدا UDP port را از مودم/فایروال بالادست به IP داخلی MikroTik هدایت و تأیید کنید.');
+    if (pb.behindNat === true && pb.portForwardConfirmed !== true) return fail('روتر B پشت NAT است؛ ابتدا UDP port را از مودم/فایروال بالادست به IP داخلی MikroTik هدایت و تأیید کنید.');
     function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
     if (!validPort(pa.listenPort) || !validPort(pb.listenPort)) return fail('پورت UDP هر دو روتر باید بین 1 تا 65535 باشد.');
     var ta = require_cidr(pa.tunnelAddress), tb = require_cidr(pb.tunnelAddress);
@@ -1140,6 +1159,10 @@
         '# /interface wireguard print detail where name=' + plan.interfaceName,
         '# هنوز Peer یا Route ساخته نشده است؛ پس از ثبت Public Key هر دو سمت، Finalize را تولید کنید.'
       ];
+      if (plan.behindNat === true) {
+        lines.push('# NAT بالادست: UDP/' + Number(plan.listenPort) + ' را به IP داخلی همین MikroTik روی WAN هدایت کنید؛ External UDP port باید با Listen Port هماهنگ باشد.');
+        lines.push('# IP داخلی MikroTik را از DHCP/Address در مودم بالادست بررسی و برای آن DHCP reservation یا IP ثابت تنظیم کنید.');
+      }
       return base + lines.join('\\n') + '\\n';
     }
     var bootstrap = { routerA: bootstrapText(bootstrapA, pa, 'A'), routerB: bootstrapText(bootstrapB, pb, 'B') };
