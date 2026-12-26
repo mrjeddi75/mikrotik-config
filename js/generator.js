@@ -1045,6 +1045,90 @@
     };
   }
 
+
+  /*
+   * Coordinated two-router WireGuard workflow.
+   * Bootstrap never transfers or creates private keys. RouterOS creates each keypair;
+   * the operator copies only the public keys into localPublicKey before finalization.
+   */
+  function generateWireGuardSiteToSitePair(configA, configB, opts) {
+    opts = opts || {};
+    function clone(value) { return JSON.parse(JSON.stringify(value)); }
+    function fail(message) { return { ok: false, error: message, bootstrap: null, finalize: null }; }
+    if (!configA || !configB) return fail('پیکربندی هر دو روتر لازم است.');
+    var a = clone(configA), b = clone(configB);
+    var pa = a.vpn || {}, pb = b.vpn || {};
+    if (a.routerosVersion !== '7' || b.routerosVersion !== '7') return fail('WireGuard Site-to-Site در این ابزار فقط برای RouterOS v7 تولید می‌شود.');
+    if ((a.multiWan && a.multiWan.enabled) || (b.multiWan && b.multiWan.enabled)) return fail('ترکیب Multi-WAN و VPN تا پیاده‌سازی Policy Routing مسدود است.');
+    if (pa.protocol !== 'wireguard' || pb.protocol !== 'wireguard' ||
+        pa.mode !== 'site-to-site' || pb.mode !== 'site-to-site') return fail('هر دو سمت باید روی WireGuard و Site-to-Site تنظیم شده باشند.');
+    if (!validEndpoint(pa.publicEndpointAddress) || !validEndpoint(pb.publicEndpointAddress)) {
+      return fail('آدرس عمومی یا DDNS هر دو روتر باید معتبر باشد.');
+    }
+    function validPort(value) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= 65535; }
+    if (!validPort(pa.listenPort) || !validPort(pb.listenPort)) return fail('پورت UDP هر دو روتر باید بین 1 تا 65535 باشد.');
+    var ta = parseCidr(pa.tunnelAddress), tb = parseCidr(pb.tunnelAddress);
+    if (!ta || !tb || ta.prefix < 16 || ta.prefix > 30 || tb.prefix < 16 || tb.prefix > 30) {
+      return fail('آدرس تونل هر دو روتر باید IPv4 CIDR معتبر با Prefix بین /16 و /30 باشد.');
+    }
+    if (ta.start !== tb.start || ta.end !== tb.end || ta.ip === tb.ip) {
+      return fail('آدرس‌های تونل دو روتر باید در یک subnet مشترک و دارای IP متفاوت باشند.');
+    }
+    var localA = vpnLocalNetworks(a), localB = vpnLocalNetworks(b);
+    if (!localA.length || !localB.length) return fail('شبکه LAN هر دو روتر باید مشخص باشد.');
+    function keyValid(value) { return /^[A-Za-z0-9+/]{43}=$/.test(String(value || '').trim()); }
+    var bootstrapA = clone(a), bootstrapB = clone(b);
+    bootstrapA.vpn = clone(pa); bootstrapB.vpn = clone(pb);
+    bootstrapA.vpn.enabled = false; bootstrapB.vpn.enabled = false;
+    function bootstrapText(cfg, plan, side) {
+      var base = generateProject(cfg, opts).rsc;
+      var lines = [
+        '',
+        '# ===== WireGuard bootstrap — Router ' + side + ' =====',
+        '# فقط روی RouterOS v7 اجرا شود. Private Key داخل RouterOS ساخته می‌شود و از روتر خارج نمی‌شود.',
+        '/interface wireguard add name=' + plan.interfaceName + ' listen-port=' + Number(plan.listenPort) + ' mtu=1420 comment=' + q('WireGuard S2S bootstrap ' + side),
+        '/ip address add address=' + plan.tunnelAddress + ' interface=' + plan.interfaceName + ' comment=' + q('WireGuard tunnel ' + side),
+        '# پس از اجرا، فقط Public Key را با دستور زیر بخوانید و در فیلد localPublicKey همین سمت وارد کنید:',
+        '# /interface wireguard print detail where name=' + plan.interfaceName,
+        '# هنوز Peer یا Route ساخته نشده است؛ پس از ثبت Public Key هر دو سمت، Finalize را تولید کنید.'
+      ];
+      return base + lines.join('\\n') + '\\n';
+    }
+    var bootstrap = { routerA: bootstrapText(bootstrapA, pa, 'A'), routerB: bootstrapText(bootstrapB, pb, 'B') };
+    var hasKeys = keyValid(pa.localPublicKey) && keyValid(pb.localPublicKey);
+    if (!hasKeys) return { ok: true, complete: false, stage: 'bootstrap', bootstrap: bootstrap, finalize: null,
+      message: 'Bootstrap آماده است؛ پس از ساخت Interface روی هر دو روتر، Public Key هر کدام را در localPublicKey همان سمت وارد کنید.' };
+
+    function finalizeSide(base, own, remote, ownLocal, remoteLocal, side) {
+      var cfg = clone(base), p = clone(own);
+      p.enabled = true;
+      p.protocol = 'wireguard';
+      p.mode = 'site-to-site';
+      p.localNetworks = ownLocal.slice();
+      p.remoteNetworks = remoteLocal.slice();
+      p.endpointAddress = remote.publicEndpointAddress;
+      p.endpointPort = Number(remote.listenPort);
+      p.peers = [{
+        name: side === 'A' ? 'router-b' : 'router-a',
+        tunnelAddress: remote.tunnelAddress.split('/')[0] + '/32',
+        publicKey: remote.localPublicKey
+      }];
+      cfg.vpn = p;
+      return cfg;
+    }
+    var finalA = finalizeSide(a, pa, pb, localA, localB, 'A');
+    var finalB = finalizeSide(b, pb, pa, localB, localA, 'B');
+    var checkA = generateProject(finalA, opts), checkB = generateProject(finalB, opts);
+    if (checkA.rsc.indexOf('private-key=') !== -1 || checkB.rsc.indexOf('private-key=') !== -1) {
+      return fail('خطای امنیتی: خروجی نباید شامل Private Key باشد.');
+    }
+    return {
+      ok: true, complete: true, stage: 'finalize', bootstrap: bootstrap,
+      finalize: { routerA: checkA.rsc, routerB: checkB.rsc },
+      message: 'خروجی نهایی دو روتر هماهنگ ساخته شد؛ فایل هر روتر فقط روی همان روتر وارد شود.'
+    };
+  }
+
   /* ------------------------ خلاصه و اثر انتخاب‌ها ------------------------- */
 
   /**
