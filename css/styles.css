@@ -790,3 +790,15 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
   .vpn-wizard-glossary dl { grid-template-columns: 1fr; gap: .15rem; }
   .vpn-wizard-glossary dd { margin-bottom: .45rem; }
 }
+
+
+.vpn-wizard-preview, .vpn-wizard-after {
+  margin-top: .85rem; padding: .9rem 1rem; border: 1px solid var(--border);
+  border-radius: 10px; background: #fff;
+}
+.vpn-wizard-preview h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.vpn-wizard-preview .muted { margin: 0 0 .55rem; color: var(--ink-soft); font-size: .88rem; }
+.vpn-wizard-preview-list { margin: .4rem 0 0; padding-right: 1.2rem; line-height: 1.9; overflow-wrap: anywhere; }
+.vpn-wizard-preview-warning { margin: .65rem 0 0; color: var(--danger, #8b3a32); font-weight: 600; line-height: 1.8; }
+.vpn-wizard-after summary { cursor: pointer; font-weight: 700; }
+.vpn-wizard-after ol { margin: .7rem 0 .1rem; padding-right: 1.25rem; line-height: 1.95; }
