@@ -312,6 +312,64 @@
           </div>
         </div>
 
+        <div class="onboarding-block" id="ipsec-ikev2-tool">
+          <h3>IPsec / IKEv2 — Site-to-Site برای RouterOS 6 و 7</h3>
+          <p class="hint">دو روتر با IKEv2، AES-256-CBC، SHA-256، DH/PFS گروه 14 و NAT-T. Secret واقعی در فرم وارد نمی‌شود؛ پیش از Import باید placeholder یکسان را در هر دو فایل محلی جایگزین کنید.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <h4>Router A</h4>
+              <label for="ipsec-a-version">نسخه RouterOS</label><select id="ipsec-a-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="ipsec-a-endpoint">IPv4 عمومی</label><input id="ipsec-a-endpoint" placeholder="203.0.113.10">
+              <label for="ipsec-a-wan">WAN Interface</label><input id="ipsec-a-wan" value="ether1">
+              <label for="ipsec-a-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-a-local" rows="3" placeholder="192.168.10.0/24"></textarea>
+              <label class="check-label"><input type="checkbox" id="ipsec-a-nat"> پشت NAT بالادست است</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-a-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-a-cgnat"> پشت CGNAT است</label>
+            </section>
+            <section class="form-row">
+              <h4>Router B</h4>
+              <label for="ipsec-b-version">نسخه RouterOS</label><select id="ipsec-b-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="ipsec-b-endpoint">IPv4 عمومی</label><input id="ipsec-b-endpoint" placeholder="198.51.100.20">
+              <label for="ipsec-b-wan">WAN Interface</label><input id="ipsec-b-wan" value="ether1">
+              <label for="ipsec-b-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-b-local" rows="3" placeholder="192.168.20.0/24"></textarea>
+              <label class="check-label"><input type="checkbox" id="ipsec-b-nat"> پشت NAT بالادست است</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-b-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
+              <label class="check-label"><input type="checkbox" id="ipsec-b-cgnat"> پشت CGNAT است</label>
+            </section>
+          </div>
+          <label for="ipsec-name">شناسه تونل (در هر دو سمت یکسان)</label><input id="ipsec-name" value="ipsec-s2s">
+          <div class="button-row"><button type="button" class="btn btn-primary" id="btn-ipsec-generate">اعتبارسنجی و تولید دو سمت IPsec</button></div>
+          <div id="ipsec-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="ipsec-output" class="hidden">
+            <div class="form-grid">
+              <section class="form-row"><h4>Router A</h4><textarea id="ipsec-a-output" rows="12" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-a">دانلود Router A</button><textarea id="ipsec-a-rollback" rows="7" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-a-rollback">دانلود Rollback A</button></section>
+              <section class="form-row"><h4>Router B</h4><textarea id="ipsec-b-output" rows="12" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-b">دانلود Router B</button><textarea id="ipsec-b-rollback" rows="7" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-ipsec-b-rollback">دانلود Rollback B</button></section>
+            </div>
+          </div>
+        </div>
+
+        <div class="onboarding-block" id="pptp-legacy-tool">
+          <h3>PPTP — سازگاری Legacy (ناامن)</h3>
+          <p class="hint"><strong>هشدار:</strong> PPTP دارای ضعف‌های امنیتی شناخته‌شده و رمزنگاری قدیمی MPPE/RC4 است. فقط برای مهاجرت موقت دستگاه قدیمی در شبکه غیرحساس. برای استفاده روزمره WireGuard یا IKEv2 را انتخاب کنید.</p>
+          <div class="form-grid">
+            <section class="form-row">
+              <label for="pptp-version">RouterOS</label><select id="pptp-version"><option value="6">6</option><option value="7" selected>7</option></select>
+              <label for="pptp-wan">WAN Interface</label><input id="pptp-wan" value="ether1">
+              <label for="pptp-user">نام کاربر</label><input id="pptp-user" value="legacy-user">
+              <label for="pptp-local">Local Address (سمت روتر)</label><input id="pptp-local" value="10.99.0.1">
+              <label for="pptp-remote">Remote Address (کلاینت)</label><input id="pptp-remote" value="10.99.0.2">
+              <label for="pptp-networks">شبکه‌های داخلی مجاز (هر خط یک CIDR)</label><textarea id="pptp-networks" rows="3" placeholder="192.168.10.0/24"></textarea>
+              <label class="check-label"><input type="checkbox" id="pptp-enabled"> می‌دانم PPTP ناامن است و فقط برای سازگاری موقت می‌خواهم.</label>
+            </section>
+          </div>
+          <div class="button-row"><button type="button" class="btn btn-primary" id="btn-pptp-generate">تولید کانفیگ Legacy PPTP</button></div>
+          <div id="pptp-status" class="network-design-result hidden" role="status" aria-live="polite"></div>
+          <div id="pptp-output" class="hidden">
+            <h4>کانفیگ سرور PPTP</h4><textarea id="pptp-server" rows="12" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-pptp-server">دانلود کانفیگ PPTP</button>
+            <h4>Rollback</h4><textarea id="pptp-rollback" rows="8" readonly dir="ltr"></textarea><button type="button" class="btn btn-secondary" id="btn-pptp-rollback">دانلود Rollback PPTP</button>
+          </div>
+        </div>
+
         <!-- گزینه‌های سازگاری با قالب‌ها و سناریوهای موجود -->
         <div class="legacy-config hidden" aria-hidden="true">
           <div id="vlan-choice">
@@ -842,6 +900,7 @@
   </datalist>
 
   <script src="js/vpn.js"></script>
+  <script src="js/legacy-vpn.js"></script>
   <script src="js/validation.js"></script>
   <script src="js/multiwan.js"></script>
   <script src="js/generator.js"></script>
