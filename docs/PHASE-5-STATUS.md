@@ -54,7 +54,6 @@ PR: [#52](https://github.com/mrjeddi75/mikrotik-config/pull/52)
 
 ## محدودیت‌های نسخه فعلی PR #52
 
-- رابط فعلی فقط توپولوژی تک-LAN را می‌پذیرد.
 - Site-to-Site چند شبکه LAN/VLAN از قبل موجود را Route می‌کند، اما VLAN جدید نمی‌سازد؛ شبکه‌ها باید از قبل روی هر روتر پیکربندی شده باشند. نام Interface WireGuard نیز باید در هر روتر آزاد و یکتا باشد. Guest و Cameras از دسترسی VPN مستثنا هستند.
 - Road Warrior اکنون در رابط مستقل و Generator تولید می‌شود؛ IPsec/IKEv2 هنوز تولید نمی‌شود.
 - IPv6 VPN، Full Tunnel و Multi-WAN + VPN هنوز پشتیبانی نمی‌شوند.
