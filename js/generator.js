@@ -1213,6 +1213,9 @@
         '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-OUT') + ']',
         '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-DROP-IN') + ']',
         '/ip firewall filter remove [find where comment=' + q(tag + '-FWD-DROP-OUT') + ']',
+        firewallAnchorRemove('/ip firewall filter', tag + '-INPUT-ANCHOR'),
+        firewallAnchorRemove('/ip firewall filter', tag + '-FORWARD-ANCHOR'),
+        firewallAnchorRemove('/ip firewall nat', tag + '-NAT-ANCHOR'),
         '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-LOCAL-REMOTE') + ']',
         '/ip firewall nat remove [find where comment=' + q(tag + '-NAT-REMOTE-LOCAL') + ']',
         '/ip route remove [find where comment=' + q(tag + '-ROUTE') + ']',
@@ -1263,7 +1266,10 @@
         '# این فایل را روی روتر متناظر اجرا کنید؛ کانفیگ پایه، Bridge، DHCP و WAN دوباره ساخته نمی‌شوند.'
       ];
       if (cfg.extras && cfg.extras.security && cfg.extras.security.enabled) {
-        lines.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept place-before=0 comment=' + q(tag + '-INPUT'));
+        var inputAnchor = tag + '-INPUT-ANCHOR';
+        lines.push.apply(lines, firewallAnchorCommands('/ip firewall filter', 'input', inputAnchor, 'wgFinalizeInputRules'));
+        lines.push('/ip firewall filter add chain=input in-interface-list=WAN protocol=udp dst-port=' + Number(p.listenPort) + ' action=accept' + firewallAnchorPlace(inputAnchor) + ' comment=' + q(tag + '-INPUT'));
+        lines.push(firewallAnchorRemove('/ip firewall filter', inputAnchor));
       }
       natSection(cfg).forEach(function (line) {
         if (line.indexOf(tag + '-NAT-') !== -1) lines.push(line);
