@@ -149,7 +149,7 @@
     if (!validIPv4(p.localAddress) || !validIPv4(p.remoteAddress) || p.localAddress === p.remoteAddress) errors.push('Local Address و Remote Address باید دو IPv4 معتبر و متفاوت باشند.');
     if (!Array.isArray(p.allowedNetworks) || !p.allowedNetworks.length || p.allowedNetworks.some(function (x) { return !cidr(x); })) errors.push('حداقل یک شبکه مجاز IPv4 CIDR لازم است.');
     if (!/^[A-Za-z0-9_.-]{1,31}$/.test(String(p.wanInterface || ''))) errors.push('نام Interface سمت WAN نامعتبر است.');
-    if (p.routerosVersion && ['6', '7'].indexOf(String(p.routerosVersion)) === -1) errors.push('نسخه RouterOS باید 6 یا 7 باشد.');
+    if (['6', '7'].indexOf(String(p.routerosVersion)) === -1) errors.push('نسخه RouterOS باید 6 یا 7 باشد.');
     return errors;
   }
 
