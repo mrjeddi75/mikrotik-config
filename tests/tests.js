@@ -2147,7 +2147,7 @@
     var result = G.generateWireGuardRoadWarrior(cfg, { now: FIXED_NOW });
     assert(result.ok && result.stage === 'finalize', result.error || 'finalize expected');
     assert(result.server.indexOf('allowed-address=10.77.0.2/32') !== -1, 'peer must be restricted to its own /32');
-    assert(result.server.indexOf('in-interface=ether1 protocol=udp dst-port=51820') !== -1, 'WAN UDP listener rule missing');
+    assert(result.server.indexOf('in-interface=wan protocol=udp dst-port=51820') !== -1, 'WAN UDP listener rule missing');
     assert(result.server.indexOf('chain=forward in-interface=wireguard1 src-address=10.77.0.2/32 dst-address=192.168.1.0/24') !== -1, 'client-to-LAN rule missing');
     assert(result.server.indexOf('chain=forward out-interface=wireguard1 src-address=192.168.1.0/24 dst-address=10.77.0.2/32') !== -1, 'LAN-to-client rule missing');
     assert(result.server.indexOf('private-key=') === -1 && result.server.indexOf('preshared-key=') === -1, 'router output must not contain secrets');
