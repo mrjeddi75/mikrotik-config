@@ -2349,6 +2349,8 @@
     assert(result.routerA.indexOf('192.168.10.0/24 dst-address=192.168.20.0/24') !== -1, 'Router A policy must encrypt LAN-to-LAN traffic');
     assert(result.routerB.indexOf('192.168.20.0/24 dst-address=192.168.10.0/24') !== -1, 'Router B policy must mirror Router A');
     assert(result.routerA.indexOf('dst-port=500,4500 src-address=9.9.9.9') !== -1 && result.routerA.indexOf('protocol=ipsec-esp src-address=9.9.9.9') !== -1, 'IKE/NAT-T and ESP input rules must be scoped to the peer');
+    assert(result.routerA.indexOf('chain=input src-address=192.168.20.0/24 action=drop') !== -1, 'remote LAN must not access router management services by default');
+    assert(result.rollbackA.indexOf('-MGMT-DROP-') !== -1, 'rollback must remove IPsec management isolation rules');
     assert(result.routerA.indexOf('ipsec-policy=in,ipsec') !== -1 && result.routerA.indexOf('ipsec-policy=out,ipsec') !== -1, 'IPsec traffic must bypass FastTrack');
     assert(result.routerA.indexOf('REPLACE_LOCALLY_WITH_A_LONG_RANDOM_PSK') !== -1, 'PSK placeholder must be explicit');
     assert(!/secret="(?!REPLACE_LOCALLY)[^"]+"/.test(result.routerA), 'no actual PSK may be embedded');
