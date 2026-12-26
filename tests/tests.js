@@ -2362,7 +2362,7 @@
     assert(result.server.indexOf('key-usage=tls-client') !== -1, 'each client must receive a client certificate');
     assert(result.clientExports.indexOf('REPLACE_LOCALLY_WITH_UNIQUE_P12_PASSPHRASE') !== -1, 'PKCS12 passphrase must remain a local placeholder');
     assert(result.rollback.indexOf('/certificate revoke') !== -1, 'rollback must revoke individual client certificates');
-    assert(result.server.indexOf('ipsec-policy=in,ipsec') < result.server.indexOf('-ISOLATE'), 'policy bypass must be placed after isolation in script order');
+    assert(result.server.indexOf('-ISOLATE') < result.server.indexOf('ipsec-policy=in,ipsec'), 'policy bypass must be placed after isolation in script order');
   });
 
   test('Phase 5.3 IPsec Road Warrior: Pool هم‌پوشان یا NAT/CGNAT ناامن مسدود می‌شوند', function () {
