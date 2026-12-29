@@ -290,7 +290,7 @@
       }
 
       if (protocol.value === 'wireguard') {
-        document.getElementById('sel-version').value = '7';
+        // VPN protocol version is independent from the main router onboarding version.
       } else if (protocol.value === 'ipsec') {
         var ipsecVersion = goal.value === 'branch' ? ['ipsec-a-version', 'ipsec-b-version'] : ['ipsec-rw-version'];
         ipsecVersion.forEach(function (id) { var el = document.getElementById(id); if (el) el.value = version.value; });
