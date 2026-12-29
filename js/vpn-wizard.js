@@ -48,7 +48,7 @@
 
     var shell = document.createElement('section');
     shell.id = 'vpn-unified-wizard';
-    shell.className = 'vpn-unified-wizard';
+    shell.className = 'vpn-unified-wizard hidden';
     shell.setAttribute('aria-labelledby', 'vpn-wizard-title');
     shell.innerHTML =
       '<div class="vpn-wizard-header">' +
@@ -95,9 +95,11 @@
       '<div class="vpn-wizard-selected" id="vpn-wizard-selected" aria-live="polite"></div>';
 
     var heading = start.querySelector('.wizard-heading');
+    var mount = document.getElementById('vpn-wizard-mount');
     var panelHost = ensurePanelHost(shell);
     if (!heading || !panelHost) return;
-    heading.parentNode.insertBefore(shell, heading.nextSibling);
+    if (mount) mount.appendChild(shell);
+    else heading.parentNode.insertBefore(shell, heading.nextSibling);
 
     var panels = [
       'wireguard-pair-tool', 'wireguard-roadwarrior-tool',
@@ -288,7 +290,7 @@
       }
 
       if (protocol.value === 'wireguard') {
-        document.getElementById('sel-version').value = '7';
+        // VPN protocol version is independent from the main router onboarding version.
       } else if (protocol.value === 'ipsec') {
         var ipsecVersion = goal.value === 'branch' ? ['ipsec-a-version', 'ipsec-b-version'] : ['ipsec-rw-version'];
         ipsecVersion.forEach(function (id) { var el = document.getElementById(id); if (el) el.value = version.value; });
@@ -313,20 +315,18 @@
         Array.prototype.forEach.call(shell.querySelectorAll('[data-vpn-level]'), function (b) {
           b.classList.toggle('selected', b === button);
         });
-        var legacyChoice = document.querySelector('[data-level="' + (level === 'advanced' ? 'advanced' : 'simple') + '"]');
-        if (legacyChoice) legacyChoice.click();
         applyExpertVisibility(level);
         explanation.setAttribute('data-level', level);
         version.dispatchEvent(new Event('change', { bubbles: true }));
       });
     });
 
-    // Keep the beginner/advanced choice aligned with saved project preferences.
-    var advancedChoice = document.querySelector('[data-level="advanced"]');
-    var isAdvanced = document.body.classList.contains('mode-pro') || (advancedChoice && advancedChoice.classList.contains('selected'));
-    applyExpertVisibility(isAdvanced ? 'advanced' : 'simple');
-    shell.querySelector('[data-vpn-level="advanced"]').classList.toggle('selected', isAdvanced);
-    shell.querySelector('[data-vpn-level="simple"]').classList.toggle('selected', !isAdvanced);
+    // VPN guidance level is independent from the main router wizard.
+    var savedVpnLevel = window.MikroTikVpnWizardInitialState &&
+      window.MikroTikVpnWizardInitialState.level === 'advanced' ? 'advanced' : 'simple';
+    applyExpertVisibility(savedVpnLevel);
+    shell.querySelector('[data-vpn-level="advanced"]').classList.toggle('selected', savedVpnLevel === 'advanced');
+    shell.querySelector('[data-vpn-level="simple"]').classList.toggle('selected', savedVpnLevel !== 'advanced');
 
     function applySelection(selection) {
       var saved = selection || {};

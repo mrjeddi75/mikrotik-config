@@ -11,6 +11,7 @@
   var T = window.MikroTikTemplates;
   var S = window.MikroTikStorage;
   var A = window.MikroTikAssistant;
+  var OC = window.MikroTikOperationCenter;
 
   /* ------------------------------- وضعیت ------------------------------- */
 
@@ -144,6 +145,125 @@
     $('step-indicator').textContent = 'گام ' + (state.stepIndex + 1) + ' از ' + state.steps.length;
   }
 
+  function updateStepModeButton(button) {
+    if (!button) return;
+    var advanced = state.level === 'advanced';
+    button.textContent = advanced ? 'پنهان‌کردن تنظیمات تخصصی این مسیر' : 'نمایش تنظیمات تخصصی این مسیر';
+    button.setAttribute('aria-pressed', advanced ? 'true' : 'false');
+  }
+
+  function ensureStepModeToggle(section) {
+    if (!section || document.body.classList.contains('operation-home') ||
+        document.body.classList.contains('vpn-operation-mode') ||
+        document.body.classList.contains('operation-tools-mode')) return;
+    var row = section.querySelector('.step-mode-controls');
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'step-mode-controls';
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-small btn-ghost';
+      button.addEventListener('click', function () {
+        var currentStep = section.id.replace(/^step-/, '');
+        collectConfig();
+        state.level = state.level === 'advanced' ? 'simple' : 'advanced';
+        state.mode = state.level === 'advanced' ? 'pro' : 'simple';
+        updateMode();
+        state.steps = computeSteps();
+        var index = state.steps.indexOf(currentStep);
+        state.stepIndex = index === -1 ? 0 : index;
+        updateOnboardingSummary();
+        showStep();
+      });
+      row.appendChild(button);
+      var heading = section.querySelector('.wizard-heading') || section.querySelector('h2');
+      if (heading && heading.parentNode) heading.parentNode.insertBefore(row, heading.nextSibling);
+      else section.insertBefore(row, section.firstChild);
+    }
+    updateStepModeButton(row.querySelector('button'));
+  }
+
+  function setStartHeading(title, description) {
+    var heading = $('start-heading');
+    if (!heading) return;
+    var titleNode = heading.querySelector('h2');
+    var descriptionNode = heading.querySelector('p');
+    if (titleNode && title) titleNode.textContent = title;
+    if (descriptionNode && description) descriptionNode.textContent = description;
+  }
+
+  function returnToOperations() {
+    if (state.cfg) {
+      collectConfig();
+      S.autosave(state.cfg);
+    }
+    hide($('router-onboarding'));
+    hide($('vpn-unified-wizard'));
+    show($('operation-center'));
+    hide($('operation-back'));
+    document.body.classList.remove('vpn-operation-mode', 'operation-tools-mode');
+    document.body.classList.add('operation-home');
+    setStartHeading('چه کاری می‌خواهید انجام دهید؟', 'هدف را انتخاب کنید؛ فقط مسیر و فرم‌های مربوط به همان کار باز می‌شوند.');
+    state.steps = computeSteps();
+    state.stepIndex = 0;
+    showStep();
+  }
+
+  function openOperation(id) {
+    var route = OC && typeof OC.resolve === 'function' ? OC.resolve(id) : null;
+    if (!route) return;
+
+    if (route.kind === 'tools') {
+      document.body.classList.remove('operation-home', 'vpn-operation-mode');
+      document.body.classList.add('operation-tools-mode');
+      var toolbar = document.querySelector('.toolbar');
+      if (toolbar && typeof toolbar.scrollIntoView === 'function') toolbar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      status('ابزارهای ذخیره و بازیابی، ورود و خروج JSON و شروع مجدد در نوار کناری قرار دارند.');
+      return;
+    }
+
+    collectConfig();
+    hide($('operation-center'));
+    hide($('vpn-unified-wizard'));
+    document.body.classList.remove('operation-home', 'vpn-operation-mode', 'operation-tools-mode');
+    show($('operation-back'));
+
+    if (route.kind === 'vpn') {
+      hide($('router-onboarding'));
+      state.steps = computeSteps();
+      state.stepIndex = 0;
+      document.body.classList.add('vpn-operation-mode');
+      setStartHeading('دستیار VPN', 'هدف اتصال را انتخاب کنید تا فقط فرم و پروتکل سازگار نمایش داده شود.');
+      showStep();
+      var vpnShell = $('vpn-unified-wizard');
+      if (vpnShell) show(vpnShell);
+      else {
+        returnToOperations();
+        status('دستیار VPN در این صفحه در دسترس نیست؛ عملیات دیگری را انتخاب کنید.');
+      }
+      return;
+    }
+
+    if (route.profile) state.profile = route.profile;
+    (route.features || []).forEach(function (feature) {
+      setChecked('feature-' + feature, true);
+    });
+    if (route.step === 'start') show($('router-onboarding'));
+    else hide($('router-onboarding'));
+
+    applyOnboardingChoices();
+    updateDesignQuestionVisibility();
+    updateExtrasFields();
+    collectConfig();
+    S.autosave(state.cfg);
+    state.steps = computeSteps();
+    var stepIndex = state.steps.indexOf(route.step || 'start');
+    state.stepIndex = stepIndex === -1 ? 0 : stepIndex;
+    setStartHeading('راه‌اندازی روتر', 'پروفایل را انتخاب کنید؛ برای هر مرحله می‌توانید تنظیمات تخصصی همان مسیر را جداگانه باز کنید.');
+    updateOnboardingSummary();
+    showStep();
+  }
+
   function showStep() {
     var step = state.steps[state.stepIndex];
     Array.prototype.forEach.call(document.querySelectorAll('.step'), function (el) {
@@ -151,6 +271,12 @@
     });
     var cur = $('step-' + step);
     if (cur) cur.classList.remove('hidden');
+    if (step === 'start' && !document.body.classList.contains('operation-home') &&
+        !document.body.classList.contains('vpn-operation-mode')) {
+      show($('router-onboarding'));
+      hide($('operation-center'));
+    }
+    ensureStepModeToggle(cur);
 
     renderStepper();
     renderGuide(step);
@@ -1404,14 +1530,10 @@
 
   function updateOnboardingSummary() {
     var profileNames = { home: 'خانه', small: 'سازمان کوچک', enterprise: 'سازمان بزرگ' };
-    var levelNames = { simple: 'تنظیمات ساده', advanced: 'تنظیمات پیشرفته' };
     var summary = $('onboarding-summary');
-    if (summary) summary.textContent = profileNames[state.profile] + ' · ' + levelNames[state.level] + ' · RouterOS v' + $('sel-version').value;
+    if (summary) summary.textContent = profileNames[state.profile] + ' · RouterOS v' + $('sel-version').value;
     Array.prototype.forEach.call(document.querySelectorAll('[data-profile]'), function (b) {
       b.classList.toggle('selected', b.dataset.profile === state.profile);
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-level]'), function (b) {
-      b.classList.toggle('selected', b.dataset.level === state.level);
     });
   }
 
@@ -1805,6 +1927,16 @@
   /* ------------------------------ رخدادها ------------------------------- */
 
   function bindEvents() {
+    if (OC && typeof OC.bind === 'function') {
+      OC.bind(document, { onSelect: openOperation, onBack: returnToOperations });
+    } else {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-operation]'), function (button) {
+        button.addEventListener('click', function () { openOperation(button.getAttribute('data-operation')); });
+      });
+      var backButton = $('operation-back');
+      if (backButton) backButton.addEventListener('click', returnToOperations);
+    }
+
     $('btn-design-network').addEventListener('click', runNetworkDesign);
     $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
     $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);

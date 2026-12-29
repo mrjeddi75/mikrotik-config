@@ -7,7 +7,7 @@
   <title>سازنده‌ی کانفیگ MikroTik — ابزار استاتیک و امن</title>
   <link rel="stylesheet" href="css/styles.css">
 </head>
-<body class="mode-simple">
+<body class="mode-simple operation-home">
 
   <header class="app-header">
     <div class="header-row">
@@ -54,14 +54,65 @@
     <main class="content" id="content">
 
       <div id="live-issues" class="issues-panel hidden" aria-live="polite"></div>
+      <button id="operation-back" data-operation-back type="button" class="btn btn-ghost operation-back hidden">‹ بازگشت به انتخاب عملیات</button>
 
       <!-- گام ۰: راه‌اندازی مرحله‌ای -->
       <section class="step" id="step-start">
-        <div class="wizard-heading">
-          <span class="wizard-kicker">راه‌اندازی جدید</span>
-          <h2>ابتدا روتر را معرفی کنید</h2>
-          <p>چند انتخاب کوتاه؛ بقیه تنظیمات مرحله‌به‌مرحله.</p>
+        <div class="wizard-heading operation-heading" id="start-heading">
+          <span class="wizard-kicker">دستیار کانفیگ MikroTik</span>
+          <h2>چه کاری می‌خواهید انجام دهید؟</h2>
+          <p>هدف را انتخاب کنید؛ فقط مسیر و فرم‌های مربوط به همان کار باز می‌شوند.</p>
         </div>
+
+        <section id="operation-center" class="operation-center" aria-label="انتخاب عملیات">
+          <div class="operation-center-intro">
+            <h3>انتخاب سریع عملیات</h3>
+            <p>برای راه‌اندازی کامل از کارت اول استفاده کنید؛ برای تغییر یک بخش، همان بخش را مستقیم باز کنید. تنظیمات قبلی هنگام بازگشت حفظ می‌شوند.</p>
+          </div>
+          <div class="operation-center-grid">
+            <button type="button" class="operation-card operation-card-primary" data-operation="setup">
+              <span class="operation-icon" aria-hidden="true">⚙️</span><strong>راه‌اندازی کامل روتر</strong><small>شروع مرحله‌ای برای خانه، دفتر یا سازمان؛ از WAN تا خروجی نهایی</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="internet">
+              <span class="operation-icon" aria-hidden="true">🌐</span><strong>اینترنت و چند WAN</strong><small>مودم، DHCP، PPPoE، IP ثابت و اینترنت پشتیبان</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="network">
+              <span class="operation-icon" aria-hidden="true">🔌</span><strong>شبکه داخلی، Bridge و پورت‌ها</strong><small>آدرس LAN، پورت‌های داخلی و طراحی شبکه</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="dhcp">
+              <span class="operation-icon" aria-hidden="true">🖥️</span><strong>DHCP و آدرس دستگاه‌ها</strong><small>محدوده IP، DHCP، اجاره‌ها و تنظیمات شبکه داخلی</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="vlan">
+              <span class="operation-icon" aria-hidden="true">▦</span><strong>VLAN و تفکیک شبکه</strong><small>طراحی شبکه کارکنان، مهمان و دوربین‌ها؛ انتخاب پورت‌ها بدون فرض مدل روتر</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="hotspot">
+              <span class="operation-icon" aria-hidden="true">👥</span><strong>Hotspot و کاربران</strong><small>صفحه ورود، کاربران و محدودیت‌های دسترسی</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="vpn">
+              <span class="operation-icon" aria-hidden="true">🔐</span><strong>VPN و دسترسی راه دور</strong><small>اتصال شعب یا دسترسی امن موبایل و لپ‌تاپ</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="security">
+              <span class="operation-icon" aria-hidden="true">🛡️</span><strong>امنیت روتر</strong><small>قواعد پایه فایروال و محدودکردن مدیریت از اینترنت</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="portforward">
+              <span class="operation-icon" aria-hidden="true">↗</span><strong>Port Forward</strong><small>دسترسی بیرونی به یک سرویس داخلی با هشدارهای لازم</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="traffic">
+              <span class="operation-icon" aria-hidden="true">📊</span><strong>کنترل سرعت و PCQ</strong><small>سقف مصرف کل یا محدودیت منصفانه برای هر کاربر</small>
+            </button>
+            <button type="button" class="operation-card" data-operation="tools">
+              <span class="operation-icon" aria-hidden="true">🧰</span><strong>ابزارهای پروژه</strong><small>ذخیره، بازیابی، ورود و خروج JSON و شروع مجدد</small>
+            </button>
+          </div>
+          <p class="operation-center-note">تنظیمات رادیویی Wi-Fi و Access Point هنوز Wizard مستقل ندارد و در مرحله توسعه مربوط به خودش اضافه می‌شود؛ کارت Hotspot فقط مدیریت کاربران و صفحه ورود را باز می‌کند.</p>
+        </section>
+
+        <div id="vpn-wizard-mount"></div>
+        <div id="router-onboarding" class="hidden">
+          <div class="router-onboarding-heading">
+            <h3>راه‌اندازی روتر</h3>
+            <p>اول نسخه و نوع استفاده را مشخص کنید؛ سپس تنظیمات مرتبط را مرحله‌به‌مرحله انجام می‌دهیم.</p>
+          </div>
 
         <div class="onboarding-block">
           <h3><span class="question-number">۱</span> نسخه RouterOS</h3>
@@ -88,20 +139,8 @@
           </div>
         </div>
 
-        <div class="onboarding-block">
-          <h3><span class="question-number">۳</span> سطح تنظیمات</h3>
-          <div class="choice-grid level-grid" id="level-choices">
-            <button type="button" class="choice-card selected" data-level="simple">
-              <strong>ساده</strong><small>تنظیمات ضروری با مقادیر پیشنهادی</small>
-            </button>
-            <button type="button" class="choice-card" data-level="advanced">
-              <strong>پیشرفته</strong><small>کنترل جزئیات شبکه و سرویس‌ها</small>
-            </button>
-          </div>
-        </div>
-
         <div class="onboarding-summary" id="onboarding-summary">
-          خانه · تنظیمات ساده · RouterOS v7
+          خانه · RouterOS v7
         </div>
 
         <div class="network-design-assistant onboarding-block">
@@ -415,6 +454,7 @@
             <button type="button" class="scenario-card" data-scenario="hotspot" data-vlan="both"></button>
           </div>
           <div id="templates-row"></div>
+        </div>
         </div>
       </section>
 
@@ -938,6 +978,7 @@
   <script src="js/templates.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/assistant.js"></script>
+  <script src="js/operation-center.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
   <script src="js/vpn-wizard.js"></script>
