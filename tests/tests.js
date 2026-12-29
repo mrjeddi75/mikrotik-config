@@ -15,6 +15,7 @@
   var VPN = isNode ? require('../js/vpn.js') : window.MikroTikVpn;
   var LegacyVPN = isNode ? require('../js/legacy-vpn.js') : window.MikroTikLegacyVpn;
   var VPNWizard = isNode ? require('../js/vpn-wizard.js') : window.MikroTikVpnWizard;
+  var OperationCenter = isNode ? require('../js/operation-center.js') : window.MikroTikOperationCenter;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -2463,6 +2464,55 @@
     assertEq(VPNWizard.resolve('remote', 'wireguard', '6').ok, false);
     assertEq(VPNWizard.resolve('branch', 'pptp', '7').ok, false);
     assertEq(VPNWizard.resolve('legacy', 'ipsec', '7').ok, false);
+  });
+
+
+  test('مرکز عملیات: هر کارت به مرحله واقعی موجود نگاشت می‌شود', function () {
+    assertEq(OperationCenter.resolve('setup').step, 'start');
+    assertEq(OperationCenter.resolve('internet').step, 'wan');
+    assertEq(OperationCenter.resolve('network').step, 'lan');
+    assertEq(OperationCenter.resolve('dhcp').step, 'lan');
+    assertEq(OperationCenter.resolve('vlan').profile, 'enterprise');
+    assertEq(OperationCenter.resolve('hotspot').step, 'hotspot');
+    assertEq(OperationCenter.resolve('hotspot').features.join(','), 'hotspot');
+    assertEq(OperationCenter.resolve('vpn').kind, 'vpn');
+    assertEq(OperationCenter.resolve('security').features.join(','), 'security');
+    assertEq(OperationCenter.resolve('portforward').features.join(','), 'portforward');
+    assertEq(OperationCenter.resolve('traffic').features.join(','), 'bandwidth');
+    assertEq(OperationCenter.resolve('tools').kind, 'tools');
+    assertEq(OperationCenter.resolve('wifi'), null, 'unsupported Wi-Fi radio setup must not be presented as an available wizard');
+  });
+
+  test('مرکز عملیات: کلیک کارت و بازگشت به‌صورت تعاملی bind می‌شوند', function () {
+    function control(attribute, value) {
+      return {
+        handlers: {},
+        getAttribute: function (name) { return name === attribute ? value : null; },
+        addEventListener: function (name, handler) { this.handlers[name] = handler; }
+      };
+    }
+    var setup = control('data-operation', 'internet');
+    var unknown = control('data-operation', 'not-a-route');
+    var back = control('data-operation-back', '');
+    var root = {
+      querySelectorAll: function (selector) {
+        if (selector === '[data-operation]') return [setup, unknown];
+        if (selector === '[data-operation-back]') return [back];
+        return [];
+      }
+    };
+    var selected = [];
+    var backCount = 0;
+    var bound = OperationCenter.bind(root, {
+      onSelect: function (id, route) { selected.push(id + ':' + route.step); },
+      onBack: function () { backCount++; }
+    });
+    assertEq(bound, 3, 'two operation buttons and one back button should be bound');
+    setup.handlers.click();
+    unknown.handlers.click();
+    back.handlers.click();
+    assertEq(selected.join(','), 'internet:wan', 'only a supported operation should dispatch');
+    assertEq(backCount, 1, 'back interaction should dispatch exactly once');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
