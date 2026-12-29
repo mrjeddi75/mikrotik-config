@@ -810,3 +810,98 @@ body.wan-router-mode .wan-manual-type { display: none !important; }
   border-right: 3px solid var(--danger, #8b3a32); border-radius: 8px;
   background: #fff; line-height: 1.8; color: var(--ink);
 }
+
+/* Issue #55 — goal-first operation center and contextual advanced controls. */
+body.operation-home .sidebar-steps,
+body.operation-home .wizard-nav,
+body.operation-home .guide-panel,
+body.vpn-operation-mode .sidebar-steps,
+body.vpn-operation-mode .wizard-nav,
+body.vpn-operation-mode .guide-panel {
+  display: none !important;
+}
+body.operation-home .layout,
+body.vpn-operation-mode .layout {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1080px;
+}
+.operation-back {
+  display: inline-flex;
+  margin: 0 0 .85rem;
+}
+.operation-heading { margin-bottom: 1rem; }
+.operation-center {
+  margin: 0 auto 1.25rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+}
+.operation-center-intro { margin-bottom: .85rem; }
+.operation-center-intro h3 { margin: 0 0 .2rem; font-size: 1.02rem; }
+.operation-center-intro p,
+.operation-center-note { color: var(--ink-soft); font-size: .84rem; }
+.operation-center-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+}
+.operation-card {
+  min-width: 0;
+  min-height: 132px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .25rem;
+  padding: .85rem .95rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  text-align: right;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.operation-card:hover,
+.operation-card:focus-visible {
+  border-color: var(--primary);
+  background: #f8fbff;
+  box-shadow: 0 0 0 2px var(--primary-soft);
+  outline: none;
+}
+.operation-card-primary {
+  border-color: var(--primary);
+  background: #f0f6ff;
+}
+.operation-card strong { font-size: .93rem; line-height: 1.65; }
+.operation-card small { color: var(--ink-soft); font-size: .78rem; line-height: 1.75; }
+.operation-icon { font-size: 1.35rem; line-height: 1.3; }
+.operation-center-note { margin: .85rem 0 0; }
+.router-onboarding-heading {
+  margin: .5rem 0 1rem;
+  padding: .7rem .9rem;
+  border-right: 3px solid var(--primary);
+  border-radius: 8px;
+  background: #f8fbff;
+}
+.router-onboarding-heading h3 { margin: 0; font-size: 1rem; }
+.router-onboarding-heading p { color: var(--ink-soft); font-size: .84rem; }
+.step-mode-controls {
+  display: flex;
+  justify-content: flex-start;
+  margin: .25rem 0 1rem;
+}
+.step-mode-controls .btn { font-size: .82rem; }
+
+@media (max-width: 940px) {
+  .operation-center-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  body.operation-home .layout,
+  body.vpn-operation-mode .layout { padding: 0 .45rem; }
+  .operation-center { padding: .75rem; }
+  .operation-center-grid { grid-template-columns: 1fr; gap: .55rem; }
+  .operation-card { min-height: 0; padding: .75rem .85rem; }
+  .operation-back { width: 100%; justify-content: center; }
+}
