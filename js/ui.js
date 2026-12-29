@@ -154,7 +154,8 @@
 
   function ensureStepModeToggle(section) {
     if (!section || document.body.classList.contains('operation-home') ||
-        document.body.classList.contains('vpn-operation-mode')) return;
+        document.body.classList.contains('vpn-operation-mode') ||
+        document.body.classList.contains('operation-tools-mode')) return;
     var row = section.querySelector('.step-mode-controls');
     if (!row) {
       row = document.createElement('div');
@@ -192,12 +193,15 @@
   }
 
   function returnToOperations() {
-    if (state.cfg) collectConfig();
+    if (state.cfg) {
+      collectConfig();
+      S.autosave(state.cfg);
+    }
     hide($('router-onboarding'));
     hide($('vpn-unified-wizard'));
     show($('operation-center'));
     hide($('operation-back'));
-    document.body.classList.remove('vpn-operation-mode');
+    document.body.classList.remove('vpn-operation-mode', 'operation-tools-mode');
     document.body.classList.add('operation-home');
     setStartHeading('چه کاری می‌خواهید انجام دهید؟', 'هدف را انتخاب کنید؛ فقط مسیر و فرم‌های مربوط به همان کار باز می‌شوند.');
     state.steps = computeSteps();
@@ -211,6 +215,7 @@
 
     if (route.kind === 'tools') {
       document.body.classList.remove('operation-home', 'vpn-operation-mode');
+      document.body.classList.add('operation-tools-mode');
       var toolbar = document.querySelector('.toolbar');
       if (toolbar && typeof toolbar.scrollIntoView === 'function') toolbar.scrollIntoView({ behavior: 'smooth', block: 'center' });
       status('ابزارهای ذخیره و بازیابی، ورود و خروج JSON و شروع مجدد در نوار کناری قرار دارند.');
@@ -220,7 +225,7 @@
     collectConfig();
     hide($('operation-center'));
     hide($('vpn-unified-wizard'));
-    document.body.classList.remove('operation-home', 'vpn-operation-mode');
+    document.body.classList.remove('operation-home', 'vpn-operation-mode', 'operation-tools-mode');
     show($('operation-back'));
 
     if (route.kind === 'vpn') {
@@ -247,6 +252,10 @@
     else hide($('router-onboarding'));
 
     applyOnboardingChoices();
+    updateDesignQuestionVisibility();
+    updateExtrasFields();
+    collectConfig();
+    S.autosave(state.cfg);
     state.steps = computeSteps();
     var stepIndex = state.steps.indexOf(route.step || 'start');
     state.stepIndex = stepIndex === -1 ? 0 : stepIndex;
@@ -262,6 +271,11 @@
     });
     var cur = $('step-' + step);
     if (cur) cur.classList.remove('hidden');
+    if (step === 'start' && !document.body.classList.contains('operation-home') &&
+        !document.body.classList.contains('vpn-operation-mode')) {
+      show($('router-onboarding'));
+      hide($('operation-center'));
+    }
     ensureStepModeToggle(cur);
 
     renderStepper();
