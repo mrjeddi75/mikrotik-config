@@ -2425,6 +2425,25 @@
   });
 
 
+  test('VPN Wizard: میزبان فرم‌ها در صورت نبودن به‌صورت امن ساخته می‌شود', function () {
+    var appended = [];
+    var shell = {
+      querySelector: function (selector) {
+        return selector === '#vpn-wizard-panel-host' ? appended.filter(function (el) { return el.id === 'vpn-wizard-panel-host'; })[0] || null : null;
+      },
+      appendChild: function (element) { appended.push(element); return element; }
+    };
+    var host = VPNWizard.ensurePanelHost(shell, {
+      createElement: function (tag) { return { tagName: tag.toUpperCase(), className: '', id: '' }; }
+    });
+    assert(!!host, 'panel host should be created');
+    assertEq(host.id, 'vpn-wizard-panel-host');
+    assertEq(host.className, 'vpn-wizard-panel-host');
+    assertEq(appended.length, 1, 'host should be appended exactly once');
+    assertEq(VPNWizard.ensurePanelHost(shell, { createElement: function () { throw new Error('must reuse existing host'); } }), host,
+      'existing host should be reused');
+  });
+
   test('VPN Wizard: نسخه انتخاب‌شده IPsec و PPTP در مسیر حفظ می‌شود', function () {
     assertEq(VPNWizard.resolve('branch', 'ipsec', '6').version, '6');
     assertEq(VPNWizard.resolve('remote', 'ipsec', '7').version, '7');

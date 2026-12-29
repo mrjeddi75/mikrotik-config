@@ -28,6 +28,19 @@
     return { ok: true, panel: route.panel, version: protocol === 'wireguard' ? '7' : String(version), title: route.title };
   }
 
+  function ensurePanelHost(shell, doc) {
+    if (!shell || typeof shell.querySelector !== 'function' || typeof shell.appendChild !== 'function') return null;
+    var host = shell.querySelector('#vpn-wizard-panel-host');
+    if (host) return host;
+    doc = doc || (typeof document !== 'undefined' ? document : null);
+    if (!doc || typeof doc.createElement !== 'function') return null;
+    host = doc.createElement('div');
+    host.id = 'vpn-wizard-panel-host';
+    host.className = 'vpn-wizard-panel-host';
+    shell.appendChild(host);
+    return host;
+  }
+
   function init() {
     var start = document.getElementById('step-start');
     var firstPanel = document.getElementById('wireguard-pair-tool');
@@ -82,7 +95,7 @@
       '<div class="vpn-wizard-selected" id="vpn-wizard-selected" aria-live="polite"></div>';
 
     var heading = start.querySelector('.wizard-heading');
-    var panelHost = shell.querySelector('#vpn-wizard-panel-host');
+    var panelHost = ensurePanelHost(shell);
     if (!heading || !panelHost) return;
     heading.parentNode.insertBefore(shell, heading.nextSibling);
 
@@ -334,5 +347,5 @@
     applySelection(window.MikroTikVpnWizardInitialState || {});
   }
 
-  return { resolve: resolve, init: init };
+  return { resolve: resolve, ensurePanelHost: ensurePanelHost, init: init };
 });
