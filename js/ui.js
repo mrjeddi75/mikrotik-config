@@ -723,6 +723,12 @@
     A.normalizeLanPorts(state.cfg);
     var selected = state.cfg.lan.ports || [];
     var wanPorts = [val('wan-interface') || state.cfg.wan.interface, val('wan-name') || state.cfg.wan.name];
+    if (checked('multiwan-enabled')) {
+      Array.prototype.forEach.call(document.querySelectorAll('#multiwan-rows [data-field="interface"]'), function (field) {
+        var name = String(field.value || '').trim();
+        if (name && wanPorts.indexOf(name) === -1) wanPorts.push(name);
+      });
+    }
     var names = activeHardwareInterfaces();
     box.innerHTML = '';
     if (!names.length) {
@@ -743,7 +749,7 @@
       cb.disabled = isWan;
       cb.addEventListener('change', onFormChanged);
       label.appendChild(cb);
-      label.appendChild(document.createTextNode(isWan ? ' ' + name + ' — پورت اینترنت (رزرو)' : ' ' + name));
+      label.appendChild(document.createTextNode(isWan ? ' ' + name + ' — پورت WAN (رزرو)' : ' ' + name));
       box.appendChild(label);
     });
     updateLanAssistantSummary();
@@ -2278,7 +2284,7 @@
       });
     });
     $('sel-version').addEventListener('change', updateOnboardingSummary);
-    $('multiwan-enabled').addEventListener('change', function () { updateMultiWanVisibility(); onFormChanged(); });
+    $('multiwan-enabled').addEventListener('change', function () { updateMultiWanVisibility(); renderLanPortChecks(); onFormChanged(); });
     $('multiwan-add').addEventListener('click', function () {
       collectConfig();
       var p = state.cfg.multiWan;
@@ -2304,6 +2310,11 @@
       p.connections.splice(index, 1);
       p.connections.forEach(function (wan, i) { wan.id = 'wan' + (i + 1); wan.priority = i + 1; });
       renderMultiWanRows(p); onFormChanged();
+    });
+    $('multiwan-rows').addEventListener('change', function () {
+      collectConfig();
+      renderLanPortChecks();
+      onFormChanged();
     });
     ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed','lan-camera-internet'].forEach(function(id){
       $(id).addEventListener('change', function(){ applyLanPlanFromForm(); updateLanPlanSummary(); });
