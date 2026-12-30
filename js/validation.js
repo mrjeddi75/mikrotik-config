@@ -5,11 +5,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./hardware-profile.js'), require('./project-model.js'));
+    module.exports = factory(require('./hardware-profile.js'), require('./project-model.js'), require('./wan.js'));
   } else {
-    root.MikroTikValidation = factory(root.MikroTikHardwareProfile, root.MikroTikProjectModel);
+    root.MikroTikValidation = factory(root.MikroTikHardwareProfile, root.MikroTikProjectModel, root.MikroTikWan);
   }
-})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, ProjectModel) {
+})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, ProjectModel, Wan) {
   'use strict';
 
   /* ----------------------------- IPv4 / CIDR ----------------------------- */
@@ -513,9 +513,10 @@
     if (!isValidInterfaceName(wan.name)) {
       out.push(err('wan.name', 'نام اینترفیس WAN (' + (wan.name || 'خالی') + ') نامعتبر است.'));
     }
-    if (wan.connectionMode !== undefined && wan.connectionMode !== 'router' && wan.connectionMode !== 'bridge') {
-      out.push(err('wan.connectionMode', 'حالت مودم باید Router یا Bridge باشد.'));
+    if (wan.connectionMode !== undefined && ['router', 'bridge', 'unknown'].indexOf(wan.connectionMode) === -1) {
+      out.push(err('wan.connectionMode', 'حالت مودم باید Router، Bridge یا «نمی‌دانم» باشد.'));
     }
+    if (wan.connectionMode === 'unknown') out.push(err('wan.connectionMode', 'حالت مودم نامشخص است؛ پیش از تولید خروجی آن را مشخص کنید.'));
     if (wan.connectionMode === 'router' && wan.type !== 'dhcp') {
       out.push(err('wan.type', 'وقتی مودم در حالت Router است، اتصال WAN این ابزار باید DHCP باشد.'));
     }
@@ -709,6 +710,7 @@
     }
 
     checkWan(cfg.wan, out);
+    if (Wan && typeof Wan.validate === 'function') Wan.validate(cfg).forEach(function (issue) { out.push(issue); });
     if (cfg.wan && cfg.wan.connectionMode === 'router') {
       if (!isValidIPv4(cfg.wan.modemIp)) {
         out.push(err('wan.modemIp', 'آدرس مودم معتبر نیست. نمونه: 192.168.1.1'));
