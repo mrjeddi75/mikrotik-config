@@ -2617,6 +2617,29 @@
     assertEq(profile.confirmed, false, 'custom inventory requires verification');
   });
 
+  test('Hardware profile: LTE is valid for WAN but invalid for LAN, VLAN and physical Hotspot roles', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'lte1', type: 'lte', enabled: true },
+      { name: 'ether1', type: 'ethernet', enabled: true }
+    ];
+    profile.confirmed = true;
+    var cfg = {
+      scenario: 'basic',
+      hardware: profile,
+      wan: { interface: 'lte1', name: 'wan' },
+      lan: { ports: ['lte1'] },
+      ports: [],
+      hotspot: { interface: 'lte1' },
+      features: { hotspot: true }
+    };
+    var issues = HardwareProfile.validateConfig(cfg);
+    assert(!hasIssue(issues, 'error', 'wan.interface', 'پروفایل سخت‌افزار'), 'LTE should remain a valid WAN interface');
+    assert(hasIssue(issues, 'error', 'lan.ports.0', 'پروفایل سخت‌افزار'), 'LTE must not be assigned to LAN bridge ports');
+    assert(hasIssue(issues, 'error', 'hotspot.interface', 'پروفایل سخت‌افزار'), 'LTE must not be used as a physical Hotspot port');
+    assertEq(HardwareProfile.available(profile, { types: ['ethernet', 'sfp', 'wireless'] }).join(','), 'ether1');
+  });
+
   test('Hardware profile: WAN, LAN, VLAN and Multi-WAN cannot reference absent or disabled ports', function () {
     var profile = HardwareProfile.createProfile('custom');
     profile.interfaces = [
