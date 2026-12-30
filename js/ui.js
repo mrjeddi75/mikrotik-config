@@ -1863,8 +1863,18 @@
 
   /* ------------------- WireGuard دو روتر: Bootstrap/Finalize ------------------- */
 
+  function vpnFieldValue(id) {
+    var saved = PM && state.cfg ? PM.workspaceField(state.cfg, id) : undefined;
+    return saved === undefined ? val(id) : String(saved === null ? '' : saved);
+  }
+
+  function vpnFieldChecked(id) {
+    var saved = PM && state.cfg ? PM.workspaceField(state.cfg, id) : undefined;
+    return saved === undefined ? checked(id) : saved === true;
+  }
+
   function pairField(id) {
-    return val(id).trim();
+    return vpnFieldValue(id).trim();
   }
 
   function buildWireGuardPairConfig(side) {
@@ -1910,10 +1920,10 @@
     cfg.vpn.localPublicKey = pairField(prefix + 'key');
     cfg.vpn.access.allowedNetworks = pairField(prefix + 'allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
     cfg.vpn.localNetworks = pairField(prefix + 'extra').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
-    cfg.vpn.behindNat = checked('wg-' + side.toLowerCase() + '-behind-nat');
-    cfg.vpn.portForwardConfirmed = checked('wg-' + side.toLowerCase() + '-forwarded');
-    cfg.vpn.cgnat = checked('wg-' + side.toLowerCase() + '-cgnat');
-    return cfg;
+    cfg.vpn.behindNat = vpnFieldChecked('wg-' + side.toLowerCase() + '-behind-nat');
+    cfg.vpn.portForwardConfirmed = vpnFieldChecked('wg-' + side.toLowerCase() + '-forwarded');
+    cfg.vpn.cgnat = vpnFieldChecked('wg-' + side.toLowerCase() + '-cgnat');
+    return PM ? PM.toConfig(cfg) : cfg;
   }
 
   function renderWireGuardPair() {
@@ -2007,29 +2017,29 @@
   function buildWireGuardRoadWarriorConfig() {
     collectConfig();
     var cfg = JSON.parse(JSON.stringify(state.cfg));
-    cfg.routerosVersion = $('sel-version').value;
+    cfg.routerosVersion = state.cfg.routerosVersion;
     cfg.vpn = window.MikroTikVpn.defaultPlan();
     cfg.vpn.enabled = true;
     cfg.vpn.protocol = 'wireguard';
     cfg.vpn.mode = 'road-warrior';
-    cfg.vpn.interfaceName = val('wg-rw-interface').trim();
-    cfg.vpn.listenPort = Number(val('wg-rw-port'));
-    cfg.vpn.tunnelAddress = val('wg-rw-tunnel').trim();
-    cfg.vpn.publicEndpointAddress = val('wg-rw-endpoint').trim();
-    cfg.vpn.wanInterface = val('wg-rw-wan').trim();
-    cfg.vpn.localPublicKey = val('wg-rw-server-key').trim();
-    cfg.vpn.clientDns = val('wg-rw-dns').trim();
-    cfg.vpn.behindNat = checked('wg-rw-behind-nat');
-    cfg.vpn.portForwardConfirmed = checked('wg-rw-forwarded');
-    cfg.vpn.cgnat = checked('wg-rw-cgnat');
-    cfg.vpn.access.allowedNetworks = val('wg-rw-allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
-    cfg.vpn.peers = val('wg-rw-peers').split(/\r?\n/).map(function (line) {
+    cfg.vpn.interfaceName = vpnFieldValue('wg-rw-interface').trim();
+    cfg.vpn.listenPort = Number(vpnFieldValue('wg-rw-port'));
+    cfg.vpn.tunnelAddress = vpnFieldValue('wg-rw-tunnel').trim();
+    cfg.vpn.publicEndpointAddress = vpnFieldValue('wg-rw-endpoint').trim();
+    cfg.vpn.wanInterface = vpnFieldValue('wg-rw-wan').trim();
+    cfg.vpn.localPublicKey = vpnFieldValue('wg-rw-server-key').trim();
+    cfg.vpn.clientDns = vpnFieldValue('wg-rw-dns').trim();
+    cfg.vpn.behindNat = vpnFieldChecked('wg-rw-behind-nat');
+    cfg.vpn.portForwardConfirmed = vpnFieldChecked('wg-rw-forwarded');
+    cfg.vpn.cgnat = vpnFieldChecked('wg-rw-cgnat');
+    cfg.vpn.access.allowedNetworks = vpnFieldValue('wg-rw-allowed').split(',').map(function (item) { return item.trim(); }).filter(Boolean);
+    cfg.vpn.peers = vpnFieldValue('wg-rw-peers').split(/\r?\n/).map(function (line) {
       var parts = line.split('|').map(function (item) { return item.trim(); });
       if (!line.trim()) return null;
       if (parts.length !== 3) throw new Error('هر خط دستگاه باید دقیقاً سه بخش داشته باشد: name|address/32|public-key');
       return { name: parts[0], tunnelAddress: parts[1], publicKey: parts[2] };
     }).filter(Boolean);
-    return cfg;
+    return PM ? PM.toConfig(cfg) : cfg;
   }
 
   function renderWireGuardRoadWarrior() {
@@ -2087,18 +2097,19 @@
   /* ------------------- IPsec/IKEv2 and Legacy PPTP ------------------- */
 
   function renderIpsecPair() {
+    collectConfig();
     var statusBox = $('ipsec-status'), outputBox = $('ipsec-output');
     hide(outputBox); statusBox.textContent = '';
-    function lines(id) { return val(id).split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+    function lines(id) { return vpnFieldValue(id).split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
     function makeSide(side, other) {
       var key = 'ipsec-' + side + '-', p = {
-        protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: val('ipsec-name').trim(),
-        publicEndpointAddress: val(key + 'endpoint').trim(), wanInterface: val(key + 'wan').trim(),
+        protocol: 'ipsec-ikev2', mode: 'site-to-site', ipsecName: vpnFieldValue('ipsec-name').trim(),
+        publicEndpointAddress: vpnFieldValue(key + 'endpoint').trim(), wanInterface: vpnFieldValue(key + 'wan').trim(),
         localNetworks: lines(key + 'local'), remoteNetworks: lines('ipsec-' + other + '-local'),
-        behindNat: checked(key + 'nat'), portForwardConfirmed: checked(key + 'forward'),
-        cgnat: checked(key + 'cgnat'), listenPort: 500
+        behindNat: vpnFieldChecked(key + 'nat'), portForwardConfirmed: vpnFieldChecked(key + 'forward'),
+        cgnat: vpnFieldChecked(key + 'cgnat'), listenPort: 500
       };
-      return { routerosVersion: val(key + 'version'), multiWan: { enabled: false }, vpn: p };
+      return { routerosVersion: vpnFieldValue(key + 'version'), multiWan: { enabled: false }, vpn: p };
     }
     var a = makeSide('a', 'b'), b = makeSide('b', 'a');
     var result = window.MikroTikLegacyVpn.generateIpsecSiteToSitePair(a, b);
@@ -2116,17 +2127,18 @@
 
 
   function renderIpsecRoadWarrior() {
+    collectConfig();
     var statusBox = $('ipsec-rw-status'), outputBox = $('ipsec-rw-output');
     hide(outputBox); statusBox.textContent = '';
     var result = window.MikroTikLegacyVpn.generateIpsecRoadWarriorServer({
-      routerosVersion: val('ipsec-rw-version'), name: val('ipsec-rw-name').trim(),
-      publicEndpointAddress: val('ipsec-rw-endpoint').trim(), wanInterface: val('ipsec-rw-wan').trim(),
-      poolCidr: val('ipsec-rw-pool').trim(), poolStart: val('ipsec-rw-start').trim(),
-      poolEnd: val('ipsec-rw-end').trim(), dns: val('ipsec-rw-dns').trim(),
-      allowedNetworks: val('ipsec-rw-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
-      clients: val('ipsec-rw-clients').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
-      behindNat: checked('ipsec-rw-nat'), portForwardConfirmed: checked('ipsec-rw-forward'),
-      cgnat: checked('ipsec-rw-cgnat')
+      routerosVersion: vpnFieldValue('ipsec-rw-version'), name: vpnFieldValue('ipsec-rw-name').trim(),
+      publicEndpointAddress: vpnFieldValue('ipsec-rw-endpoint').trim(), wanInterface: vpnFieldValue('ipsec-rw-wan').trim(),
+      poolCidr: vpnFieldValue('ipsec-rw-pool').trim(), poolStart: vpnFieldValue('ipsec-rw-start').trim(),
+      poolEnd: vpnFieldValue('ipsec-rw-end').trim(), dns: vpnFieldValue('ipsec-rw-dns').trim(),
+      allowedNetworks: vpnFieldValue('ipsec-rw-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
+      clients: vpnFieldValue('ipsec-rw-clients').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean),
+      behindNat: vpnFieldChecked('ipsec-rw-nat'), portForwardConfirmed: vpnFieldChecked('ipsec-rw-forward'),
+      cgnat: vpnFieldChecked('ipsec-rw-cgnat')
     });
     if (!result.ok) {
       statusBox.textContent = result.error; show(statusBox); return;
@@ -2140,14 +2152,15 @@
   }
 
   function renderPptpLegacy() {
+    collectConfig();
     var statusBox = $('pptp-status'), outputBox = $('pptp-output');
     hide(outputBox); statusBox.textContent = '';
     var result = window.MikroTikLegacyVpn.generatePptpLegacyServer({
-      enabled: checked('pptp-enabled'), acknowledgeInsecure: checked('pptp-enabled'),
-      routerosVersion: val('pptp-version'), wanInterface: val('pptp-wan').trim(),
-      username: val('pptp-user').trim(), localAddress: val('pptp-local').trim(),
-      remoteAddress: val('pptp-remote').trim(),
-      allowedNetworks: val('pptp-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean)
+      enabled: vpnFieldChecked('pptp-enabled'), acknowledgeInsecure: vpnFieldChecked('pptp-enabled'),
+      routerosVersion: vpnFieldValue('pptp-version'), wanInterface: vpnFieldValue('pptp-wan').trim(),
+      username: vpnFieldValue('pptp-user').trim(), localAddress: vpnFieldValue('pptp-local').trim(),
+      remoteAddress: vpnFieldValue('pptp-remote').trim(),
+      allowedNetworks: vpnFieldValue('pptp-networks').split(/\\r?\\n/).map(function (x) { return x.trim(); }).filter(Boolean)
     });
     if (!result.ok) {
       statusBox.textContent = result.error; show(statusBox); return;
