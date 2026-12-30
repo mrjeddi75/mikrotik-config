@@ -5,11 +5,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory();
+    module.exports = factory(require('./hardware-profile.js'));
   } else {
-    root.MikroTikValidation = factory();
+    root.MikroTikValidation = factory(root.MikroTikHardwareProfile);
   }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (HardwareProfile) {
   'use strict';
 
   /* ----------------------------- IPv4 / CIDR ----------------------------- */
@@ -580,6 +580,16 @@
     }
     if (cfg.routerosVersion !== '6' && cfg.routerosVersion !== '7') {
       out.push(err('routerosVersion', 'نسخه‌ی RouterOS باید 6 یا 7 باشد.'));
+    }
+    // Hardware inventory is optional only for legacy/imported test fixtures.
+    // The browser UI attaches a profile to every new project; once present it is
+    // authoritative for all physical interface selections.
+    if (cfg.hardware) {
+      if (!HardwareProfile || typeof HardwareProfile.validateConfig !== 'function') {
+        out.push(err('hardware', 'ماژول پروفایل سخت‌افزار بارگذاری نشده است.'));
+      } else {
+        HardwareProfile.validateConfig(cfg).forEach(function (issue) { out.push(issue); });
+      }
     }
 
     checkOptionalBoolean(cfg.dns, 'allowRemote', 'dns.allowRemote', out, 'دسترسی DNS از راه دور');
