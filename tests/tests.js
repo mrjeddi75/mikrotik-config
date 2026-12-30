@@ -18,6 +18,7 @@
   var OperationCenter = isNode ? require('../js/operation-center.js') : window.MikroTikOperationCenter;
   var HardwareProfile = isNode ? require('../js/hardware-profile.js') : window.MikroTikHardwareProfile;
   var MultiWan = isNode ? require('../js/multiwan.js') : window.MikroTikMultiWan;
+  var Wan = isNode ? require('../js/wan.js') : window.MikroTikWan;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -2754,6 +2755,137 @@
     var plan = MultiWan.defaultPlan();
     assertEq(plan.connections[0].interface, '');
     assertEq(plan.connections[1].interface, '');
+  });
+
+  /* ========================= Phase 6 — WAN Wizard ========================= */
+
+  test('WAN topology switch preserves PPPoE data when moving Router and Bridge', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge';
+    cfg.wan.type = 'pppoe';
+    cfg.wan.pppoeUser = 'isp-user';
+    cfg.wan.pppoeService = 'internet';
+    A.applyWanTopology(cfg, 'router', '192.168.1.1', 24);
+    assertEq(cfg.wan.type, 'dhcp');
+    assertEq(cfg.wan.lastBridgeType, 'pppoe');
+    assertEq(cfg.wan.pppoeUser, 'isp-user');
+    A.applyWanTopology(cfg, 'bridge', '192.168.1.1', 24);
+    assertEq(cfg.wan.type, 'pppoe');
+    assertEq(cfg.wan.pppoeService, 'internet');
+  });
+
+  test('WAN Wizard blocks unknown modem topology and unknown service type', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'unknown';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.connectionMode', 'مشخص'), 'unknown topology must block generation');
+    cfg.wan.connectionMode = 'bridge';
+    cfg.wan.type = 'unknown';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.type', 'مشخص'), 'unknown service type must block generation');
+  });
+
+  test('WAN media is inferred from the selected hardware profile', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge';
+    cfg.wan.interface = 'lte1';
+    cfg.wan.name = 'lte1';
+    cfg.wan.type = 'dhcp';
+    cfg.wan.lte = { apn: 'internet', allowRoaming: false, useNetworkApn: false };
+    cfg.lan.ports = ['ether1'];
+    cfg.hardware = HardwareProfile.createProfile('custom');
+    cfg.hardware.interfaces = [
+      { name: 'lte1', type: 'lte', enabled: true },
+      { name: 'ether1', type: 'ethernet', enabled: true }
+    ];
+    cfg.hardware.confirmed = true;
+    assertEq(Wan.inferMedium(cfg.wan, cfg.hardware), 'lte');
+    noErrors(V.validateProject(cfg), 'LTE medium inferred from hardware');
+    cfg.wan.medium = 'wireless';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.medium', 'پروفایل'), 'medium mismatch must be blocked');
+  });
+
+  test('WAN LTE generation applies APN route settings and does not create an Ethernet DHCP client', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.routerosVersion = '7';
+    cfg.wan.connectionMode = 'bridge';
+    cfg.wan.interface = 'lte1'; cfg.wan.name = 'lte1';
+    cfg.wan.medium = 'lte'; cfg.wan.type = 'dhcp';
+    cfg.wan.lte = { apn: 'internet', allowRoaming: true, useNetworkApn: false };
+    var out = G.generateProject(cfg).rsc;
+    assert(out.indexOf('/interface lte apn add name=wan-apn-profile apn="internet"') !== -1);
+    assert(out.indexOf('default-route-distance=1 use-peer-dns=yes') !== -1);
+    assert(out.indexOf('/ip dhcp-client add interface=lte1') === -1);
+    assert(out.indexOf('out-interface=lte1') !== -1, 'NAT must use LTE as the egress interface');
+  });
+
+  test('WAN LTE requires a manual APN on RouterOS v6 and rejects Static addressing', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.routerosVersion = '6'; cfg.wan.connectionMode = 'bridge';
+    cfg.wan.interface = 'lte1'; cfg.wan.name = 'lte1'; cfg.wan.medium = 'lte'; cfg.wan.type = 'dhcp';
+    cfg.wan.lte = { apn: '', allowRoaming: false, useNetworkApn: true };
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.lte.apn', 'APN'), 'v6 LTE must require a manual APN');
+    cfg.wan.lte = { apn: 'mcinet', allowRoaming: false, useNetworkApn: false };
+    cfg.wan.type = 'static';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.type', 'LTE'), 'static IP over LTE is not supported in this workflow');
+  });
+
+  test('WAN VLAN creates a separate L3 interface used by DHCP and NAT', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge'; cfg.wan.interface = 'ether1'; cfg.wan.name = 'wan';
+    cfg.wan.vlan = { enabled: true, id: 35, name: 'wan-vlan' };
+    cfg.wan.type = 'dhcp';
+    var out = G.generateProject(cfg).rsc;
+    assert(out.indexOf('/interface vlan add name=wan-vlan vlan-id=35 interface=wan') !== -1);
+    assert(out.indexOf('/ip dhcp-client add interface=wan-vlan') !== -1);
+    assert(out.indexOf('out-interface=wan-vlan') !== -1, 'NAT must use the WAN VLAN interface');
+    cfg.wan.vlan.id = 4095;
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.vlan.id', '2 تا 4094'), 'invalid WAN VLAN must block generation');
+  });
+
+  test('WAN PPPoE over VLAN uses the VLAN L3 interface and never writes a password', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge'; cfg.wan.interface = 'ether1'; cfg.wan.name = 'wan';
+    cfg.wan.vlan = { enabled: true, id: 10, name: 'wan-vlan' };
+    cfg.wan.type = 'pppoe'; cfg.wan.pppoeUser = 'isp-user';
+    var out = G.generateProject(cfg).rsc;
+    assert(out.indexOf('pppoe-out1 interface=wan-vlan user="isp-user"') !== -1);
+    assert(out.indexOf('password=') === -1, 'password must never be embedded');
+    assert(out.indexOf('out-interface=pppoe-out1') !== -1, 'NAT must use PPPoE rather than its parent VLAN');
+  });
+
+  test('WAN Wireless Station supports legacy and v7 wifi stacks without collecting secrets', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge'; cfg.wan.interface = 'wlan1'; cfg.wan.name = 'wan-wifi';
+    cfg.wan.medium = 'wireless'; cfg.wan.type = 'dhcp';
+    cfg.wan.wireless = { driver: 'legacy', ssid: 'ISP-WiFi', security: 'wpa2-psk' };
+    var legacy = G.generateProject(cfg).rsc;
+    assert(legacy.indexOf('/interface wireless set [find name=wlan1] name=wan-wifi') !== -1);
+    assert(legacy.indexOf('mode=station ssid="ISP-WiFi"') !== -1);
+    assert(legacy.indexOf('REPLACE_WIFI_PASSPHRASE') !== -1);
+    assert(legacy.indexOf('password=') === -1);
+    cfg.routerosVersion = '7'; cfg.wan.wireless.driver = 'wifi';
+    var modern = G.generateProject(cfg).rsc;
+    assert(modern.indexOf('/interface wifi set [find name=wan-wifi] configuration.mode=station') !== -1);
+    cfg.routerosVersion = '6';
+    assert(hasIssue(V.validateProject(cfg), 'error', 'wan.wireless.driver', 'v7'), 'wifi stack must be blocked on RouterOS v6');
+  });
+
+  test('WAN route distance is applied to DHCP, PPPoE and Static default routes', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge'; cfg.wan.routeDistance = 7; cfg.wan.type = 'dhcp';
+    assert(G.generateProject(cfg).rsc.indexOf('default-route-distance=7') !== -1);
+    cfg.wan.type = 'pppoe'; cfg.wan.pppoeUser = 'isp-user';
+    assert(G.generateProject(cfg).rsc.indexOf('default-route-distance=7') !== -1);
+    cfg.wan.type = 'static'; cfg.wan.ip = '203.0.113.10/24'; cfg.wan.gateway = '203.0.113.1';
+    assert(G.generateProject(cfg).rsc.indexOf('gateway=203.0.113.1 distance=7') !== -1);
+  });
+
+  test('WAN rollback and connection diagnostics are included separately from full setup', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge'; cfg.wan.type = 'pppoe'; cfg.wan.pppoeUser = 'isp-user';
+    var result = G.generateProject(cfg);
+    assert(result.wanRollback.indexOf('/interface pppoe-client remove') !== -1);
+    assert(result.wanTroubleshooting.indexOf('/ip route print detail') !== -1);
+    assert(result.wanTroubleshooting.indexOf('/ping 1.1.1.1 count=4') !== -1);
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
