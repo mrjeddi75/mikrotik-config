@@ -995,7 +995,10 @@
     if (lteFields) { if (medium === 'lte') show(lteFields); else hide(lteFields); }
     if (wifiFields) { if (medium === 'wireless') show(wifiFields); else hide(wifiFields); }
     var networkApn = $('wan-lte-network-apn');
-    if (networkApn) networkApn.disabled = String($('sel-version').value) !== '7';
+    if (networkApn) {
+      networkApn.disabled = String($('sel-version').value) !== '7';
+      if (networkApn.disabled) networkApn.checked = false;
+    }
 
     var summary = $('wan-medium-summary');
     if (summary) {
@@ -1308,6 +1311,8 @@
     renderHardwareProfile();
     renderInterfaceDatalist();
     renderWanInterfaceOptions();
+    if (Wan) state.cfg.wan.medium = Wan.inferMedium(state.cfg.wan, state.cfg.hardware);
+    if (state.cfg.wan.medium !== 'ethernet' && state.cfg.wan.connectionMode === 'router') state.cfg.wan.connectionMode = 'bridge';
     var onboarding = A.resolveOnboarding(state.cfg, { profile: state.profile, level: state.level, mode: state.mode });
     state.profile = onboarding.profile;
     state.level = onboarding.level;
