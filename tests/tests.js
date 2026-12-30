@@ -17,6 +17,7 @@
   var VPNWizard = isNode ? require('../js/vpn-wizard.js') : window.MikroTikVpnWizard;
   var OperationCenter = isNode ? require('../js/operation-center.js') : window.MikroTikOperationCenter;
   var HardwareProfile = isNode ? require('../js/hardware-profile.js') : window.MikroTikHardwareProfile;
+  var MultiWan = isNode ? require('../js/multiwan.js') : window.MikroTikMultiWan;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -2658,7 +2659,7 @@
   });
 
   test('Multi-WAN defaults do not assume ether1 or ether6', function () {
-    var plan = require('../js/multiwan.js').defaultPlan();
+    var plan = MultiWan.defaultPlan();
     assertEq(plan.connections[0].interface, '');
     assertEq(plan.connections[1].interface, '');
   });
