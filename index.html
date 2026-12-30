@@ -114,8 +114,35 @@
             <p>اول نسخه و نوع استفاده را مشخص کنید؛ سپس تنظیمات مرتبط را مرحله‌به‌مرحله انجام می‌دهیم.</p>
           </div>
 
+        <section class="onboarding-block hardware-profile-block" id="hardware-profile-block">
+          <h3><span class="question-number">۱</span> شناخت سخت‌افزار روتر</h3>
+          <p class="hint">مدل روتر را انتخاب کنید یا پورت‌ها را دستی وارد کنید. این فهرست باید با بخش Interfaces در WinBox/RouterOS تطبیق داشته باشد؛ انتخاب مدل به معنی تعیین خودکار WAN یا LAN نیست.</p>
+          <div class="form-row">
+            <label for="hardware-model">مدل سخت‌افزار</label>
+            <select id="hardware-model" class="onboarding-select">
+              <option value="custom">سخت‌افزار دیگر / تعریف دستی</option>
+              <option value="hex-rb750gr3">MikroTik hEX (RB750Gr3)</option>
+              <option value="hex-s-rb760igs">MikroTik hEX S (RB760iGS)</option>
+              <option value="hap-ac2">MikroTik hAP ac² (RBD52G)</option>
+              <option value="rb4011">MikroTik RB4011iGS+RM</option>
+              <option value="ccr2004-16g-2splus">MikroTik CCR2004-16G-2S+</option>
+            </select>
+          </div>
+          <div class="hardware-interfaces-heading">
+            <strong>اینترفیس‌های موجود</strong>
+            <button type="button" class="btn btn-small btn-ghost" id="btn-add-hardware-interface">＋ افزودن اینترفیس</button>
+          </div>
+          <div id="hardware-interfaces" class="hardware-interfaces" aria-live="polite"></div>
+          <label class="check-label hardware-confirm-label">
+            <input type="checkbox" id="hardware-confirmed">
+            نام و نوع همه پورت‌ها را با روتر واقعی بررسی کردم و این پروفایل را تأیید می‌کنم.
+          </label>
+          <p id="hardware-profile-status" class="hardware-profile-status" role="status" aria-live="polite">ابتدا مدل یا اینترفیس‌های واقعی را مشخص کنید.</p>
+          <small class="hint">نمونه نام‌ها: ether1، sfp1، sfp-sfpplus1، wlan1 و lte1. نام‌ها قابل ویرایش‌اند؛ پورت غیرفعال یا ناموجود را از دسترس خارج کنید.</small>
+        </section>
+
         <div class="onboarding-block">
-          <h3><span class="question-number">۱</span> نسخه RouterOS</h3>
+          <h3><span class="question-number">۲</span> نسخه RouterOS</h3>
           <div class="form-row">
             <select id="sel-version" aria-label="نسخه RouterOS" class="onboarding-select">
               <option value="7">RouterOS نسخه ۷</option>
@@ -125,7 +152,7 @@
         </div>
 
         <div class="onboarding-block">
-          <h3><span class="question-number">۲</span> نوع استفاده از روتر</h3>
+          <h3><span class="question-number">۳</span> نوع استفاده از روتر</h3>
           <div class="choice-grid" id="profile-choices">
             <button type="button" class="choice-card selected" data-profile="home">
               <span class="choice-icon">⌂</span><strong>خانه</strong><small>شبکه شخصی و اینترنت</small>
@@ -179,9 +206,9 @@
             <small class="hint">در حالت خاموش، دسترسی مستقیم دوربین‌ها به اینترنت مسدود می‌ماند.</small>
           </div>
           <div class="form-row hidden" id="design-available-ports-row">
-            <label for="design-available-ports">نام پورت‌های آزاد LAN روتر</label>
-            <input id="design-available-ports" type="text" placeholder="مثلاً ether2, ether3, ether4">
-            <small class="hint">نام پورت‌ها را مطابق مدل واقعی روتر و بدون پورت WAN وارد کنید. برای طرح چندشبکه‌ای این اطلاعات لازم است.</small>
+            <label for="design-available-ports">نام پورت‌های آزاد LAN مطابق پروفایل سخت‌افزار</label>
+            <input id="design-available-ports" type="text" list="iface-options" placeholder="نام پورت‌ها را از فهرست سخت‌افزار انتخاب کنید">
+            <small class="hint">فقط پورت‌هایی را وارد کنید که در پروفایل سخت‌افزار ثبت شده‌اند و واقعاً برای LAN آزاد هستند. ترتیب آن‌ها در طرح پیشنهادی استفاده می‌شود.</small>
           </div>
           <div class="checkbox-grid design-needs-options">
             <label class="check-label"><input type="checkbox" id="design-remote-management"> نیاز به مدیریت امن از راه دور دارم</label>
@@ -219,7 +246,7 @@
               <input id="wg-a-interface" type="text" value="wireguard1" placeholder="wg-site-a">
               <small class="hint">نام باید روی روتر A آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
               <label for="wg-a-wan">پورت فیزیکی WAN</label>
-              <input id="wg-a-wan" type="text" placeholder="ether1">
+              <input id="wg-a-wan" type="text" list="iface-options" placeholder="اینترفیس WAN روتر A">
               <label for="wg-a-port">پورت UDP</label>
               <input id="wg-a-port" type="number" min="1" max="65535" value="51820">
               <label for="wg-a-lan">آدرس LAN روتر با Prefix</label>
@@ -245,7 +272,7 @@
               <input id="wg-b-interface" type="text" value="wireguard1" placeholder="wg-site-b">
               <small class="hint">نام باید روی روتر B آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
               <label for="wg-b-wan">پورت فیزیکی WAN</label>
-              <input id="wg-b-wan" type="text" placeholder="ether1">
+              <input id="wg-b-wan" type="text" list="iface-options" placeholder="اینترفیس WAN روتر B">
               <label for="wg-b-port">پورت UDP</label>
               <input id="wg-b-port" type="number" min="1" max="65535" value="51820">
               <label for="wg-b-lan">آدرس LAN روتر با Prefix</label>
@@ -359,7 +386,7 @@
               <h4>Router A</h4>
               <label for="ipsec-a-version">نسخه RouterOS</label><select id="ipsec-a-version"><option value="6">6</option><option value="7" selected>7</option></select>
               <label for="ipsec-a-endpoint">IPv4 عمومی</label><input id="ipsec-a-endpoint" placeholder="203.0.113.10">
-              <label for="ipsec-a-wan">WAN Interface</label><input id="ipsec-a-wan" value="ether1">
+              <label for="ipsec-a-wan">WAN Interface</label><input id="ipsec-a-wan" list="iface-options" placeholder="اینترفیس WAN روتر A">
               <label for="ipsec-a-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-a-local" rows="3" placeholder="192.168.10.0/24"></textarea>
               <label class="check-label"><input type="checkbox" id="ipsec-a-nat"> پشت NAT بالادست است</label>
               <label class="check-label"><input type="checkbox" id="ipsec-a-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
@@ -369,7 +396,7 @@
               <h4>Router B</h4>
               <label for="ipsec-b-version">نسخه RouterOS</label><select id="ipsec-b-version"><option value="6">6</option><option value="7" selected>7</option></select>
               <label for="ipsec-b-endpoint">IPv4 عمومی</label><input id="ipsec-b-endpoint" placeholder="198.51.100.20">
-              <label for="ipsec-b-wan">WAN Interface</label><input id="ipsec-b-wan" value="ether1">
+              <label for="ipsec-b-wan">WAN Interface</label><input id="ipsec-b-wan" list="iface-options" placeholder="اینترفیس WAN روتر B">
               <label for="ipsec-b-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-b-local" rows="3" placeholder="192.168.20.0/24"></textarea>
               <label class="check-label"><input type="checkbox" id="ipsec-b-nat"> پشت NAT بالادست است</label>
               <label class="check-label"><input type="checkbox" id="ipsec-b-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
@@ -395,7 +422,7 @@
               <label for="ipsec-rw-version">RouterOS</label><select id="ipsec-rw-version"><option value="6">6</option><option value="7" selected>7</option></select>
               <label for="ipsec-rw-name">شناسه سرویس</label><input id="ipsec-rw-name" value="ike2-rw">
               <label for="ipsec-rw-endpoint">IP عمومی یا نام DNS گواهی سرور</label><input id="ipsec-rw-endpoint" placeholder="vpn.example.com">
-              <label for="ipsec-rw-wan">WAN Interface</label><input id="ipsec-rw-wan" value="ether1">
+              <label for="ipsec-rw-wan">WAN Interface</label><input id="ipsec-rw-wan" list="iface-options" placeholder="اینترفیس فیزیکی WAN">
               <label for="ipsec-rw-pool">Pool CIDR اختصاصی VPN</label><input id="ipsec-rw-pool" value="10.77.0.0/24">
               <label for="ipsec-rw-start">شروع بازه کلاینت‌ها</label><input id="ipsec-rw-start" value="10.77.0.10">
               <label for="ipsec-rw-end">پایان بازه کلاینت‌ها</label><input id="ipsec-rw-end" value="10.77.0.50">
@@ -424,7 +451,7 @@
           <div class="form-grid">
             <section class="form-row">
               <label for="pptp-version">RouterOS</label><select id="pptp-version"><option value="6">6</option><option value="7" selected>7</option></select>
-              <label for="pptp-wan">WAN Interface</label><input id="pptp-wan" value="ether1">
+              <label for="pptp-wan">WAN Interface</label><input id="pptp-wan" list="iface-options" placeholder="اینترفیس فیزیکی WAN">
               <label for="pptp-user">نام کاربر</label><input id="pptp-user" value="legacy-user">
               <label for="pptp-local">Local Address (سمت روتر)</label><input id="pptp-local" value="10.99.0.1">
               <label for="pptp-remote">Remote Address (کلاینت)</label><input id="pptp-remote" value="10.99.0.2">
@@ -492,8 +519,8 @@
           </div>
           <div class="form-row">
             <label for="wan-interface">کدام پورت به مودم/اینترنت وصل است؟</label>
-            <input id="wan-interface" list="iface-options" dir="ltr" placeholder="ether1" autocomplete="off">
-            <small class="hint">معمولاً پورت اول (ether1) که کابل مودم یا ورودی اپراتور به آن وصل است.</small>
+            <input id="wan-interface" list="iface-options" dir="ltr" placeholder="نام پورت اینترنت را پس از شناسایی سخت‌افزار انتخاب کنید" autocomplete="off">
+            <small class="hint">پورتی را انتخاب کنید که کابل مودم یا ورودی اپراتور واقعاً به آن وصل است؛ هیچ پورت پیش‌فرضی به‌عنوان WAN فرض نمی‌شود.</small>
           </div>
           <div class="form-row">
             <label for="wan-name">برای این پورت چه نامی بگذاریم؟</label>
@@ -542,7 +569,7 @@
         </div>
         </div>
         <div id="multiwan-fields" class="hidden">
-          <div class="info-box"><strong>حالت Failover:</strong> ترتیب اولویت را با عدد ۱ برای خط اصلی و اعداد بعدی برای خطوط پشتیبان مشخص کنید. مقصد Ping هر WAN باید متفاوت و از اینترنت همان خط قابل دسترسی باشد. نام پورت‌ها باید با سخت‌افزار واقعی روتر شما مطابقت داشته باشد؛ ether6 فقط مقدار پیشنهادی اولیه است. پورت WAN نباید هم‌زمان عضو Bridge یا VLANهای شبکه داخلی باشد.</div>
+          <div class="info-box"><strong>حالت Failover:</strong> ترتیب اولویت را با عدد ۱ برای خط اصلی و اعداد بعدی برای خطوط پشتیبان مشخص کنید. مقصد Ping هر WAN باید متفاوت و از اینترنت همان خط قابل دسترسی باشد. برای هر خط، اینترفیس فیزیکی را از پروفایل سخت‌افزار انتخاب کنید. پورت WAN نباید هم‌زمان عضو Bridge یا VLANهای شبکه داخلی باشد.</div>
           <div id="multiwan-rows"></div>
           <button type="button" class="btn btn-small btn-ghost" id="multiwan-add">افزودن WAN</button>
           <div class="form-grid">
@@ -712,7 +739,7 @@
         <div class="form-grid">
           <div class="form-row">
             <label for="hs-interface">اینترفیس هات‌اسپات</label>
-            <input id="hs-interface" list="iface-options" dir="ltr" placeholder="ether5">
+            <input id="hs-interface" list="iface-options" dir="ltr" placeholder="اینترفیس کاربران یا Bridge مربوط به Hotspot">
             <small class="hint">پورت یا بریجی که کاربران به آن وصل می‌شوند.</small>
           </div>
           <div class="form-row">
@@ -955,23 +982,12 @@
     <p class="footer-note">هیچ داده‌ای به بیرون از مرورگر شما ارسال نمی‌شود.</p>
   </footer>
 
-  <!-- فهرست نام‌های رایج اینترفیس -->
-  <datalist id="iface-options">
-    <option value="ether1"></option>
-    <option value="ether2"></option>
-    <option value="ether3"></option>
-    <option value="ether4"></option>
-    <option value="ether5"></option>
-    <option value="ether6"></option>
-    <option value="ether7"></option>
-    <option value="ether8"></option>
-    <option value="sfp-sfpplus1"></option>
-    <option value="wlan1"></option>
-    <option value="bridge1"></option>
-  </datalist>
+  <!-- گزینه‌های Interface از Hardware Profile تأییدشده ساخته می‌شوند. -->
+  <datalist id="iface-options"></datalist>
 
   <script src="js/vpn.js"></script>
   <script src="js/legacy-vpn.js"></script>
+  <script src="js/hardware-profile.js"></script>
   <script src="js/validation.js"></script>
   <script src="js/multiwan.js"></script>
   <script src="js/generator.js"></script>

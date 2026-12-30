@@ -16,6 +16,8 @@
   var LegacyVPN = isNode ? require('../js/legacy-vpn.js') : window.MikroTikLegacyVpn;
   var VPNWizard = isNode ? require('../js/vpn-wizard.js') : window.MikroTikVpnWizard;
   var OperationCenter = isNode ? require('../js/operation-center.js') : window.MikroTikOperationCenter;
+  var HardwareProfile = isNode ? require('../js/hardware-profile.js') : window.MikroTikHardwareProfile;
+  var MultiWan = isNode ? require('../js/multiwan.js') : window.MikroTikMultiWan;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -1701,9 +1703,11 @@
     noErrors(MW.validate(plan, '7'), 'disabled plan');
   });
 
-  test('Phase 4 accepts a valid two-DHCP failover model', function () {
+  test('Phase 4 accepts a valid two-DHCP failover model with explicitly selected interfaces', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
-    noErrors(MW.validate(plan, '7'), 'two DHCP WANs');
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
+    noErrors(MW.validate(plan, '7'), 'two DHCP WANs with explicit ports');
   });
 
   test('Phase 4 rejects fewer than two and more than four WANs', function () {
@@ -1717,6 +1721,8 @@
 
   test('Phase 4 rejects duplicate interfaces, names, targets and priorities', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[1].interface = plan.connections[0].interface;
     plan.connections[1].name = plan.connections[0].name;
     plan.connections[1].checkTarget = plan.connections[0].checkTarget;
@@ -1730,6 +1736,8 @@
 
   test('Phase 4 validates Static WAN subnet and gateway relationship', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.2/24'; plan.connections[0].gateway = '203.0.113.1';
     noErrors(MW.validate(plan, '7'), 'valid static WAN');
     plan.connections[0].gateway = '198.51.100.1';
@@ -1738,6 +1746,8 @@
 
   test('Phase 4 requires PPPoE username but never asks for a password', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[0].type = 'pppoe'; plan.connections[0].pppoeUser = '';
     assert(hasIssue(MW.validate(plan, '7'), 'error', '.pppoeUser', 'نام کاربری'), 'empty PPPoE username');
     plan.connections[0].pppoeUser = 'subscriber@example';
@@ -1768,6 +1778,8 @@
   test('Phase 4 generator: DHCP WANs use lease-bound probe routes and recursive failover defaults', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     assert(r.indexOf('add-default-route=no') !== -1, 'DHCP must not create competing dynamic default routes');
     assert(r.indexOf('gateway=$"gateway-address" scope=10') !== -1, 'DHCP lease script must bind probe route to its own gateway');
@@ -1779,6 +1791,8 @@
   test('Phase 4 generator: Static and PPPoE WANs create interface-bound probe routes', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[0].type = 'static';
     cfg.multiWan.connections[0].ip = '203.0.113.2/24';
     cfg.multiWan.connections[0].gateway = '203.0.113.1';
@@ -1793,6 +1807,8 @@
   test('Phase 4 generator: NAT and WAN interface list include every failover egress', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[1].type = 'pppoe';
     cfg.multiWan.connections[1].pppoeUser = 'backup-user';
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
@@ -1805,6 +1821,8 @@
   test('Phase 4 project validation blocks invalid enabled Multi-WAN plans', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[1].interface = cfg.multiWan.connections[0].interface;
     assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'نمی‌تواند'), 'project validation must include Multi-WAN errors');
   });
@@ -1813,6 +1831,8 @@
     var cfg = T.defaultConfig('basic');
     cfg.routerosVersion = '6';
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     assert(r.indexOf('/routing/settings set') === -1, 'v7 routing settings must not be emitted on v6');
     assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'recursive route must exist on v6');
@@ -1822,6 +1842,7 @@
   test('Phase 4 rejects WAN interfaces that are also assigned to LAN ports', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
     cfg.multiWan.connections[1].interface = 'ether3';
     assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'هم‌زمان در شبکه LAN'), 'WAN/LAN port overlap must be blocked');
   });
@@ -1831,16 +1852,21 @@
     assert(hasIssue(MW.validate(plan, '7'), 'error', 'healthCheck.timeout', 'بین 1ms تا 1s'), 'unsupported timeout should be rejected');
   });
 
-  test('Phase 4 default WAN backup port does not collide with default LAN ports', function () {
-    var cfg = T.defaultConfig('basic');
-    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
-    var issues = V.validateProject(cfg).filter(function (e) { return e.field.indexOf('multiWan') === 0 && e.level === 'error'; });
-    assertEq(issues.length, 0, 'default Multi-WAN port mapping');
+  test('Phase 4 Multi-WAN defaults leave physical port assignment to the hardware profile', function () {
+    var plan = MW.defaultPlan();
+    assertEq(plan.connections[0].interface, '', 'primary WAN must not assume ether1');
+    assertEq(plan.connections[1].interface, '', 'backup WAN must not assume ether6');
+    plan.enabled = true;
+    var issues = MW.validate(plan, '7');
+    assert(hasIssue(issues, 'error', 'connections.0.interface', 'انتخاب'), 'primary WAN port must be selected by the user');
+    assert(hasIssue(issues, 'error', 'connections.1.interface', 'انتخاب'), 'backup WAN port must be selected by the user');
   });
 
   test('Phase 4 Multi-WAN applies guest and port-forward rules to all WANs', function () {
     var cfg = T.defaultConfig('vlan-guest');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.extras.portForward = { enabled: true, hairpin: false, rules: [
       { name: 'web', protocol: 'tcp', dstPort: '8080', toIp: '192.168.10.10', toPort: '80' }
     ] };
@@ -1853,6 +1879,8 @@
   test('Phase 4 rejects Static WAN subnet overlap with LAN and another WAN', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[0].type = 'static';
     cfg.multiWan.connections[0].ip = '192.168.1.2/24';
     cfg.multiWan.connections[0].gateway = '192.168.1.254';
@@ -1870,6 +1898,8 @@
 
   test('Phase 4 rejects Static WAN network and broadcast addresses', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.0/24'; plan.connections[0].gateway = '203.0.113.1';
     assert(hasIssue(MW.validate(plan, '7'), 'error', '.ip', 'Network یا Broadcast'), 'network address must be rejected');
     plan.connections[0].ip = '203.0.113.255/24';
@@ -2513,6 +2543,217 @@
     back.handlers.click();
     assertEq(selected.join(','), 'internet:wan', 'only a supported operation should dispatch');
     assertEq(backCount, 1, 'back interaction should dispatch exactly once');
+  });
+
+
+  test('Hardware profile: مدل‌های آماده تعداد و نوع اینترفیس واقعی متفاوت دارند', function () {
+    var hex = HardwareProfile.getModel('hex-rb750gr3');
+    var hexS = HardwareProfile.getModel('hex-s-rb760igs');
+    var hap = HardwareProfile.getModel('hap-ac2');
+    var rb4011 = HardwareProfile.getModel('rb4011');
+    var ccr = HardwareProfile.getModel('ccr2004-16g-2splus');
+    assertEq(hex.interfaces.length, 5, 'hEX must expose five Ethernet ports');
+    assertEq(hexS.interfaces.filter(function (p) { return p.type === 'sfp'; }).length, 1, 'hEX S must expose one SFP port');
+    assertEq(hap.interfaces.filter(function (p) { return p.type === 'wireless'; }).length, 2, 'hAP ac2 must expose two editable wireless interfaces');
+    assertEq(rb4011.interfaces.filter(function (p) { return p.type === 'ethernet'; }).length, 10, 'RB4011 must expose ten Ethernet ports');
+    assertEq(ccr.interfaces.length, 18, 'CCR2004-16G-2S+ must expose 16 Ethernet and two SFP+ ports');
+  });
+
+  test('Hardware profile: نام‌های SFP متفاوت و نوع LTE در پروفایل دستی حفظ می‌شوند', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'sfp1', type: 'sfp', enabled: true },
+      { name: 'sfp-sfpplus1', type: 'sfp', enabled: true },
+      { name: 'lte1', type: 'lte', enabled: true }
+    ];
+    profile.confirmed = true;
+    assertEq(HardwareProfile.available(profile).join(','), 'sfp1,sfp-sfpplus1,lte1');
+    assertEq(HardwareProfile.inferType('sfp1'), 'sfp');
+    assertEq(HardwareProfile.inferType('sfp-sfpplus1'), 'sfp');
+    assertEq(HardwareProfile.inferType('lte1'), 'lte');
+    assertEq(HardwareProfile.validateProfile(profile).length, 0, 'custom inventory should validate');
+  });
+
+  test('Hardware profile: duplicate and invalid interface names are rejected', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.confirmed = true;
+    profile.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'ETHER1', type: 'ethernet', enabled: true },
+      { name: 'bad/name', type: 'ethernet', enabled: true }
+    ];
+    var issues = HardwareProfile.validateProfile(profile);
+    assert(issues.some(function (item) { return item.field.indexOf('hardware.interfaces') === 0 && item.message.indexOf('تکراری') !== -1; }),
+      'case-insensitive duplicate names should be rejected');
+    assert(issues.some(function (item) { return item.message.indexOf('نام اینترفیس نامعتبر') !== -1; }),
+      'invalid RouterOS interface names should be rejected');
+  });
+
+  test('Hardware profile: generation inventory requires explicit confirmation', function () {
+    var profile = HardwareProfile.createProfile('hex-rb750gr3');
+    assert(HardwareProfile.validateProfile(profile).some(function (item) { return item.field === 'hardware.confirmed'; }),
+      'unconfirmed model list must not pass');
+    profile.confirmed = true;
+    assert(!HardwareProfile.validateProfile(profile).some(function (item) { return item.field === 'hardware.confirmed'; }),
+      'confirmed model list must pass confirmation gate');
+  });
+
+  test('Hardware profile: dormant default Hotspot interface is not imported as a real physical port', function () {
+    var cfg = {
+      scenario: 'basic',
+      features: { hotspot: false },
+      wan: { interface: 'ether1' },
+      lan: { ports: ['ether2'] },
+      hotspot: { interface: 'ether5' }
+    };
+    var profile = HardwareProfile.inferFromConfig(cfg);
+    assertEq(HardwareProfile.available(profile).join(','), 'ether1,ether2');
+    assertEq(profile.confirmed, false);
+  });
+
+  test('Hardware profile: manual profile starts without assumed physical interfaces', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    assertEq(profile.interfaces.length, 0, 'custom inventory must start empty');
+    assertEq(profile.confirmed, false, 'custom inventory requires verification');
+  });
+
+  test('Hardware profile: LTE is valid for WAN but invalid for LAN, VLAN and physical Hotspot roles', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'lte1', type: 'lte', enabled: true },
+      { name: 'ether1', type: 'ethernet', enabled: true }
+    ];
+    profile.confirmed = true;
+    var cfg = {
+      scenario: 'basic',
+      hardware: profile,
+      wan: { interface: 'lte1', name: 'wan' },
+      lan: { ports: ['lte1'] },
+      ports: [],
+      hotspot: { interface: 'lte1' },
+      features: { hotspot: true }
+    };
+    var issues = HardwareProfile.validateConfig(cfg);
+    assert(!hasIssue(issues, 'error', 'wan.interface', 'پروفایل سخت‌افزار'), 'LTE should remain a valid WAN interface');
+    assert(hasIssue(issues, 'error', 'lan.ports.0', 'پروفایل سخت‌افزار'), 'LTE must not be assigned to LAN bridge ports');
+    assert(hasIssue(issues, 'error', 'hotspot.interface', 'پروفایل سخت‌افزار'), 'LTE must not be used as a physical Hotspot port');
+    assertEq(HardwareProfile.available(profile, { types: ['ethernet', 'sfp', 'wireless'] }).join(','), 'ether1');
+  });
+
+  test('Hardware profile: WAN, LAN, VLAN and Multi-WAN cannot reference absent or disabled ports', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'sfp1', type: 'sfp', enabled: false }
+    ];
+    profile.confirmed = true;
+    var cfg = {
+      hardware: profile,
+      wan: { interface: 'ether1', name: 'wan' },
+      lan: { ports: ['sfp1'] },
+      ports: [{ interface: 'missing-port' }],
+      multiWan: { enabled: true, connections: [{ interface: 'sfp1' }] },
+      hotspot: { interface: 'bridge1' }
+    };
+    var issues = HardwareProfile.validateConfig(cfg);
+    assert(hasIssue(issues, 'error', 'lan.ports.0', 'پروفایل سخت‌افزار'), 'disabled LAN port must be rejected');
+    assert(hasIssue(issues, 'error', 'ports.0.interface', 'پروفایل سخت‌افزار'), 'missing VLAN port must be rejected');
+    assert(hasIssue(issues, 'error', 'multiWan.connections.0.interface', 'پروفایل سخت‌افزار'), 'disabled Multi-WAN port must be rejected');
+    assert(!hasIssue(issues, 'error', 'hotspot.interface', 'پروفایل سخت‌افزار'), 'logical bridge interface must not be treated as a physical port');
+  });
+
+  test('Hardware profile: secondary Multi-WAN interfaces cannot also be assigned to LAN or VLAN', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'sfp1', type: 'sfp', enabled: true },
+      { name: 'ether8', type: 'ethernet', enabled: true }
+    ];
+    profile.confirmed = true;
+    var cfg = {
+      scenario: 'basic',
+      hardware: profile,
+      wan: { interface: 'ether1', name: 'wan1' },
+      lan: { ports: ['ether8'] },
+      multiWan: { enabled: true, connections: [
+        { interface: 'ether1' },
+        { interface: 'ether8' }
+      ] }
+    };
+    var issues = HardwareProfile.validateConfig(cfg);
+    assert(hasIssue(issues, 'error', 'lan.ports.0', 'هم‌زمان'), 'secondary WAN must be reserved against LAN role');
+  });
+
+  test('Hardware profile: imported configurations are inferred but remain unconfirmed until checked', function () {
+    var cfg = {
+      wan: { interface: 'sfp1' },
+      lan: { ports: ['ether2'] },
+      ports: [{ interface: 'sfp-sfpplus1' }],
+      hotspot: { interface: 'bridge1' }
+    };
+    var profile = HardwareProfile.inferFromConfig(cfg);
+    assertEq(profile.confirmed, false, 'inferred hardware must require user verification');
+    assertEq(HardwareProfile.available(profile).join(','), 'sfp1,ether2,sfp-sfpplus1');
+  });
+
+  test('Hardware-aware assistant: LAN normalization never invents WAN or LAN roles', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.hardware = HardwareProfile.createProfile('custom');
+    cfg.hardware.interfaces = [
+      { name: 'sfp1', type: 'sfp', enabled: true },
+      { name: 'ether9', type: 'ethernet', enabled: true }
+    ];
+    cfg.hardware.confirmed = true;
+    cfg.wan.interface = 'sfp1';
+    cfg.lan.ports = [];
+    A.normalizeLanPorts(cfg);
+    assertEq(cfg.lan.ports.length, 0, 'no LAN port should be selected automatically');
+    assertEq(A.availableHardwarePorts(cfg).join(','), 'sfp1,ether9', 'assistant must read the shared hardware inventory');
+  });
+
+  test('Hardware-aware assistant: segmented network requires explicitly selected physical ports', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.hardware = HardwareProfile.createProfile('custom');
+    cfg.hardware.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'sfp1', type: 'sfp', enabled: true }
+    ];
+    cfg.hardware.confirmed = true;
+    cfg.wan.interface = 'ether1';
+    var missing = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: false, managedSwitch: true });
+    assertEq(missing.ok, false, 'profile inventory alone must not silently assign a trunk port');
+    var explicit = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: false, managedSwitch: true, availablePorts: ['sfp1'] });
+    assertEq(explicit.ok, true, 'explicitly selected SFP port should be accepted');
+    assertEq(cfg.ports[0].interface, 'sfp1', 'user-selected SFP port must be used');
+  });
+
+
+  test('Hardware profile validation is integrated into project generation checks', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.hardware = HardwareProfile.createProfile('hex-rb750gr3');
+    var issues = V.validateProject(cfg);
+    assert(issues.some(function (item) { return item.field === 'hardware.confirmed' && item.level === 'error'; }),
+      'unconfirmed hardware profile must block project generation');
+    cfg.hardware.confirmed = true;
+    var activeIssues = HardwareProfile.validateConfig(cfg);
+    assert(!activeIssues.some(function (item) { return item.field === 'hotspot.interface'; }),
+      'disabled Hotspot must not require its dormant interface field');
+  });
+
+  test('Hardware-aware assistant: Guest VLAN does not auto-assign a physical access port', function () {
+    var cfg = T.defaultConfig('vlan');
+    cfg.hardware = HardwareProfile.createProfile('hex-rb750gr3');
+    cfg.hardware.confirmed = true;
+    cfg.wan.interface = 'ether1';
+    cfg.ports = [];
+    A.ensureGuestNetwork(cfg, T.defaultConfig);
+    assertEq(cfg.ports.length, 0, 'hardware-aware flow must leave VLAN physical roles unassigned until user selection');
+  });
+
+  test('Multi-WAN defaults do not assume ether1 or ether6', function () {
+    var plan = MultiWan.defaultPlan();
+    assertEq(plan.connections[0].interface, '');
+    assertEq(plan.connections[1].interface, '');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */

@@ -905,3 +905,75 @@ body.vpn-operation-mode .layout {
   .operation-card { min-height: 0; padding: .75rem .85rem; }
   .operation-back { width: 100%; justify-content: center; }
 }
+
+
+/* Issue #56 — editable hardware inventory shared by interface pickers. */
+.hardware-profile-block {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: .9rem 1rem;
+  background: #fff;
+}
+.hardware-profile-block h3 { margin-top: 0; }
+.hardware-interfaces-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin: .85rem 0 .55rem;
+}
+.hardware-interfaces {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.hardware-interface-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(140px, .7fr) auto auto;
+  align-items: end;
+  gap: .65rem;
+  padding: .65rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #f8fafc;
+}
+.hardware-interface-row > label {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  min-width: 0;
+  font-size: .82rem;
+}
+.hardware-interface-row input[type="text"],
+.hardware-interface-row select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: .45rem .55rem;
+  background: #fff;
+  font: inherit;
+}
+.hardware-interface-row .hardware-iface-enabled {
+  flex-direction: row;
+  align-items: center;
+  min-height: 40px;
+  white-space: nowrap;
+}
+.hardware-confirm-label { margin-top: .9rem; }
+.hardware-profile-status {
+  margin: .5rem 0 0;
+  font-size: .86rem;
+  line-height: 1.8;
+  color: var(--ink-soft);
+}
+@media (max-width: 650px) {
+  .hardware-interface-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .hardware-interface-row .hardware-iface-enabled { min-height: 0; }
+  .hardware-interface-row .hardware-iface-remove { align-self: end; }
+  .hardware-interfaces-heading { align-items: stretch; }
+}

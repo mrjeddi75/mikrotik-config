@@ -12,6 +12,7 @@
   var S = window.MikroTikStorage;
   var A = window.MikroTikAssistant;
   var OC = window.MikroTikOperationCenter;
+  var H = window.MikroTikHardwareProfile;
 
   /* ------------------------------- وضعیت ------------------------------- */
 
@@ -29,6 +30,7 @@
     pptpGenerated: null,
     profile: 'home',
     level: 'simple',
+    pendingOperation: null,
   };
 
   var STEP_TITLES = {
@@ -90,11 +92,172 @@
     ],
   };
 
-  var IFACE_CHOICES = ['ether1', 'ether2', 'ether3', 'ether4', 'ether5', 'ether6', 'ether7', 'ether8', 'sfp-sfpplus1', 'wlan1'];
+
 
   /* ------------------------------- ابزارها ------------------------------ */
 
   function $(id) { return document.getElementById(id); }
+  function activeHardwareInterfaces(types) {
+    if (!H || !state.cfg || !state.cfg.hardware) return [];
+    return H.available(state.cfg.hardware, types ? { types: types } : undefined);
+  }
+
+  function renderInterfaceDatalist() {
+    var list = $('iface-options');
+    if (!list) return;
+    list.innerHTML = '';
+    var names = activeHardwareInterfaces().slice();
+    var logical = [];
+    if (state.cfg) {
+      logical.push(state.cfg.bridge && state.cfg.bridge.name, state.cfg.lan && state.cfg.lan.name);
+      logical.push(state.cfg.wan && state.cfg.wan.name);
+      (state.cfg.vlans || []).forEach(function (item) {
+        if (item) logical.push('vlan' + item.id + '-' + item.name);
+      });
+    }
+    logical.filter(Boolean).forEach(function (name) {
+      if (names.indexOf(name) === -1) names.push(name);
+    });
+    names.forEach(function (name) {
+      var option = document.createElement('option');
+      option.value = name;
+      list.appendChild(option);
+    });
+  }
+
+  function updateHardwareProfileStatus() {
+    var statusBox = $('hardware-profile-status');
+    if (!statusBox || !state.cfg || !state.cfg.hardware || !H) return;
+    var profile = state.cfg.hardware;
+    var issues = H.validateProfile(profile);
+    var blockers = issues.filter(function (item) { return item.field !== 'hardware.confirmed'; });
+    if (blockers.length) {
+      statusBox.textContent = 'پروفایل نیاز به اصلاح دارد: ' + blockers.map(function (item) { return item.message; }).join(' ');
+    } else if (profile.confirmed === true) {
+      statusBox.textContent = '✓ پروفایل سخت‌افزار تأیید شده است؛ نقش WAN، LAN و VLAN را جداگانه انتخاب کنید.';
+    } else {
+      statusBox.textContent = 'فهرست پورت‌ها آماده است؛ پس از تطبیق نام و نوع آن‌ها با روتر واقعی، گزینه تأیید را فعال کنید.';
+    }
+  }
+
+  function renderHardwareProfile() {
+    var select = $('hardware-model');
+    var container = $('hardware-interfaces');
+    if (!select || !container || !H || !state.cfg) return;
+    var profile = state.cfg.hardware || H.createProfile('custom');
+    var models = H.getModels();
+    select.innerHTML = '';
+    models.forEach(function (model) {
+      var option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = model.name;
+      select.appendChild(option);
+    });
+    if (!models.some(function (model) { return model.id === profile.modelId; })) {
+      var imported = document.createElement('option');
+      imported.value = profile.modelId || 'imported';
+      imported.textContent = profile.modelName || 'پروفایل واردشده';
+      select.appendChild(imported);
+    }
+    select.value = profile.modelId || 'custom';
+    container.innerHTML = '';
+    (profile.interfaces || []).forEach(function (item, index) {
+      var row = document.createElement('div');
+      row.className = 'hardware-interface-row';
+      row.dataset.index = String(index);
+
+      var nameLabel = document.createElement('label');
+      nameLabel.textContent = 'نام Interface';
+      var name = document.createElement('input');
+      name.type = 'text';
+      name.dir = 'ltr';
+      name.maxLength = 32;
+      name.autocomplete = 'off';
+      name.className = 'hardware-iface-name';
+      name.value = item.name || '';
+      name.placeholder = 'مثلاً ether1 یا sfp1';
+      nameLabel.appendChild(name);
+
+      var typeLabel = document.createElement('label');
+      typeLabel.textContent = 'نوع';
+      var type = document.createElement('select');
+      type.className = 'hardware-iface-type';
+      [
+        ['ethernet', 'Ethernet'],
+        ['sfp', 'SFP / SFP+'],
+        ['wireless', 'Wireless'],
+        ['lte', 'LTE']
+      ].forEach(function (choice) {
+        var option = document.createElement('option');
+        option.value = choice[0];
+        option.textContent = choice[1];
+        type.appendChild(option);
+      });
+      type.value = item.type || 'ethernet';
+      typeLabel.appendChild(type);
+
+      var enabledLabel = document.createElement('label');
+      enabledLabel.className = 'hardware-iface-enabled';
+      var enabled = document.createElement('input');
+      enabled.type = 'checkbox';
+      enabled.className = 'hardware-iface-enabled-input';
+      enabled.checked = item.enabled !== false;
+      enabledLabel.appendChild(enabled);
+      enabledLabel.appendChild(document.createTextNode(' فعال'));
+
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-remove hardware-iface-remove';
+      remove.textContent = 'حذف';
+
+      row.appendChild(nameLabel);
+      row.appendChild(typeLabel);
+      row.appendChild(enabledLabel);
+      row.appendChild(remove);
+      container.appendChild(row);
+    });
+    var confirmation = $('hardware-confirmed');
+    if (confirmation) confirmation.checked = profile.confirmed === true;
+    updateHardwareProfileStatus();
+    renderInterfaceDatalist();
+  }
+
+  function collectHardwareFromForm() {
+    if (!state.cfg || !$('hardware-model') || !$('hardware-interfaces') || !H) return;
+    var profile = state.cfg.hardware || H.createProfile('custom');
+    var modelId = val('hardware-model') || 'custom';
+    var known = H.getModels().filter(function (model) { return model.id === modelId; })[0];
+    profile.modelId = modelId;
+    if (known) {
+      profile.modelName = known.name;
+      profile.source = modelId === 'custom' ? 'manual' : 'model';
+    }
+    profile.confirmed = checked('hardware-confirmed');
+    profile.interfaces = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#hardware-interfaces .hardware-interface-row'), function (row) {
+      profile.interfaces.push({
+        name: row.querySelector('.hardware-iface-name').value.trim(),
+        type: row.querySelector('.hardware-iface-type').value,
+        enabled: row.querySelector('.hardware-iface-enabled-input').checked
+      });
+    });
+    state.cfg.hardware = profile;
+    updateHardwareProfileStatus();
+  }
+
+  function interfaceOptionsHtml(currentValue, allowedTypes) {
+    var names = activeHardwareInterfaces(allowedTypes);
+    var current = String(currentValue || '');
+    var html = '<option value="">انتخاب اینترفیس از پروفایل سخت‌افزار</option>';
+    if (current && names.indexOf(current) === -1) {
+      html += '<option value="' + escapeAttr(current) + '" selected disabled>' + escapeHtml(current) + ' — خارج از پروفایل فعال</option>';
+    }
+    names.forEach(function (name) {
+      html += '<option value="' + escapeAttr(name) + '"' + (name === current ? ' selected' : '') + '>' + escapeHtml(name) + '</option>';
+    });
+    return html;
+  }
+
   function show(el) { if (el) el.classList.remove('hidden'); }
   function hide(el) { if (el) el.classList.add('hidden'); }
   function val(id) { var el = $(id); return el ? String(el.value).trim() : ''; }
@@ -193,6 +356,7 @@
   }
 
   function returnToOperations() {
+    state.pendingOperation = null;
     if (state.cfg) {
       collectConfig();
       S.autosave(state.cfg);
@@ -223,6 +387,20 @@
     }
 
     collectConfig();
+    if (!state.cfg.hardware || state.cfg.hardware.confirmed !== true) {
+      state.pendingOperation = id;
+      hide($('operation-center'));
+      hide($('vpn-unified-wizard'));
+      document.body.classList.remove('operation-home', 'vpn-operation-mode', 'operation-tools-mode');
+      show($('operation-back'));
+      show($('router-onboarding'));
+      state.steps = computeSteps();
+      state.stepIndex = Math.max(0, state.steps.indexOf('start'));
+      setStartHeading('ابتدا سخت‌افزار روتر را معرفی کنید', 'تا زمانی که مدل و فهرست اینترفیس‌های واقعی تأیید نشوند، هیچ پورت WAN یا LAN به‌صورت پیش‌فرض انتخاب نمی‌شود.');
+      showStep();
+      status('برای ادامه «' + id + '»، ابتدا پروفایل سخت‌افزار را تکمیل و تأیید کنید.');
+      return;
+    }
     hide($('operation-center'));
     hide($('vpn-unified-wizard'));
     document.body.classList.remove('operation-home', 'vpn-operation-mode', 'operation-tools-mode');
@@ -337,6 +515,7 @@
       cameraInternet: checked('lan-camera-internet')
     };
     if (extraOptions && Array.isArray(extraOptions.availablePorts)) options.availablePorts = extraOptions.availablePorts;
+    else if (state.cfg.hardware) options.availablePorts = (state.cfg.lan.ports || []).slice();
     var result = A.configureLanPlan(state.cfg, options);
     var warning = $('lan-plan-warning');
     if (!result.ok) {
@@ -380,6 +559,13 @@
     var deviceText = val('design-device-count');
     var portText = val('design-available-ports');
     var availablePorts = portText.split(/[\s,،;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
+    if (state.cfg && state.cfg.hardware) {
+      var inventory = activeHardwareInterfaces(['ethernet', 'sfp', 'wireless']);
+      var wanInterface = val('wan-interface');
+      availablePorts = availablePorts.filter(function (name) {
+        return inventory.indexOf(name) !== -1 && name !== wanInterface;
+      });
+    }
     var needs = {
       profile: state.profile,
       devices: deviceText === '' ? null : Number(deviceText),
@@ -520,7 +706,7 @@
   function updateLanAssistantSummary() {
     var summary = $('lan-assistant-summary');
     if (!summary) return;
-    var wanPort = val('wan-interface') || 'ether1';
+    var wanPort = val('wan-interface') || 'هنوز انتخاب نشده';
     var selected = Array.prototype.map.call(
       document.querySelectorAll('#lan-ports input[type="checkbox"]:checked'),
       function (cb) { return cb.value; }
@@ -538,8 +724,23 @@
     A.normalizeLanPorts(state.cfg);
     var selected = state.cfg.lan.ports || [];
     var wanPorts = [val('wan-interface') || state.cfg.wan.interface, val('wan-name') || state.cfg.wan.name];
+    if (checked('multiwan-enabled')) {
+      Array.prototype.forEach.call(document.querySelectorAll('#multiwan-rows [data-field="interface"]'), function (field) {
+        var name = String(field.value || '').trim();
+        if (name && wanPorts.indexOf(name) === -1) wanPorts.push(name);
+      });
+    }
+    var names = activeHardwareInterfaces(['ethernet', 'sfp', 'wireless']);
     box.innerHTML = '';
-    IFACE_CHOICES.forEach(function (name) {
+    if (!names.length) {
+      var empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'ابتدا پروفایل سخت‌افزار را تعریف کنید تا فقط پورت‌های واقعی نمایش داده شوند.';
+      box.appendChild(empty);
+      updateLanAssistantSummary();
+      return;
+    }
+    names.forEach(function (name) {
       var isWan = wanPorts.indexOf(name) !== -1;
       var label = document.createElement('label');
       var cb = document.createElement('input');
@@ -549,7 +750,7 @@
       cb.disabled = isWan;
       cb.addEventListener('change', onFormChanged);
       label.appendChild(cb);
-      label.appendChild(document.createTextNode(isWan ? ' ' + name + ' — پورت اینترنت (رزرو)' : ' ' + name));
+      label.appendChild(document.createTextNode(isWan ? ' ' + name + ' — پورت WAN (رزرو)' : ' ' + name));
       box.appendChild(label);
     });
     updateLanAssistantSummary();
@@ -597,7 +798,7 @@
 
       row.innerHTML =
         '<span class="row-title">پورت</span>' +
-        '<input class="p-iface mid" list="iface-options" dir="ltr" value="' + escapeAttr(p.interface) + '" placeholder="ether2">' +
+        '<select class="p-iface mid" dir="ltr">' + interfaceOptionsHtml(p.interface, ['ethernet', 'sfp', 'wireless']) + '</select>' +
         '<label><input type="checkbox" class="p-trunk"' + (p.isTrunk ? ' checked' : '') + '> Trunk</label>' +
         '<label><input type="checkbox" class="p-access"' + (p.isAccess ? ' checked' : '') + '> دسترسی</label>' +
         '<div class="tagged-box"><span>تگ‌دار:</span>' + taggedBox + '</div>' +
@@ -705,7 +906,7 @@
       row.innerHTML = '<div class="multiwan-row-heading"><strong>WAN ' + (index + 1) + '</strong>' +
         '<button type="button" class="btn btn-small btn-ghost multiwan-remove" data-index="' + index + '"' + (rows.length <= 2 ? ' disabled' : '') + '>حذف</button></div>' +
         '<div class="form-grid">' +
-        '<div class="form-row"><label>اینترفیس فیزیکی</label><input data-field="interface" dir="ltr" list="iface-options" value="' + escapeHtml(wan.interface) + '"></div>' +
+        '<div class="form-row"><label>اینترفیس فیزیکی</label><select data-field="interface" dir="ltr">' + interfaceOptionsHtml(wan.interface) + '</select></div>' +
         '<div class="form-row"><label>نام منطقی WAN</label><input data-field="name" dir="ltr" value="' + escapeHtml(wan.name) + '"></div>' +
         '<div class="form-row"><label>نوع اتصال</label><select data-field="type"><option value="dhcp"' + (wan.type === 'dhcp' ? ' selected' : '') + '>DHCP</option><option value="static"' + (wan.type === 'static' ? ' selected' : '') + '>Static</option><option value="pppoe"' + (wan.type === 'pppoe' ? ' selected' : '') + '>PPPoE</option></select></div>' +
         '<div class="form-row"><label>اولویت (۱ = اصلی)</label><input data-field="priority" type="number" min="1" max="4" value="' + escapeHtml(wan.priority) + '"></div>' +
@@ -855,6 +1056,7 @@
   /* ------------------------- خواندن فرم به cfg --------------------------- */
 
   function collectConfig() {
+    collectHardwareFromForm();
     var cfg = state.cfg;
     cfg.routerosVersion = $('sel-version').value;
     cfg.identity = val('identity');
@@ -1028,7 +1230,10 @@
 
   function applyConfig(cfg) {
     state.cfg = T.clone(cfg);
+    if (!state.cfg.hardware && H) state.cfg.hardware = H.inferFromConfig(state.cfg);
     if (!state.cfg.scenario) state.cfg.scenario = 'basic';
+    renderHardwareProfile();
+    renderInterfaceDatalist();
     var onboarding = A.resolveOnboarding(state.cfg, { profile: state.profile, level: state.level, mode: state.mode });
     state.profile = onboarding.profile;
     state.level = onboarding.level;
@@ -1085,6 +1290,7 @@
     setVal('lan-dhcp-end', state.cfg.lan.dhcpEnd);
     setVal('lan-lease', state.cfg.lan.lease);
     renderLanPortChecks();
+    renderInterfaceDatalist();
 
     setVal('dns-servers', state.cfg.dns && state.cfg.dns.servers);
     setChecked('dns-allow-remote', boolSetting(state.cfg.dns && state.cfg.dns.allowRemote, false));
@@ -1236,8 +1442,20 @@
         '<span class="tpl-desc">' + t.description + '</span>';
       card.addEventListener('click', function () {
         var cfg = T.getTemplate(t.id);
+        if (state.cfg && state.cfg.hardware) {
+          cfg.hardware = H.clone(state.cfg.hardware);
+          cfg.hardware.confirmed = state.cfg.hardware.confirmed === true;
+          // Templates provide network intent, not physical-port assignments.
+          cfg.wan.interface = '';
+          cfg.lan.ports = [];
+          cfg.ports = [];
+          cfg.hotspot.interface = '';
+          if (cfg.multiWan && Array.isArray(cfg.multiWan.connections)) {
+            cfg.multiWan.connections.forEach(function (wan) { wan.interface = ''; });
+          }
+        }
         applyConfig(cfg);
-        status('قالب «' + t.title + '» اعمال شد؛ مقادیر را بازبینی و در صورت نیاز ویرایش کنید.');
+        status('قالب «' + t.title + '» اعمال شد؛ پورت‌های فیزیکی از پروفایل روتر شما باقی مانده‌اند و باید نقش WAN/LAN را خودتان انتخاب کنید.');
       });
       box.appendChild(card);
     });
@@ -1522,7 +1740,12 @@
       state.profile = 'home';
       state.level = 'simple';
       state.mode = 'simple';
-      applyConfig(T.defaultConfig('basic'));
+      var resetConfig = T.defaultConfig('basic');
+      resetConfig.hardware = H.createProfile('custom');
+      resetConfig.wan.interface = '';
+      resetConfig.lan.ports = [];
+      resetConfig.hotspot.interface = '';
+      applyConfig(resetConfig);
       updateOnboardingSummary();
       status('فرم به حالت اولیه بازگشت.');
     }, 'مطمئنید؟ دوباره بزنید');
@@ -1549,7 +1772,7 @@
       state.cfg.scenario = scenario;
       if (scenario === 'vlan') {
         state.cfg.vlans = defaults.vlans;
-        state.cfg.ports = defaults.ports;
+        state.cfg.ports = state.cfg.hardware ? [] : defaults.ports;
         state.cfg.bridge = defaults.bridge;
         if (state.cfg.features.guest) state.cfg.guest = defaults.guest;
       } else {
@@ -1982,6 +2205,83 @@
       S.exportJSON(state.cfg, 'mikrotik-project-' + state.cfg.scenario + '.json');
     });
 
+    $('hardware-model').addEventListener('change', function () {
+      collectConfig();
+      var next = H.createProfile(val('hardware-model'));
+      state.cfg.hardware = next;
+      state.cfg.wan.interface = '';
+      state.cfg.lan.ports = [];
+      state.cfg.ports = [];
+      state.cfg.hotspot.interface = '';
+      if (state.cfg.multiWan && Array.isArray(state.cfg.multiWan.connections)) {
+        state.cfg.multiWan.connections.forEach(function (wan) { wan.interface = ''; });
+      }
+      applyConfig(state.cfg);
+      status('مدل انتخاب شد؛ پورت‌ها را با WinBox تطبیق دهید و سپس نقش WAN/LAN را جداگانه تعیین کنید.');
+    });
+    $('btn-add-hardware-interface').addEventListener('click', function () {
+      collectConfig();
+      state.cfg.hardware.interfaces.push({ name: '', type: 'ethernet', enabled: true });
+      state.cfg.hardware.confirmed = false;
+      renderHardwareProfile();
+      renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      onFormChanged();
+    });
+    $('hardware-interfaces').addEventListener('input', function () {
+      $('hardware-confirmed').checked = false;
+      collectHardwareFromForm();
+      renderInterfaceDatalist();
+      renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      onFormChanged();
+    });
+    $('hardware-interfaces').addEventListener('change', function () {
+      $('hardware-confirmed').checked = false;
+      collectHardwareFromForm();
+      renderInterfaceDatalist();
+      renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      onFormChanged();
+    });
+    $('hardware-interfaces').addEventListener('click', function (e) {
+      if (!e.target.classList.contains('hardware-iface-remove')) return;
+      var row = e.target.closest('.hardware-interface-row');
+      if (!row) return;
+      row.parentNode.removeChild(row);
+      $('hardware-confirmed').checked = false;
+      collectHardwareFromForm();
+      renderInterfaceDatalist();
+      renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      onFormChanged();
+    });
+    $('hardware-confirmed').addEventListener('change', function () {
+      collectHardwareFromForm();
+      var issues = H.validateProfile(state.cfg.hardware).filter(function (item) { return item.field !== 'hardware.confirmed'; });
+      if (checked('hardware-confirmed') && issues.length) {
+        $('hardware-confirmed').checked = false;
+        state.cfg.hardware.confirmed = false;
+        updateHardwareProfileStatus();
+        status('پروفایل تأیید نشد؛ ابتدا خطاهای فهرست اینترفیس‌ها را اصلاح کنید.');
+      } else {
+        updateHardwareProfileStatus();
+      }
+      renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      onFormChanged();
+      if (state.cfg.hardware.confirmed === true && state.pendingOperation) {
+        var pending = state.pendingOperation;
+        state.pendingOperation = null;
+        openOperation(pending);
+      }
+    });
+
     $('sel-version').addEventListener('change', onFormChanged);
     ['lan-nvr-ip','lan-nvr-tcp-ports','lan-nvr-udp-ports'].forEach(function (id) {
       $(id).addEventListener('input', function () { onFormChanged(); updateLanPlanSummary(); });
@@ -2001,7 +2301,7 @@
       });
     });
     $('sel-version').addEventListener('change', updateOnboardingSummary);
-    $('multiwan-enabled').addEventListener('change', function () { updateMultiWanVisibility(); onFormChanged(); });
+    $('multiwan-enabled').addEventListener('change', function () { updateMultiWanVisibility(); renderLanPortChecks(); onFormChanged(); });
     $('multiwan-add').addEventListener('click', function () {
       collectConfig();
       var p = state.cfg.multiWan;
@@ -2012,9 +2312,8 @@
       var usedTargets = p.connections.map(function (w) { return w.checkTarget; });
       var logicalName = 'wan' + n;
       while (usedNames.indexOf(logicalName) !== -1) { n++; logicalName = 'wan' + n; }
-      var ifaceOptions = ['ether1','ether6','ether7','ether8'];
       var targetOptions = ['1.1.1.1','8.8.8.8','9.9.9.9','208.67.222.222'];
-      var iface = ifaceOptions.filter(function (x) { return usedIfaces.indexOf(x) === -1; })[0] || '';
+      var iface = '';
       var target = targetOptions.filter(function (x) { return usedTargets.indexOf(x) === -1; })[0] || '';
       p.connections.push({ id: 'wan' + (p.connections.length + 1), interface: iface, name: logicalName, type: 'dhcp', priority: p.connections.length + 1,
         checkTarget: target, usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' });
@@ -2028,6 +2327,11 @@
       p.connections.splice(index, 1);
       p.connections.forEach(function (wan, i) { wan.id = 'wan' + (i + 1); wan.priority = i + 1; });
       renderMultiWanRows(p); onFormChanged();
+    });
+    $('multiwan-rows').addEventListener('change', function () {
+      collectConfig();
+      renderLanPortChecks();
+      onFormChanged();
     });
     ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed','lan-camera-internet'].forEach(function(id){
       $(id).addEventListener('change', function(){ applyLanPlanFromForm(); updateLanPlanSummary(); });
@@ -2157,6 +2461,7 @@
       if (e.target.classList && (e.target.classList.contains('v-id') || e.target.classList.contains('v-name'))) {
         collectConfig();
         renderPortRows();
+        renderInterfaceDatalist();
         updateGuestOptions();
       }
     });
@@ -2170,6 +2475,14 @@
 
     var autosave = S.loadAutosave();
     var cfg = autosave && autosave.cfg ? autosave.cfg : T.defaultConfig('basic');
+    if (autosave && autosave.cfg) {
+      if (!cfg.hardware) cfg.hardware = H.inferFromConfig(cfg);
+    } else {
+      cfg.hardware = H.createProfile('custom');
+      cfg.wan.interface = '';
+      cfg.lan.ports = [];
+      cfg.hotspot.interface = '';
+    }
     if (settings.routerosVersion && (!cfg.routerosVersion)) cfg.routerosVersion = settings.routerosVersion;
     var onboarding = A.resolveOnboarding(cfg, settings);
     state.profile = onboarding.profile;
