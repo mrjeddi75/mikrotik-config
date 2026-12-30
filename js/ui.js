@@ -2368,27 +2368,33 @@
       state.cfg.hardware.interfaces.push({ name: '', type: 'ethernet', enabled: true });
       state.cfg.hardware.confirmed = false;
       renderHardwareProfile();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('input', function () {
       $('hardware-confirmed').checked = false;
       collectHardwareFromForm();
       renderInterfaceDatalist();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('change', function () {
       $('hardware-confirmed').checked = false;
       collectHardwareFromForm();
       renderInterfaceDatalist();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('click', function (e) {
@@ -2399,9 +2405,11 @@
       $('hardware-confirmed').checked = false;
       collectHardwareFromForm();
       renderInterfaceDatalist();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-confirmed').addEventListener('change', function () {
