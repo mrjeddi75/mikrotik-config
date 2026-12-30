@@ -7,11 +7,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory();
+    module.exports = factory(require('./project-model.js'));
   } else {
-    root.MikroTikGenerator = factory();
+    root.MikroTikGenerator = factory(root.MikroTikProjectModel);
   }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (ProjectModel) {
   'use strict';
 
   var SCENARIO_TITLES = {
@@ -1054,6 +1054,7 @@
    */
   function generateProject(cfg, opts) {
     opts = opts || {};
+    cfg = ProjectModel && ProjectModel.toConfig ? ProjectModel.toConfig(cfg) : cfg;
     var sections = buildSections(cfg);
     var lines = headerLines(cfg, opts.now);
     sections.forEach(function (s) {
