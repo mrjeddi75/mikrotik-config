@@ -88,8 +88,10 @@
     add(c.wan && c.wan.interface);
     (c.lan && Array.isArray(c.lan.ports) ? c.lan.ports : []).forEach(add);
     (Array.isArray(c.ports) ? c.ports : []).forEach(function (item) { add(item && item.interface); });
-    add(c.hotspot && c.hotspot.interface);
-    (c.multiWan && Array.isArray(c.multiWan.connections) ? c.multiWan.connections : []).forEach(function (wan) {
+    if (c.scenario === 'hotspot' || (c.features && c.features.hotspot === true)) {
+      add(c.hotspot && c.hotspot.interface);
+    }
+    (c.multiWan && c.multiWan.enabled === true && Array.isArray(c.multiWan.connections) ? c.multiWan.connections : []).forEach(function (wan) {
       add(wan && wan.interface);
     });
     return {
