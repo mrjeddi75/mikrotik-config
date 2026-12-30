@@ -44,10 +44,10 @@ test('resource graph links hardware, WAN, Bridge, VLAN and DHCP', function () {
   assert.ok(g.interfaces.includes('vlan20-guest'));
 });
 test('confirmed inventory rejects unknown WAN and WAN/LAN conflicts', function () {
-  const c = sample(); c.wan.interface = 'ether9'; c.lan.ports = ['ether1'];
-  const issues = PM.validate(c);
-  assert.ok(issues.some(x => x.field === 'wan.interface'));
-  assert.ok(issues.some(x => x.field === 'lan.ports.0' && x.message.includes('WAN')));
+  const conflict = sample(); conflict.lan.ports = ['ether1'];
+  assert.ok(PM.validate(conflict).some(x => x.field === 'lan.ports.0' && x.message.includes('WAN')));
+  const missing = sample(); missing.wan.interface = 'ether9';
+  assert.ok(PM.validate(missing).some(x => x.field === 'wan.interface'));
 });
 test('missing VLAN references and Bridge references are reported', function () {
   const c = sample(); c.ports[0].tagged = [10,999]; c.ports[0].bridge = 'bridge-missing';
