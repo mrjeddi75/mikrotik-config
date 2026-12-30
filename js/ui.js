@@ -1441,8 +1441,20 @@
         '<span class="tpl-desc">' + t.description + '</span>';
       card.addEventListener('click', function () {
         var cfg = T.getTemplate(t.id);
+        if (state.cfg && state.cfg.hardware) {
+          cfg.hardware = H.clone(state.cfg.hardware);
+          cfg.hardware.confirmed = state.cfg.hardware.confirmed === true;
+          // Templates provide network intent, not physical-port assignments.
+          cfg.wan.interface = '';
+          cfg.lan.ports = [];
+          cfg.ports = [];
+          cfg.hotspot.interface = '';
+          if (cfg.multiWan && Array.isArray(cfg.multiWan.connections)) {
+            cfg.multiWan.connections.forEach(function (wan) { wan.interface = ''; });
+          }
+        }
         applyConfig(cfg);
-        status('قالب «' + t.title + '» اعمال شد؛ مقادیر را بازبینی و در صورت نیاز ویرایش کنید.');
+        status('قالب «' + t.title + '» اعمال شد؛ پورت‌های فیزیکی از پروفایل روتر شما باقی مانده‌اند و باید نقش WAN/LAN را خودتان انتخاب کنید.');
       });
       box.appendChild(card);
     });
@@ -2212,6 +2224,8 @@
       state.cfg.hardware.confirmed = false;
       renderHardwareProfile();
       renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('input', function () {
@@ -2241,6 +2255,8 @@
       collectHardwareFromForm();
       renderInterfaceDatalist();
       renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       onFormChanged();
     });
     $('hardware-confirmed').addEventListener('change', function () {
