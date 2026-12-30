@@ -76,7 +76,7 @@
       return p && p.isAccess && p.untagged !== null && p.untagged !== undefined &&
         Number(p.untagged) === Number(guest.id);
     });
-    if (!hasAccessMember) {
+    if (!hasAccessMember && !c.hardware) {
       var usedPorts = c.ports.map(function (p) { return p && p.interface; });
       var freePort = freeHardwarePorts(c, usedPorts)[0];
       if (freePort) c.ports.push({ interface: freePort, isTrunk: false, isAccess: true, tagged: [], untagged: Number(guest.id) });
@@ -255,7 +255,9 @@
     var hardwareInventory = availableHardwarePorts(c);
     var suppliedPorts = Array.isArray(o.availablePorts) ? o.availablePorts : null;
     if (hardwareInventory !== null) {
-      suppliedPorts = suppliedPorts || hardwareInventory;
+      if (!suppliedPorts) {
+        return { ok: false, message: 'پروفایل سخت‌افزار موجود است؛ پورت یا پورت‌های آزاد LAN را صریحاً از بخش پورت‌های انتخاب‌شده مشخص کنید. هیچ نقشی خودکار به پورت‌ها داده نمی‌شود.' };
+      }
       suppliedPorts = suppliedPorts.filter(function (p) { return hardwareInventory.indexOf(String(p || '').trim()) !== -1; });
     } else if (!suppliedPorts) {
       suppliedPorts = LEGACY_PORTS.slice(1);
