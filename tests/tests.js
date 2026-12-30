@@ -2889,6 +2889,20 @@
     assert(result.wanTroubleshooting.indexOf('/ping 1.1.1.1 count=4') !== -1);
   });
 
+  test('WAN preview and summary report modem, medium, VLAN, and Layer-3 service details', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.wan.connectionMode = 'bridge'; cfg.wan.type = 'pppoe';
+    cfg.wan.vlan = { enabled: true, id: 35, name: 'wan-vlan' };
+    cfg.wan.pppoeUser = 'isp-user';
+    var effects = G.buildEffects(cfg);
+    assert(effects.some(function (item) { return item.choice.indexOf('WAN VLAN 35') !== -1; }));
+    assert(effects.some(function (item) { return item.choice.indexOf('Bridge') !== -1; }));
+    var summary = G.summarize(cfg);
+    var wanGroup = summary.filter(function (group) { return group.group === 'اینترنت (WAN)'; })[0];
+    assert(wanGroup.items.some(function (item) { return item.label === 'WAN VLAN' && item.value.indexOf('35') !== -1; }));
+    assert(wanGroup.items.some(function (item) { return item.label === 'نوع اتصال' && item.value === 'PPPoE'; }));
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
