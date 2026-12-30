@@ -30,6 +30,7 @@
     pptpGenerated: null,
     profile: 'home',
     level: 'simple',
+    pendingOperation: null,
   };
 
   var STEP_TITLES = {
@@ -384,6 +385,20 @@
     }
 
     collectConfig();
+    if (!state.cfg.hardware || state.cfg.hardware.confirmed !== true) {
+      state.pendingOperation = id;
+      hide($('operation-center'));
+      hide($('vpn-unified-wizard'));
+      document.body.classList.remove('operation-home', 'vpn-operation-mode', 'operation-tools-mode');
+      show($('operation-back'));
+      show($('router-onboarding'));
+      state.steps = computeSteps();
+      state.stepIndex = Math.max(0, state.steps.indexOf('start'));
+      setStartHeading('ابتدا سخت‌افزار روتر را معرفی کنید', 'تا زمانی که مدل و فهرست اینترفیس‌های واقعی تأیید نشوند، هیچ پورت WAN یا LAN به‌صورت پیش‌فرض انتخاب نمی‌شود.');
+      showStep();
+      status('برای ادامه «' + id + '»، ابتدا پروفایل سخت‌افزار را تکمیل و تأیید کنید.');
+      return;
+    }
     hide($('operation-center'));
     hide($('vpn-unified-wizard'));
     document.body.classList.remove('operation-home', 'vpn-operation-mode', 'operation-tools-mode');
@@ -2190,6 +2205,8 @@
       collectHardwareFromForm();
       renderInterfaceDatalist();
       renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('change', function () {
@@ -2222,7 +2239,14 @@
         updateHardwareProfileStatus();
       }
       renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       onFormChanged();
+      if (state.cfg.hardware.confirmed === true && state.pendingOperation) {
+        var pending = state.pendingOperation;
+        state.pendingOperation = null;
+        openOperation(pending);
+      }
     });
 
     $('sel-version').addEventListener('change', onFormChanged);
@@ -2399,6 +2423,7 @@
       if (e.target.classList && (e.target.classList.contains('v-id') || e.target.classList.contains('v-name'))) {
         collectConfig();
         renderPortRows();
+        renderInterfaceDatalist();
         updateGuestOptions();
       }
     });
