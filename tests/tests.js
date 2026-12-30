@@ -1703,9 +1703,11 @@
     noErrors(MW.validate(plan, '7'), 'disabled plan');
   });
 
-  test('Phase 4 accepts a valid two-DHCP failover model', function () {
+  test('Phase 4 accepts a valid two-DHCP failover model with explicitly selected interfaces', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
-    noErrors(MW.validate(plan, '7'), 'two DHCP WANs');
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
+    noErrors(MW.validate(plan, '7'), 'two DHCP WANs with explicit ports');
   });
 
   test('Phase 4 rejects fewer than two and more than four WANs', function () {
@@ -1719,6 +1721,8 @@
 
   test('Phase 4 rejects duplicate interfaces, names, targets and priorities', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[1].interface = plan.connections[0].interface;
     plan.connections[1].name = plan.connections[0].name;
     plan.connections[1].checkTarget = plan.connections[0].checkTarget;
@@ -1732,6 +1736,8 @@
 
   test('Phase 4 validates Static WAN subnet and gateway relationship', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.2/24'; plan.connections[0].gateway = '203.0.113.1';
     noErrors(MW.validate(plan, '7'), 'valid static WAN');
     plan.connections[0].gateway = '198.51.100.1';
@@ -1740,6 +1746,8 @@
 
   test('Phase 4 requires PPPoE username but never asks for a password', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[0].type = 'pppoe'; plan.connections[0].pppoeUser = '';
     assert(hasIssue(MW.validate(plan, '7'), 'error', '.pppoeUser', 'نام کاربری'), 'empty PPPoE username');
     plan.connections[0].pppoeUser = 'subscriber@example';
@@ -1807,6 +1815,8 @@
   test('Phase 4 project validation blocks invalid enabled Multi-WAN plans', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[1].interface = cfg.multiWan.connections[0].interface;
     assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'نمی‌تواند'), 'project validation must include Multi-WAN errors');
   });
@@ -1824,6 +1834,7 @@
   test('Phase 4 rejects WAN interfaces that are also assigned to LAN ports', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
     cfg.multiWan.connections[1].interface = 'ether3';
     assert(hasIssue(V.validateProject(cfg), 'error', 'multiWan.connections.1.interface', 'هم‌زمان در شبکه LAN'), 'WAN/LAN port overlap must be blocked');
   });
@@ -1833,11 +1844,14 @@
     assert(hasIssue(MW.validate(plan, '7'), 'error', 'healthCheck.timeout', 'بین 1ms تا 1s'), 'unsupported timeout should be rejected');
   });
 
-  test('Phase 4 default WAN backup port does not collide with default LAN ports', function () {
-    var cfg = T.defaultConfig('basic');
-    cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
-    var issues = V.validateProject(cfg).filter(function (e) { return e.field.indexOf('multiWan') === 0 && e.level === 'error'; });
-    assertEq(issues.length, 0, 'default Multi-WAN port mapping');
+  test('Phase 4 Multi-WAN defaults leave physical port assignment to the hardware profile', function () {
+    var plan = MW.defaultPlan();
+    assertEq(plan.connections[0].interface, '', 'primary WAN must not assume ether1');
+    assertEq(plan.connections[1].interface, '', 'backup WAN must not assume ether6');
+    plan.enabled = true;
+    var issues = MW.validate(plan, '7');
+    assert(hasIssue(issues, 'error', 'connections.0.interface', 'انتخاب'), 'primary WAN port must be selected by the user');
+    assert(hasIssue(issues, 'error', 'connections.1.interface', 'انتخاب'), 'backup WAN port must be selected by the user');
   });
 
   test('Phase 4 Multi-WAN applies guest and port-forward rules to all WANs', function () {
