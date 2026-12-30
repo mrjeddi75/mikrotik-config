@@ -298,6 +298,30 @@
       if (!Number.isInteger(Number(wanVlan.id)) || Number(wanVlan.id) < 2 || Number(wanVlan.id) > 4094) error('wan.vlan.id', 'شناسه VLAN مربوط به WAN باید بین 2 تا 4094 باشد.');
       if (!wanVlan.name || wanVlan.name === cfg.wan.name || wanVlan.name === cfg.wan.interface) error('wan.vlan.name', 'نام اینترفیس WAN VLAN باید معتبر و با اینترفیس پایه متفاوت باشد.');
       if (cfg.wan.medium && cfg.wan.medium !== 'ethernet') error('wan.vlan.enabled', 'WAN VLAN فقط روی Ethernet/SFP پشتیبانی می‌شود.');
+      var reservedWanNames = Object.create(null);
+      if (cfg.bridge && cfg.bridge.name) reservedWanNames[cfg.bridge.name] = true;
+      if (cfg.lan && cfg.lan.name) reservedWanNames[cfg.lan.name] = true;
+      (cfg.hardware && cfg.hardware.interfaces || []).forEach(function (item) {
+        if (item && item.name && item.name !== cfg.wan.interface) reservedWanNames[item.name] = true;
+      });
+      (cfg.vlans || []).forEach(function (item) {
+        if (item) reservedWanNames['vlan' + Number(item.id) + '-' + String(item.name || '')] = true;
+      });
+      (cfg.ports || []).forEach(function (item) { if (item && item.interface) reservedWanNames[item.interface] = true; });
+      if (reservedWanNames[wanVlan.name]) error('wan.vlan.name', 'نام WAN VLAN با یک اینترفیس، Bridge یا VLAN داخلی موجود تداخل دارد.');
+    }
+    var wanLogicalName = cfg.wan && String(cfg.wan.name || '');
+    if (wanLogicalName) {
+      var reservedLogicalWanNames = Object.create(null);
+      if (cfg.bridge && cfg.bridge.name) reservedLogicalWanNames[cfg.bridge.name] = true;
+      if (cfg.lan && cfg.lan.name) reservedLogicalWanNames[cfg.lan.name] = true;
+      (cfg.hardware && cfg.hardware.interfaces || []).forEach(function (item) {
+        if (item && item.name && item.name !== cfg.wan.interface) reservedLogicalWanNames[item.name] = true;
+      });
+      (cfg.vlans || []).forEach(function (item) {
+        if (item) reservedLogicalWanNames['vlan' + Number(item.id) + '-' + String(item.name || '')] = true;
+      });
+      if (reservedLogicalWanNames[wanLogicalName]) error('wan.name', 'نام منطقی WAN با یک Interface یا Bridge موجود تداخل دارد.');
     }
 
     var features = cfg.features || {}, hsOn = cfg.scenario === 'hotspot' || features.hotspot === true;
