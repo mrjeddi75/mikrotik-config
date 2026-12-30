@@ -142,6 +142,15 @@
     var issues = validateProfile(profile);
     if (!profile || !Array.isArray(profile.interfaces)) return issues;
     var enabled = available(profile);
+    var multiConnections = c.multiWan && c.multiWan.enabled === true && Array.isArray(c.multiWan.connections)
+      ? c.multiWan.connections : [];
+    var wanInterfaces = [];
+    function addWan(name) {
+      var value = String(name || '').trim();
+      if (value && wanInterfaces.indexOf(value) === -1) wanInterfaces.push(value);
+    }
+    addWan(c.wan && c.wan.interface);
+    multiConnections.forEach(function (wan) { addWan(wan && wan.interface); });
     function check(name, field, optional) {
       var value = String(name || '').trim();
       if (!value && optional) return;
@@ -153,20 +162,32 @@
         });
       }
     }
+    function checkLanRole(name, field) {
+      var value = String(name || '').trim();
+      check(value, field, false);
+      if (value && wanInterfaces.indexOf(value) !== -1) {
+        issues.push({
+          level: 'error',
+          field: field,
+          message: 'اینترفیس «' + value + '» هم‌زمان به‌عنوان WAN و LAN/VLAN انتخاب شده است؛ هر پورت فیزیکی فقط یک نقش داشته باشد.'
+        });
+      }
+    }
     check(c.wan && c.wan.interface, 'wan.interface', false);
     var basicScenario = !c.scenario || c.scenario === 'basic' || c.scenario === 'beginner';
     if (basicScenario) {
       (c.lan && Array.isArray(c.lan.ports) ? c.lan.ports : []).forEach(function (name, index) {
-        check(name, 'lan.ports.' + index, false);
+        checkLanRole(name, 'lan.ports.' + index);
       });
     }
     if (c.scenario === 'vlan' || c.scenario === 'vlan-guest' || !c.scenario) {
       (Array.isArray(c.ports) ? c.ports : []).forEach(function (item, index) {
-        check(item && item.interface, 'ports.' + index + '.interface', false);
+        checkLanRole(item && item.interface, 'ports.' + index + '.interface');
       });
     }
-    (c.multiWan && c.multiWan.enabled === true && Array.isArray(c.multiWan.connections) ? c.multiWan.connections : [])
-      .forEach(function (wan, index) { check(wan && wan.interface, 'multiWan.connections.' + index + '.interface', false); });
+    multiConnections.forEach(function (wan, index) {
+      check(wan && wan.interface, 'multiWan.connections.' + index + '.interface', false);
+    });
     var hotspotEnabled = c.scenario === 'hotspot' || !!(c.features && c.features.hotspot);
     var hotspotInterface = hotspotEnabled ? String(c.hotspot && c.hotspot.interface || '').trim() : '';
     if (hotspotInterface && !/^(bridge|vlan|pppoe|wireguard|eoip|gre|ipip|ovpn|pptp|l2tp)[A-Za-z0-9_.-]*$/i.test(hotspotInterface)) {
