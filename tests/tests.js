@@ -1778,6 +1778,8 @@
   test('Phase 4 generator: DHCP WANs use lease-bound probe routes and recursive failover defaults', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     assert(r.indexOf('add-default-route=no') !== -1, 'DHCP must not create competing dynamic default routes');
     assert(r.indexOf('gateway=$"gateway-address" scope=10') !== -1, 'DHCP lease script must bind probe route to its own gateway');
@@ -1789,6 +1791,8 @@
   test('Phase 4 generator: Static and PPPoE WANs create interface-bound probe routes', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[0].type = 'static';
     cfg.multiWan.connections[0].ip = '203.0.113.2/24';
     cfg.multiWan.connections[0].gateway = '203.0.113.1';
@@ -1803,6 +1807,8 @@
   test('Phase 4 generator: NAT and WAN interface list include every failover egress', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[1].type = 'pppoe';
     cfg.multiWan.connections[1].pppoeUser = 'backup-user';
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
@@ -1825,6 +1831,8 @@
     var cfg = T.defaultConfig('basic');
     cfg.routerosVersion = '6';
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     var r = G.generateProject(cfg, { now: FIXED_NOW }).rsc;
     assert(r.indexOf('/routing/settings set') === -1, 'v7 routing settings must not be emitted on v6');
     assert(r.indexOf('gateway=1.1.1.1 target-scope=11 check-gateway=ping distance=1') !== -1, 'recursive route must exist on v6');
@@ -1857,6 +1865,8 @@
   test('Phase 4 Multi-WAN applies guest and port-forward rules to all WANs', function () {
     var cfg = T.defaultConfig('vlan-guest');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.extras.portForward = { enabled: true, hairpin: false, rules: [
       { name: 'web', protocol: 'tcp', dstPort: '8080', toIp: '192.168.10.10', toPort: '80' }
     ] };
@@ -1869,6 +1879,8 @@
   test('Phase 4 rejects Static WAN subnet overlap with LAN and another WAN', function () {
     var cfg = T.defaultConfig('basic');
     cfg.multiWan = MW.defaultPlan(); cfg.multiWan.enabled = true;
+    cfg.multiWan.connections[0].interface = 'ether1';
+    cfg.multiWan.connections[1].interface = 'sfp1';
     cfg.multiWan.connections[0].type = 'static';
     cfg.multiWan.connections[0].ip = '192.168.1.2/24';
     cfg.multiWan.connections[0].gateway = '192.168.1.254';
@@ -1886,6 +1898,8 @@
 
   test('Phase 4 rejects Static WAN network and broadcast addresses', function () {
     var plan = MW.defaultPlan(); plan.enabled = true;
+    plan.connections[0].interface = 'ether1';
+    plan.connections[1].interface = 'sfp1';
     plan.connections[0].type = 'static'; plan.connections[0].ip = '203.0.113.0/24'; plan.connections[0].gateway = '203.0.113.1';
     assert(hasIssue(MW.validate(plan, '7'), 'error', '.ip', 'Network یا Broadcast'), 'network address must be rejected');
     plan.connections[0].ip = '203.0.113.255/24';
