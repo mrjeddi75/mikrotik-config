@@ -328,7 +328,7 @@
     }
     var availablePorts = Array.isArray(n.availablePorts) ? n.availablePorts : [];
     if (segmented && availablePorts.length === 0) {
-      questions.push({ key: 'availablePorts', question: 'نام پورت‌های فیزیکی آزاد LAN روی مدل روتر شما چیست؟ (مثلاً ether2,ether3,ether4)', choices: [] });
+      questions.push({ key: 'availablePorts', question: 'نام دقیق پورت‌های فیزیکی آزاد LAN که در پروفایل سخت‌افزار ثبت شده‌اند چیست؟', choices: [] });
     }
     if (segmented && n.managedSwitch === false) warnings.push('برای شبکه‌های جدا، تعداد پورت فیزیکی آزاد MikroTik باید بررسی شود.');
     if (segmented && n.managedSwitch === true) warnings.push('سوییچ مدیریتی باید جداگانه با VLANهای تولیدشده هماهنگ شود؛ این ابزار فعلاً سوییچ را خودکار تنظیم نمی‌کند.');
