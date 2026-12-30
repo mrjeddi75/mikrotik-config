@@ -355,6 +355,7 @@
   }
 
   function returnToOperations() {
+    state.pendingOperation = null;
     if (state.cfg) {
       collectConfig();
       S.autosave(state.cfg);
@@ -557,6 +558,13 @@
     var deviceText = val('design-device-count');
     var portText = val('design-available-ports');
     var availablePorts = portText.split(/[\s,،;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
+    if (state.cfg && state.cfg.hardware) {
+      var inventory = activeHardwareInterfaces();
+      var wanInterface = val('wan-interface');
+      availablePorts = availablePorts.filter(function (name) {
+        return inventory.indexOf(name) !== -1 && name !== wanInterface;
+      });
+    }
     var needs = {
       profile: state.profile,
       devices: deviceText === '' ? null : Number(deviceText),
@@ -2214,6 +2222,8 @@
       collectHardwareFromForm();
       renderInterfaceDatalist();
       renderLanPortChecks();
+      renderPortRows();
+      renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('click', function (e) {
