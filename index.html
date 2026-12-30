@@ -114,6 +114,33 @@
             <p>اول نسخه و نوع استفاده را مشخص کنید؛ سپس تنظیمات مرتبط را مرحله‌به‌مرحله انجام می‌دهیم.</p>
           </div>
 
+        <section class="onboarding-block hardware-profile-block" id="hardware-profile-block">
+          <h3><span class="question-number">۱</span> شناخت سخت‌افزار روتر</h3>
+          <p class="hint">مدل روتر را انتخاب کنید یا پورت‌ها را دستی وارد کنید. این فهرست باید با بخش Interfaces در WinBox/RouterOS تطبیق داشته باشد؛ انتخاب مدل به معنی تعیین خودکار WAN یا LAN نیست.</p>
+          <div class="form-row">
+            <label for="hardware-model">مدل سخت‌افزار</label>
+            <select id="hardware-model" class="onboarding-select">
+              <option value="custom">سخت‌افزار دیگر / تعریف دستی</option>
+              <option value="hex-rb750gr3">MikroTik hEX (RB750Gr3)</option>
+              <option value="hex-s-rb760igs">MikroTik hEX S (RB760iGS)</option>
+              <option value="hap-ac2">MikroTik hAP ac² (RBD52G)</option>
+              <option value="rb4011">MikroTik RB4011iGS+RM</option>
+              <option value="ccr2004-16g-2splus">MikroTik CCR2004-16G-2S+</option>
+            </select>
+          </div>
+          <div class="hardware-interfaces-heading">
+            <strong>اینترفیس‌های موجود</strong>
+            <button type="button" class="btn btn-small btn-ghost" id="btn-add-hardware-interface">＋ افزودن اینترفیس</button>
+          </div>
+          <div id="hardware-interfaces" class="hardware-interfaces" aria-live="polite"></div>
+          <label class="check-label hardware-confirm-label">
+            <input type="checkbox" id="hardware-confirmed">
+            نام و نوع همه پورت‌ها را با روتر واقعی بررسی کردم و این پروفایل را تأیید می‌کنم.
+          </label>
+          <p id="hardware-profile-status" class="hardware-profile-status" role="status" aria-live="polite">ابتدا مدل یا اینترفیس‌های واقعی را مشخص کنید.</p>
+          <small class="hint">نمونه نام‌ها: ether1، sfp1، sfp-sfpplus1، wlan1 و lte1. نام‌ها قابل ویرایش‌اند؛ پورت غیرفعال یا ناموجود را از دسترس خارج کنید.</small>
+        </section>
+
         <div class="onboarding-block">
           <h3><span class="question-number">۱</span> نسخه RouterOS</h3>
           <div class="form-row">
@@ -492,8 +519,8 @@
           </div>
           <div class="form-row">
             <label for="wan-interface">کدام پورت به مودم/اینترنت وصل است؟</label>
-            <input id="wan-interface" list="iface-options" dir="ltr" placeholder="ether1" autocomplete="off">
-            <small class="hint">معمولاً پورت اول (ether1) که کابل مودم یا ورودی اپراتور به آن وصل است.</small>
+            <input id="wan-interface" list="iface-options" dir="ltr" placeholder="نام پورت اینترنت را پس از شناسایی سخت‌افزار انتخاب کنید" autocomplete="off">
+            <small class="hint">پورتی را انتخاب کنید که کابل مودم یا ورودی اپراتور واقعاً به آن وصل است؛ هیچ پورت پیش‌فرضی به‌عنوان WAN فرض نمی‌شود.</small>
           </div>
           <div class="form-row">
             <label for="wan-name">برای این پورت چه نامی بگذاریم؟</label>
@@ -712,7 +739,7 @@
         <div class="form-grid">
           <div class="form-row">
             <label for="hs-interface">اینترفیس هات‌اسپات</label>
-            <input id="hs-interface" list="iface-options" dir="ltr" placeholder="ether5">
+            <input id="hs-interface" list="iface-options" dir="ltr" placeholder="اینترفیس کاربران یا Bridge مربوط به Hotspot">
             <small class="hint">پورت یا بریجی که کاربران به آن وصل می‌شوند.</small>
           </div>
           <div class="form-row">
@@ -955,23 +982,12 @@
     <p class="footer-note">هیچ داده‌ای به بیرون از مرورگر شما ارسال نمی‌شود.</p>
   </footer>
 
-  <!-- فهرست نام‌های رایج اینترفیس -->
-  <datalist id="iface-options">
-    <option value="ether1"></option>
-    <option value="ether2"></option>
-    <option value="ether3"></option>
-    <option value="ether4"></option>
-    <option value="ether5"></option>
-    <option value="ether6"></option>
-    <option value="ether7"></option>
-    <option value="ether8"></option>
-    <option value="sfp-sfpplus1"></option>
-    <option value="wlan1"></option>
-    <option value="bridge1"></option>
-  </datalist>
+  <!-- گزینه‌های Interface از Hardware Profile تأییدشده ساخته می‌شوند. -->
+  <datalist id="iface-options"></datalist>
 
   <script src="js/vpn.js"></script>
   <script src="js/legacy-vpn.js"></script>
+  <script src="js/hardware-profile.js"></script>
   <script src="js/validation.js"></script>
   <script src="js/multiwan.js"></script>
   <script src="js/generator.js"></script>
