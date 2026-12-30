@@ -502,10 +502,16 @@
           <div class="form-row">
             <span class="label-like">مودم شما در چه حالتی است؟</span>
             <div class="radio-row topology-options">
-              <label><input type="radio" name="wan-topology" id="wan-topology-router" value="router" checked> مودم معمولی؛ خودش اینترنت را بین دستگاه‌ها پخش می‌کند</label>
-              <label><input type="radio" name="wan-topology" value="bridge"> مودم Bridge شده یا اینترنت مستقیم به MikroTik می‌رسد</label>
+              <label><input type="radio" name="wan-topology" id="wan-topology-router" value="router" checked> مودم Router است؛ خودش IP می‌گیرد و به دستگاه‌ها اینترنت می‌دهد</label>
+              <label><input type="radio" name="wan-topology" value="bridge"> مودم Bridge است یا اینترنت مستقیم به MikroTik می‌رسد</label>
+              <label><input type="radio" name="wan-topology" value="unknown"> نمی‌دانم</label>
             </div>
-            <small class="hint">اگر مطمئن نیستید، گزینه اول را انتخاب کنید. در این حالت MikroTik از مودم IP می‌گیرد و شبکه داخلی جداگانه می‌سازد.</small>
+            <small class="hint">Router: مودم خودش PPPoE را برقرار می‌کند و MikroTik از آن DHCP می‌گیرد. Bridge: اتصال ISP روی MikroTik (مثلاً PPPoE) برقرار می‌شود.</small>
+            <div class="info-box" id="wan-topology-help">راهنما: اگر مودم Wi‑Fi و صفحه تنظیمات اینترنت دارد و خودش به اینترنت وصل می‌شود، معمولاً Router است. اگر ISP به شما نام کاربری PPPoE داده و مودم Bridge شده، Bridge را انتخاب کنید.</div>
+            <div class="button-row">
+              <button type="button" class="btn btn-small btn-ghost" data-wan-topology-suggestion="router">پیشنهاد: Router</button>
+              <button type="button" class="btn btn-small btn-ghost" data-wan-topology-suggestion="bridge">پیشنهاد: Bridge</button>
+            </div>
           </div>
           <div class="form-row hidden" id="wan-router-fields">
             <label for="wan-modem-ip">آدرس مودم چیست؟</label>
@@ -519,8 +525,11 @@
           </div>
           <div class="form-row">
             <label for="wan-interface">کدام پورت به مودم/اینترنت وصل است؟</label>
-            <input id="wan-interface" list="iface-options" dir="ltr" placeholder="نام پورت اینترنت را پس از شناسایی سخت‌افزار انتخاب کنید" autocomplete="off">
-            <small class="hint">پورتی را انتخاب کنید که کابل مودم یا ورودی اپراتور واقعاً به آن وصل است؛ هیچ پورت پیش‌فرضی به‌عنوان WAN فرض نمی‌شود.</small>
+            <select id="wan-interface" dir="ltr">
+              <option value="">ابتدا پروفایل سخت‌افزار را تأیید و رابط متصل به اینترنت را انتخاب کنید</option>
+            </select>
+            <small class="hint">فقط رابط‌های فعال پروفایل سخت‌افزار نمایش داده می‌شوند؛ نوع رابط (Ethernet، LTE یا Wireless) خودکار تشخیص داده می‌شود.</small>
+            <p class="assistant-recommendation" id="wan-medium-summary" aria-live="polite">نوع رابط WAN پس از انتخاب نمایش داده می‌شود.</p>
           </div>
           <div class="form-row">
             <label for="wan-name">برای این پورت چه نامی بگذاریم؟</label>
@@ -533,8 +542,17 @@
               <label><input type="radio" name="wan-type" id="wan-type-dhcp" value="dhcp" checked> خودکار — مودم یا اپراتور IP می‌دهد</label>
               <label><input type="radio" name="wan-type" id="wan-type-pppoe" value="pppoe"> PPPoE — نام کاربری و رمز از اپراتور دارم</label>
               <label><input type="radio" name="wan-type" id="wan-type-static" value="static"> دستی — IP ثابت از اپراتور گرفته‌ام</label>
+              <label><input type="radio" name="wan-type" value="unknown"> نمی‌دانم</label>
             </div>
-            <small class="hint" id="wan-type-help">در حالت Router، این گزینه به‌صورت خودکار تنظیم می‌شود.</small>
+            <small class="hint" id="wan-type-help">در مودم Router معمولاً DHCP انتخاب می‌شود. در Bridge، نوع سرویس را از قرارداد یا برگه تنظیمات ISP بررسی کنید.</small>
+            <div class="info-box hidden" id="wan-type-diagnosis">
+              برای تشخیص: اگر ISP نام کاربری و رمز PPPoE داده، PPPoE را انتخاب کنید. اگر IP، Prefix و Gateway ثابت تحویل داده، Static را انتخاب کنید. در غیر این صورت DHCP معمولاً انتخاب درست است.
+              <div class="button-row">
+                <button type="button" class="btn btn-small btn-ghost" data-wan-type-suggestion="dhcp">پیشنهاد DHCP</button>
+                <button type="button" class="btn btn-small btn-ghost" data-wan-type-suggestion="pppoe">پیشنهاد PPPoE</button>
+                <button type="button" class="btn btn-small btn-ghost" data-wan-type-suggestion="static">پیشنهاد Static</button>
+              </div>
+            </div>
           </div>
           <div class="form-row hidden" id="wan-pppoe-fields">
             <label for="wan-pppoe-user">نام کاربری PPPoE (از اپراتور)</label>
@@ -554,6 +572,39 @@
             <small class="hint">
               💡 این بخش فقط برای حالت Bridge یا اتصال مستقیم است. در حالت Router، این مقادیر خودکار تنظیم می‌شوند.
             </small>
+          </div>
+          <div class="form-row hidden" id="wan-vlan-fields">
+            <label class="check-label"><input type="checkbox" id="wan-vlan-enabled"> اینترنت روی VLAN اپراتور ارائه می‌شود</label>
+            <div id="wan-vlan-detail" class="hidden">
+              <label for="wan-vlan-id">VLAN ID (از ISP)</label>
+              <input id="wan-vlan-id" type="number" min="2" max="4094" value="100" dir="ltr">
+              <label for="wan-vlan-name">نام Interface VLAN</label>
+              <input id="wan-vlan-name" value="wan-vlan" dir="ltr">
+              <small class="hint">این VLAN روی پورت WAN ساخته می‌شود و به شبکه‌های VLAN داخلی اضافه نمی‌شود.</small>
+            </div>
+          </div>
+          <div class="form-row hidden" id="wan-lte-fields">
+            <label for="wan-lte-apn">APN اپراتور سیم‌کارت</label>
+            <input id="wan-lte-apn" dir="ltr" placeholder="مثلاً mtnirancell یا mcinet">
+            <label class="check-label"><input type="checkbox" id="wan-lte-roaming"> اجازه رومینگ</label>
+            <label class="check-label"><input type="checkbox" id="wan-lte-network-apn" checked> دریافت APN از شبکه (RouterOS v7)</label>
+            <small class="hint">در RouterOS v6، APN را دستی وارد کنید. PIN سیم‌کارت و رمز APN در این Wizard دریافت نمی‌شود.</small>
+          </div>
+          <div class="form-row hidden" id="wan-wireless-fields">
+            <label for="wan-wireless-driver">زیرسیستم Wi‑Fi روتر</label>
+            <select id="wan-wireless-driver">
+              <option value="legacy">Wireless قدیمی (/interface wireless)</option>
+              <option value="wifi">WiFi جدید (/interface wifi، فقط v7)</option>
+            </select>
+            <label for="wan-wireless-ssid">نام شبکه Wi‑Fi (SSID)</label>
+            <input id="wan-wireless-ssid" dir="ltr" maxlength="32" placeholder="نام شبکه">
+            <label for="wan-wireless-security">امنیت شبکه</label>
+            <select id="wan-wireless-security"><option value="wpa2-psk">WPA2-PSK</option><option value="open">بدون رمز (Open)</option></select>
+            <small class="hint">رمز Wi‑Fi را در این ابزار وارد نکنید؛ در فایل خروجی فقط جای‌نگهدار خواهید دید و آن را در فایل محلی جایگزین می‌کنید. در v7 جدید، بسته wifi-qcom یا wireless باید با مدل دستگاه سازگار باشد.</small>
+          </div>
+          <div class="form-row pro-only">
+            <label for="wan-route-distance">اولویت مسیر پیش‌فرض (Distance)</label>
+            <input id="wan-route-distance" type="number" min="1" max="255" value="1" dir="ltr">
           </div>
           <div class="form-row pro-only">
             <label class="check-label"><input type="checkbox" id="wan-peer-dns" checked> دریافت DNS از اپراتور (use-peer-dns)</label>
@@ -942,6 +993,15 @@
 
         <h3>دستورهای RouterOS</h3>
         <pre id="output-commands" dir="ltr" class="code-block"></pre>
+
+        <h3>بررسی اتصال پس از اجرا</h3>
+        <p class="hint">این فرمان‌ها فقط برای بررسی‌اند و در فایل اصلی اجرا نمی‌شوند. ابتدا Link و IP، سپس Route، Ping به IP و در پایان DNS را بررسی کنید.</p>
+        <pre id="output-wan-troubleshooting" dir="ltr" class="code-block"></pre>
+
+        <h3>Rollback بخش WAN</h3>
+        <p class="warning-box">این Rollback فقط منابع مشخص‌شده در WAN را حذف یا برمی‌گرداند؛ تنظیمات قبلی رادیو یا پروفایل‌های بالادست را از Backup بازیابی کنید.</p>
+        <pre id="output-wan-rollback" dir="ltr" class="code-block"></pre>
+        <button id="btn-download-wan-rollback" type="button" class="btn btn-secondary">دانلود Rollback WAN</button>
 
         <h3>خلاصه‌ی تنظیمات انتخاب‌شده</h3>
         <div id="output-summary" class="summary-grid"></div>
