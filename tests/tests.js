@@ -2592,6 +2592,28 @@
     assert(!hasIssue(issues, 'error', 'hotspot.interface', 'پروفایل سخت‌افزار'), 'logical bridge interface must not be treated as a physical port');
   });
 
+  test('Hardware profile: secondary Multi-WAN interfaces cannot also be assigned to LAN or VLAN', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'sfp1', type: 'sfp', enabled: true },
+      { name: 'ether8', type: 'ethernet', enabled: true }
+    ];
+    profile.confirmed = true;
+    var cfg = {
+      scenario: 'basic',
+      hardware: profile,
+      wan: { interface: 'ether1', name: 'wan1' },
+      lan: { ports: ['ether8'] },
+      multiWan: { enabled: true, connections: [
+        { interface: 'ether1' },
+        { interface: 'ether8' }
+      ] }
+    };
+    var issues = HardwareProfile.validateConfig(cfg);
+    assert(hasIssue(issues, 'error', 'lan.ports.0', 'هم‌زمان'), 'secondary WAN must be reserved against LAN role');
+  });
+
   test('Hardware profile: imported configurations are inferred but remain unconfirmed until checked', function () {
     var cfg = {
       wan: { interface: 'sfp1' },
