@@ -67,6 +67,11 @@
     return cfg && cfg.projectModel && Number.isInteger(cfg.projectModel.revision)
       ? cfg.projectModel.revision : 0;
   }
+  function workspaceField(input, id) {
+    var fields = input && input.vpnWorkspace && input.vpnWorkspace.fields;
+    if (!fields || !Object.prototype.hasOwnProperty.call(fields, id)) return undefined;
+    return clone(fields[id]);
+  }
   function toConfig(input) {
     return isObject(input) && isObject(input.config) && !input.scenario
       ? clone(input.config) : normalize(input);
@@ -187,16 +192,30 @@
         populatedFieldCount: Object.keys(fields).length });
     }
 
+    var networkRefs = [];
+    if (networks.lan) networkRefs.push('network:lan');
+    Object.keys(vlans).forEach(function (id) { networkRefs.push('network:vlan:' + id); });
     [
-      ['dns', !!cfg.dns], ['nat', !!cfg.nat],
-      ['firewall-security', !!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled)],
-      ['port-forward', !!(cfg.extras && cfg.extras.portForward && cfg.extras.portForward.enabled)],
-      ['bandwidth', !!(cfg.extras && cfg.extras.bandwidth && cfg.extras.bandwidth.enabled)],
-      ['ntp', !!(cfg.system && cfg.system.ntp && cfg.system.ntp.enabled)],
-      ['admin-user', !!(cfg.system && cfg.system.adminUser && cfg.system.adminUser.enabled)]
+      ['dns', !!cfg.dns, []], ['nat', !!cfg.nat, []],
+      ['firewall-security', !!(cfg.extras && cfg.extras.security && cfg.extras.security.enabled), networkRefs.slice()],
+      ['port-forward', !!(cfg.extras && cfg.extras.portForward && cfg.extras.portForward.enabled), networkRefs.slice()],
+      ['bandwidth', !!(cfg.extras && cfg.extras.bandwidth && cfg.extras.bandwidth.enabled), networkRefs.slice()],
+      ['ntp', !!(cfg.system && cfg.system.ntp && cfg.system.ntp.enabled), []],
+      ['admin-user', !!(cfg.system && cfg.system.adminUser && cfg.system.adminUser.enabled), []]
     ].forEach(function (item) {
       add({ id: 'service:' + item[0], kind: 'service', service: item[0],
-        enabled: item[1], owner: 'wizard.services' });
+        enabled: item[1], owner: 'wizard.services', refs: item[2] });
+    });
+    if (cfg.guest && cfg.guest.enabled) add({
+      id: 'service:firewall-guest-isolation', kind: 'firewall-policy',
+      owner: 'wizard.services', enabled: true,
+      refs: ['network:guest'].concat(networkRefs)
+    });
+    Object.keys(vlans).forEach(function (id) {
+      if (/camera/i.test(String(vlans[id].name || ''))) add({
+        id: 'service:firewall-camera-isolation', kind: 'firewall-policy',
+        owner: 'wizard.services', enabled: true, refs: ['network:vlan:' + id, 'network:lan']
+      });
     });
     return { version: VERSION, revision: revision(cfg), resources: resources,
       interfaces: Object.keys(interfaces), networks: Object.keys(networks), owners: clone(cfg.projectModel.owners) };
@@ -412,7 +431,8 @@
   }
 
   return { VERSION: VERSION, OWNER_BY_ROOT: clone(OWNERS), clone: clone, normalize: normalize,
-    revision: revision, toConfig: toConfig, ownerForPath: ownerForPath, buildResources: buildResources,
+    revision: revision, toConfig: toConfig, workspaceField: workspaceField,
+    ownerForPath: ownerForPath, buildResources: buildResources,
     validate: validate, diff: diff, preview: preview, commit: commit,
     applyOperation: applyOperation };
 });
