@@ -79,7 +79,8 @@
       if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,15}$/.test(id)) error(row + '.id', 'شناسه WAN باید با حرف شروع شود و فقط شامل حروف، عدد، خط تیره یا زیرخط باشد.');
       else if (ids[id]) error(row + '.id', 'شناسه اتصال WAN تکراری است: ' + id);
       ids[id] = true;
-      if (!IFACE_RE.test(iface)) error(row + '.interface', 'نام اینترفیس فیزیکی نامعتبر است.');
+      if (!iface) error(row + '.interface', 'برای هر WAN یک اینترفیس فیزیکی از پروفایل سخت‌افزار انتخاب کنید.');
+      else if (!IFACE_RE.test(iface)) error(row + '.interface', 'نام اینترفیس فیزیکی نامعتبر است.');
       else if (interfaces[iface]) error(row + '.interface', 'یک اینترفیس فیزیکی نمی‌تواند برای دو WAN استفاده شود: ' + iface);
       interfaces[iface] = true;
       if (!IFACE_RE.test(name)) error(row + '.name', 'نام منطقی WAN نامعتبر است.');
