@@ -13,11 +13,13 @@
   var A = window.MikroTikAssistant;
   var OC = window.MikroTikOperationCenter;
   var H = window.MikroTikHardwareProfile;
+  var PM = window.MikroTikProjectModel;
 
   /* ------------------------------- وضعیت ------------------------------- */
 
   var state = {
     cfg: null,
+    projectBase: null,
     stepIndex: 0,
     steps: [],
     mode: 'simple',
@@ -1222,6 +1224,7 @@
     };
 
     if ($('vpn-goal') && $('vpn-protocol') && $('vpn-version')) cfg.vpnWorkspace = collectVpnWorkspace();
+    if (PM) { state.cfg = PM.normalize(cfg); cfg = state.cfg; }
     state.generated = null; // هر تغییری خروجی قبلی را باطل می‌کند
     return cfg;
   }
@@ -1229,7 +1232,7 @@
   /* ------------------------- نوشتن cfg در فرم ---------------------------- */
 
   function applyConfig(cfg) {
-    state.cfg = T.clone(cfg);
+    state.cfg = PM ? PM.normalize(cfg) : T.clone(cfg);
     if (!state.cfg.hardware && H) state.cfg.hardware = H.inferFromConfig(state.cfg);
     if (!state.cfg.scenario) state.cfg.scenario = 'basic';
     renderHardwareProfile();
@@ -1344,6 +1347,7 @@
     setVal('bw-user-up', ex.bandwidth.perUserUp);
     updateExtrasFields(); updateFeatureFields();
     applyVpnWorkspace(state.cfg.vpnWorkspace);
+    state.projectBase = PM ? PM.clone(state.cfg) : T.clone(state.cfg);
 
     renderScenarioCards();
     renderTemplates();
@@ -1530,6 +1534,17 @@
       tbody.appendChild(tr);
     });
 
+    if (PM) {
+      var changePlan = PM.preview(state.projectBase || state.cfg, state.cfg);
+      if (changePlan.changes.length) changePlan.changes.forEach(function (change) {
+        var tr = document.createElement('tr');
+        var choice = document.createElement('td');
+        var effect = document.createElement('td');
+        choice.textContent = 'تغییر منبع: ' + change.path;
+        effect.textContent = change.impact + ' مالک: ' + change.owner;
+        tr.appendChild(choice); tr.appendChild(effect); tbody.appendChild(tr);
+      });
+    }
     renderSummary($('preview-summary'), G.summarize(state.cfg));
   }
 
@@ -1565,6 +1580,18 @@
       renderIssues($('preview-issues'), issues);
       $('btn-generate').disabled = true;
       return;
+    }
+    if (PM) {
+      var committed = PM.commit(state.projectBase || state.cfg, state.cfg, {
+        expectedRevision: PM.revision(state.projectBase || state.cfg), requireValid: true
+      });
+      if (!committed.ok) {
+        renderIssues($('preview-issues'), committed.conflicts || [], 'تغییرات پروژه ثبت نشدند.');
+        $('btn-generate').disabled = true;
+        return;
+      }
+      state.cfg = committed.config;
+      state.projectBase = PM.clone(state.cfg);
     }
     state.generated = G.generateProject(state.cfg);
     state.stepIndex = state.steps.indexOf('output');
@@ -2172,8 +2199,12 @@
     VPN_WORKSPACE_PANELS.forEach(function (panelId) {
       var panel = $(panelId);
       if (!panel) return;
-      panel.addEventListener('input', function () { invalidateVpnPanel(panelId); });
-      panel.addEventListener('change', function () { invalidateVpnPanel(panelId); });
+      panel.addEventListener('input', function () {
+        invalidateVpnPanel(panelId); collectConfig(); S.autosave(state.cfg);
+      });
+      panel.addEventListener('change', function () {
+        invalidateVpnPanel(panelId); collectConfig(); S.autosave(state.cfg);
+      });
     });
     $('btn-ipsec-a').addEventListener('click', function () { downloadLegacyVpn('ipsec-a'); });
     $('btn-ipsec-b').addEventListener('click', function () { downloadLegacyVpn('ipsec-b'); });

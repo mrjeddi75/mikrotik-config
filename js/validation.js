@@ -5,11 +5,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./hardware-profile.js'));
+    module.exports = factory(require('./hardware-profile.js'), require('./project-model.js'));
   } else {
-    root.MikroTikValidation = factory(root.MikroTikHardwareProfile);
+    root.MikroTikValidation = factory(root.MikroTikHardwareProfile, root.MikroTikProjectModel);
   }
-})(typeof self !== 'undefined' ? self : this, function (HardwareProfile) {
+})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, ProjectModel) {
   'use strict';
 
   /* ----------------------------- IPv4 / CIDR ----------------------------- */
@@ -1082,6 +1082,7 @@
       out.push(warn('identity', 'نام روتر (Identity) خالی است؛ پیشنهاد می‌شود نامی مشخص انتخاب کنید.'));
     }
 
+    if (ProjectModel && ProjectModel.validate) ProjectModel.validate(cfg).forEach(function (issue) { out.push(issue); });
     return out;
   }
 
