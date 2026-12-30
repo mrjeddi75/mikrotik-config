@@ -92,7 +92,7 @@
       if (!String(radio.ssid || '').trim() || String(radio.ssid).length > 32) error('wan.wireless.ssid', 'نام شبکه Wi‑Fi (SSID) را وارد کنید؛ حداکثر طول آن 32 نویسه است.');
       if (['legacy', 'wifi'].indexOf(radio.driver) === -1) error('wan.wireless.driver', 'نوع زیرسیستم Wireless نامعتبر است.');
       if (radio.driver === 'wifi' && String(cfg.routerosVersion) !== '7') error('wan.wireless.driver', 'زیرسیستم جدید /interface wifi فقط در RouterOS v7 پشتیبانی می‌شود.');
-      if (['open', 'wpa2-psk'].indexOf(radio.security) === -1) error('wan.wireless.security', 'روش امنیت Wi‑Fi باید Open یا WPA2-PSK باشد.');
+      if (radio.security !== 'wpa2-psk') error('wan.wireless.security', 'در این نسخه فقط WPA2-PSK پشتیبانی می‌شود؛ شبکه Open به تنظیمات امنیتی اختصاصی نیاز دارد.');
       warning('wan.wireless.security', 'رمز شبکه Wi‑Fi در ابزار دریافت یا ذخیره نمی‌شود؛ پیش از اجرا، جای‌نگهدار رمز را در فایل محلی جایگزین کنید.');
     }
     if (w.type === 'pppoe') {
@@ -166,7 +166,7 @@
     ];
     if (medium === 'lte') {
       lines.push('/interface lte set [find name=' + w.name + '] apn-profiles=default');
-      lines.push('/interface lte apn remove [find name=wan-apn-profile]');
+      lines.push('# پروفایل wan-apn-profile را فقط پس از بررسی دستی حذف کنید؛ ممکن است پیش از این وجود داشته باشد.');
     } else {
       if (w.type === 'dhcp') lines.push('/ip dhcp-client remove [find where comment=' + quote('WAN DHCP Client') + ']');
       if (w.type === 'pppoe') lines.push('/interface pppoe-client remove [find where comment=' + quote('WAN PPPoE Client') + ']');
