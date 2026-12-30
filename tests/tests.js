@@ -2789,6 +2789,7 @@
     cfg.wan.interface = 'lte1';
     cfg.wan.name = 'lte1';
     cfg.wan.type = 'dhcp';
+    cfg.wan.medium = 'lte';
     cfg.wan.lte = { apn: 'internet', allowRoaming: false, useNetworkApn: false };
     cfg.lan.ports = ['ether1'];
     cfg.hardware = HardwareProfile.createProfile('custom');
