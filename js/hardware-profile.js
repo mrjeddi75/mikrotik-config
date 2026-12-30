@@ -153,10 +153,11 @@
     }
     addWan(c.wan && c.wan.interface);
     multiConnections.forEach(function (wan) { addWan(wan && wan.interface); });
-    function check(name, field, optional) {
+    function check(name, field, optional, allowedTypes) {
       var value = String(name || '').trim();
+      var validNames = allowedTypes ? available(profile, { types: allowedTypes }) : enabled;
       if (!value && optional) return;
-      if (!value || enabled.indexOf(value) === -1) {
+      if (!value || validNames.indexOf(value) === -1) {
         issues.push({
           level: 'error',
           field: field,
@@ -166,7 +167,7 @@
     }
     function checkLanRole(name, field) {
       var value = String(name || '').trim();
-      check(value, field, false);
+      check(value, field, false, ['ethernet', 'sfp', 'wireless']);
       if (value && wanInterfaces.indexOf(value) !== -1) {
         issues.push({
           level: 'error',
@@ -193,7 +194,10 @@
     var hotspotEnabled = c.scenario === 'hotspot' || !!(c.features && c.features.hotspot);
     var hotspotInterface = hotspotEnabled ? String(c.hotspot && c.hotspot.interface || '').trim() : '';
     if (hotspotInterface && !/^(bridge|vlan|pppoe|wireguard|eoip|gre|ipip|ovpn|pptp|l2tp)[A-Za-z0-9_.-]*$/i.test(hotspotInterface)) {
-      check(hotspotInterface, 'hotspot.interface', true);
+      check(hotspotInterface, 'hotspot.interface', true, ['ethernet', 'sfp', 'wireless']);
+      if (wanInterfaces.indexOf(hotspotInterface) !== -1) {
+        issues.push({ level: 'error', field: 'hotspot.interface', message: 'اینترفیس Hotspot نمی‌تواند همان پورت فیزیکی WAN باشد.' });
+      }
     }
     return issues;
   }
