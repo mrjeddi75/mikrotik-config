@@ -68,7 +68,7 @@
       if (!physical) error('wan.interface', 'اینترفیس انتخاب‌شده در پروفایل سخت‌افزار فعال وجود ندارد.');
       else {
         var detected = physical.type === 'lte' ? 'lte' : physical.type === 'wireless' ? 'wireless' : 'ethernet';
-        if (w.medium && w.medium !== detected) error('wan.medium', 'نوع رابط WAN با نوع ثبت‌شده در پروفایل سخت‌افزار هماهنگ نیست.');
+        if (raw.medium && raw.medium !== detected) error('wan.medium', 'نوع رابط WAN با نوع ثبت‌شده در پروفایل سخت‌افزار هماهنگ نیست.');
       }
     }
     if (medium !== 'ethernet' && w.connectionMode === 'router') error('wan.connectionMode', 'برای LTE یا Wireless، حالت مودم Router قابل استفاده نیست؛ حالت Bridge/اتصال مستقیم را انتخاب کنید.');
