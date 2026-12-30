@@ -128,6 +128,15 @@ test('Shared resource model rejects WAN VLAN identifiers outside RouterOS range'
   assert.ok(PM.validate(c).some(x => x.field === 'wan.vlan.id'));
 });
 
+test('Shared resource model rejects WAN VLAN and logical names colliding with internal resources', function () {
+  const c = sample();
+  c.wan.vlan = { enabled: true, id: 35, name: 'bridge1' };
+  assert.ok(PM.validate(c).some(x => x.field === 'wan.vlan.name' && x.message.includes('تداخل')));
+  c.wan.vlan.name = 'wan-vlan';
+  c.wan.name = 'bridge1';
+  assert.ok(PM.validate(c).some(x => x.field === 'wan.name' && x.message.includes('تداخل')));
+});
+
 test('Generator accepts a normalized shared project', function () {
   const r = G.generateProject(PM.normalize(T.defaultConfig('basic')),{ now:'2026-12-30T00:00:00Z' });
   assert.ok(r.rsc.includes('/ip dhcp-client')); assert.equal(r.version,'7');
