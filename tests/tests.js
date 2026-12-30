@@ -2634,6 +2634,35 @@
     assertEq(cfg.ports[0].interface, 'sfp1', 'user-selected SFP port must be used');
   });
 
+
+  test('Hardware profile validation is integrated into project generation checks', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.hardware = HardwareProfile.createProfile('hex-rb750gr3');
+    var issues = V.validateProject(cfg);
+    assert(issues.some(function (item) { return item.field === 'hardware.confirmed' && item.level === 'error'; }),
+      'unconfirmed hardware profile must block project generation');
+    cfg.hardware.confirmed = true;
+    var activeIssues = HardwareProfile.validateConfig(cfg);
+    assert(!activeIssues.some(function (item) { return item.field === 'hotspot.interface'; }),
+      'disabled Hotspot must not require its dormant interface field');
+  });
+
+  test('Hardware-aware assistant: Guest VLAN does not auto-assign a physical access port', function () {
+    var cfg = T.defaultConfig('vlan');
+    cfg.hardware = HardwareProfile.createProfile('hex-rb750gr3');
+    cfg.hardware.confirmed = true;
+    cfg.wan.interface = 'ether1';
+    cfg.ports = [];
+    A.ensureGuestNetwork(cfg, T.defaultConfig);
+    assertEq(cfg.ports.length, 0, 'hardware-aware flow must leave VLAN physical roles unassigned until user selection');
+  });
+
+  test('Multi-WAN defaults do not assume ether1 or ether6', function () {
+    var plan = require('../js/multiwan.js').defaultPlan();
+    assertEq(plan.connections[0].interface, '');
+    assertEq(plan.connections[1].interface, '');
+  });
+
   /* ------------------------------ جمع‌بندی ------------------------------- */
 
   var summary = 'نتیجه‌ی تست‌ها: ' + passed + ' موفق، ' + failed + ' ناموفق (مجموع ' + (passed + failed) + ')';
