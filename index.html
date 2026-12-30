@@ -142,7 +142,7 @@
         </section>
 
         <div class="onboarding-block">
-          <h3><span class="question-number">۱</span> نسخه RouterOS</h3>
+          <h3><span class="question-number">۲</span> نسخه RouterOS</h3>
           <div class="form-row">
             <select id="sel-version" aria-label="نسخه RouterOS" class="onboarding-select">
               <option value="7">RouterOS نسخه ۷</option>
@@ -152,7 +152,7 @@
         </div>
 
         <div class="onboarding-block">
-          <h3><span class="question-number">۲</span> نوع استفاده از روتر</h3>
+          <h3><span class="question-number">۳</span> نوع استفاده از روتر</h3>
           <div class="choice-grid" id="profile-choices">
             <button type="button" class="choice-card selected" data-profile="home">
               <span class="choice-icon">⌂</span><strong>خانه</strong><small>شبکه شخصی و اینترنت</small>
@@ -206,9 +206,9 @@
             <small class="hint">در حالت خاموش، دسترسی مستقیم دوربین‌ها به اینترنت مسدود می‌ماند.</small>
           </div>
           <div class="form-row hidden" id="design-available-ports-row">
-            <label for="design-available-ports">نام پورت‌های آزاد LAN روتر</label>
-            <input id="design-available-ports" type="text" placeholder="مثلاً ether2, ether3, ether4">
-            <small class="hint">نام پورت‌ها را مطابق مدل واقعی روتر و بدون پورت WAN وارد کنید. برای طرح چندشبکه‌ای این اطلاعات لازم است.</small>
+            <label for="design-available-ports">نام پورت‌های آزاد LAN مطابق پروفایل سخت‌افزار</label>
+            <input id="design-available-ports" type="text" list="iface-options" placeholder="نام پورت‌ها را از فهرست سخت‌افزار انتخاب کنید">
+            <small class="hint">فقط پورت‌هایی را وارد کنید که در پروفایل سخت‌افزار ثبت شده‌اند و واقعاً برای LAN آزاد هستند. ترتیب آن‌ها در طرح پیشنهادی استفاده می‌شود.</small>
           </div>
           <div class="checkbox-grid design-needs-options">
             <label class="check-label"><input type="checkbox" id="design-remote-management"> نیاز به مدیریت امن از راه دور دارم</label>
@@ -422,7 +422,7 @@
               <label for="ipsec-rw-version">RouterOS</label><select id="ipsec-rw-version"><option value="6">6</option><option value="7" selected>7</option></select>
               <label for="ipsec-rw-name">شناسه سرویس</label><input id="ipsec-rw-name" value="ike2-rw">
               <label for="ipsec-rw-endpoint">IP عمومی یا نام DNS گواهی سرور</label><input id="ipsec-rw-endpoint" placeholder="vpn.example.com">
-              <label for="ipsec-rw-wan">WAN Interface</label><input id="ipsec-rw-wan" value="ether1">
+              <label for="ipsec-rw-wan">WAN Interface</label><input id="ipsec-rw-wan" list="iface-options" placeholder="اینترفیس فیزیکی WAN">
               <label for="ipsec-rw-pool">Pool CIDR اختصاصی VPN</label><input id="ipsec-rw-pool" value="10.77.0.0/24">
               <label for="ipsec-rw-start">شروع بازه کلاینت‌ها</label><input id="ipsec-rw-start" value="10.77.0.10">
               <label for="ipsec-rw-end">پایان بازه کلاینت‌ها</label><input id="ipsec-rw-end" value="10.77.0.50">
@@ -451,7 +451,7 @@
           <div class="form-grid">
             <section class="form-row">
               <label for="pptp-version">RouterOS</label><select id="pptp-version"><option value="6">6</option><option value="7" selected>7</option></select>
-              <label for="pptp-wan">WAN Interface</label><input id="pptp-wan" value="ether1">
+              <label for="pptp-wan">WAN Interface</label><input id="pptp-wan" list="iface-options" placeholder="اینترفیس فیزیکی WAN">
               <label for="pptp-user">نام کاربر</label><input id="pptp-user" value="legacy-user">
               <label for="pptp-local">Local Address (سمت روتر)</label><input id="pptp-local" value="10.99.0.1">
               <label for="pptp-remote">Remote Address (کلاینت)</label><input id="pptp-remote" value="10.99.0.2">
@@ -569,7 +569,7 @@
         </div>
         </div>
         <div id="multiwan-fields" class="hidden">
-          <div class="info-box"><strong>حالت Failover:</strong> ترتیب اولویت را با عدد ۱ برای خط اصلی و اعداد بعدی برای خطوط پشتیبان مشخص کنید. مقصد Ping هر WAN باید متفاوت و از اینترنت همان خط قابل دسترسی باشد. نام پورت‌ها باید با سخت‌افزار واقعی روتر شما مطابقت داشته باشد؛ ether6 فقط مقدار پیشنهادی اولیه است. پورت WAN نباید هم‌زمان عضو Bridge یا VLANهای شبکه داخلی باشد.</div>
+          <div class="info-box"><strong>حالت Failover:</strong> ترتیب اولویت را با عدد ۱ برای خط اصلی و اعداد بعدی برای خطوط پشتیبان مشخص کنید. مقصد Ping هر WAN باید متفاوت و از اینترنت همان خط قابل دسترسی باشد. برای هر خط، اینترفیس فیزیکی را از پروفایل سخت‌افزار انتخاب کنید. پورت WAN نباید هم‌زمان عضو Bridge یا VLANهای شبکه داخلی باشد.</div>
           <div id="multiwan-rows"></div>
           <button type="button" class="btn btn-small btn-ghost" id="multiwan-add">افزودن WAN</button>
           <div class="form-grid">
