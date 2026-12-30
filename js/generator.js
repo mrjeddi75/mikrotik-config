@@ -1528,9 +1528,27 @@
       items.push({ label: 'بازگشت به خط اصلی', value: 'خودکار پس از بازیابی مسیر با اولویت بالاتر' });
     } else if (cfg.wan) {
       items = g('اینترنت (WAN)');
-      items.push({ label: 'پورت فیزیکی', value: cfg.wan.interface });
-      items.push({ label: 'نام اینترفیس', value: cfg.wan.name });
-      items.push({ label: 'نوع اتصال', value: cfg.wan.type === 'dhcp' ? 'دریافت خودکار (DHCP)' : cfg.wan.type === 'pppoe' ? 'PPPoE' : 'ایستا (Static)' });
+      var wanMedium = Wan ? Wan.inferMedium(cfg.wan, cfg.hardware) : (cfg.wan.medium || 'ethernet');
+      var wanTypeLabel = cfg.wan.type === 'dhcp' ? 'دریافت خودکار (DHCP)' :
+        cfg.wan.type === 'pppoe' ? 'PPPoE' : cfg.wan.type === 'static' ? 'ایستا (Static)' : 'نامشخص';
+      items.push({ label: 'رابط فیزیکی', value: cfg.wan.interface });
+      items.push({ label: 'نوع رابط', value: wanMedium === 'lte' ? 'مودم LTE / سیم‌کارت' : wanMedium === 'wireless' ? 'Wireless Station' : 'Ethernet / SFP' });
+      items.push({ label: 'نام اینترفیس پایه', value: cfg.wan.name });
+      items.push({ label: 'حالت مودم', value: cfg.wan.connectionMode === 'router' ? 'Router' : cfg.wan.connectionMode === 'bridge' ? 'Bridge / اتصال مستقیم' : 'نامشخص' });
+      items.push({ label: 'نوع اتصال', value: wanTypeLabel });
+      items.push({ label: 'فاصله مسیر پیش‌فرض', value: String(cfg.wan.routeDistance || 1) });
+      if (cfg.wan.vlan && cfg.wan.vlan.enabled) {
+        items.push({ label: 'WAN VLAN', value: 'VLAN ' + cfg.wan.vlan.id + ' روی ' + cfg.wan.vlan.name });
+      }
+      if (wanMedium === 'lte') {
+        items.push({ label: 'APN', value: cfg.wan.lte && cfg.wan.lte.apn ? cfg.wan.lte.apn : 'دریافت از شبکه (RouterOS v7)' });
+        items.push({ label: 'رومینگ', value: cfg.wan.lte && cfg.wan.lte.allowRoaming ? 'مجاز' : 'غیرفعال' });
+      }
+      if (wanMedium === 'wireless') {
+        items.push({ label: 'شبکه Wi‑Fi بالادست', value: (cfg.wan.wireless && cfg.wan.wireless.ssid) || '—' });
+        items.push({ label: 'زیرسیستم', value: cfg.wan.wireless && cfg.wan.wireless.driver === 'wifi' ? 'WiFi جدید (v7)' : 'Wireless قدیمی' });
+        items.push({ label: 'رمز Wi‑Fi', value: 'در ابزار دریافت یا ذخیره نمی‌شود؛ فایل محلی را تکمیل کنید.' });
+      }
       if (cfg.wan.type === 'pppoe') {
         items.push({ label: 'نام کاربری PPPoE', value: cfg.wan.pppoeUser || '—' });
         items.push({ label: 'رمز PPPoE', value: 'وارد نشده — خودتان در روتر تنظیم می‌کنید' });
@@ -1634,15 +1652,29 @@
     if (cfg.multiWan && cfg.multiWan.enabled === true) {
       eff.push({ choice: 'Multi-WAN Failover با ' + cfg.multiWan.connections.length + ' اتصال', effect: 'برای هر خط مسیر بررسی مستقل ساخته می‌شود؛ مسیر با اولویت کمتر فعال می‌ماند و پس از بازیابی دوباره ترجیح داده می‌شود.' });
     } else if (cfg.wan) {
-      eff.push({ choice: 'WAN روی ' + cfg.wan.interface + ' با نام ' + cfg.wan.name, effect: 'تغییر نام اینترفیس و راه‌اندازی درگاه اینترنت اضافه می‌شود.' });
-      eff.push({
-        choice: 'نوع اتصال اینترنت: ' + (cfg.wan.type === 'dhcp' ? 'خودکار (DHCP)' : cfg.wan.type === 'pppoe' ? 'PPPoE' : 'ایستا'),
-        effect: cfg.wan.type === 'dhcp'
-          ? 'دستور /ip dhcp-client برای دریافت IP از اپراتور اضافه می‌شود.'
-          : cfg.wan.type === 'pppoe'
-            ? 'اینترفیس pppoe-out1 با نام کاربری شما ساخته می‌شود؛ رمز را خودتان در WinBox تنظیم می‌کنید (این ابزار رمز نمی‌گیرد).'
-            : 'آدرس IP ایستا و مسیر پیش‌فرض (0.0.0.0/0) اضافه می‌شود.',
-      });
+      var media = Wan ? Wan.inferMedium(cfg.wan, cfg.hardware) : (cfg.wan.medium || 'ethernet');
+      var typeLabel = cfg.wan.type === 'dhcp' ? 'خودکار (DHCP)' :
+        cfg.wan.type === 'pppoe' ? 'PPPoE' : cfg.wan.type === 'static' ? 'Static' : 'نامشخص';
+      eff.push({ choice: 'WAN روی ' + cfg.wan.interface + ' با نام ' + cfg.wan.name,
+        effect: 'رابط فیزیکی از Hardware Profile انتخاب می‌شود؛ نوع رابط ' +
+          (media === 'lte' ? 'LTE' : media === 'wireless' ? 'Wireless Station' : 'Ethernet/SFP') + ' است.' });
+      eff.push({ choice: 'مودم/توپولوژی: ' + (cfg.wan.connectionMode === 'router' ? 'Router' : cfg.wan.connectionMode === 'bridge' ? 'Bridge' : 'نامشخص'),
+        effect: cfg.wan.connectionMode === 'router' ? 'مودم بالادست NAT و اتصال اینترنت را انجام می‌دهد؛ MikroTik از آن DHCP می‌گیرد و LAN جدا می‌سازد.' :
+          cfg.wan.connectionMode === 'bridge' ? 'اتصال اپراتور مستقیماً روی MikroTik یا روی Interface بالادست برقرار می‌شود.' :
+          'تا تعیین حالت مودم، تولید خروجی مسدود می‌ماند.' });
+      eff.push({ choice: 'نوع اتصال اینترنت: ' + typeLabel,
+        effect: cfg.wan.type === 'dhcp' ? (media === 'lte' ? 'APN آدرس و مسیر پیش‌فرض LTE را مدیریت می‌کند.' : 'DHCP Client آدرس و مسیر پیش‌فرض را دریافت می‌کند.') :
+          cfg.wan.type === 'pppoe' ? 'Interface PPPoE روی رابط واقعی لایه دوم ساخته می‌شود؛ رمز را خودتان در WinBox وارد می‌کنید.' :
+          cfg.wan.type === 'static' ? 'آدرس IP و مسیر پیش‌فرض Static اضافه می‌شود.' :
+          'تا مشخص شدن نوع سرویس، تولید خروجی متوقف می‌ماند.' });
+      if (cfg.wan.vlan && cfg.wan.vlan.enabled) eff.push({ choice: 'WAN VLAN ' + cfg.wan.vlan.id,
+        effect: 'Interface VLAN روی رابط فیزیکی WAN ساخته می‌شود و DHCP/PPPoE/IP روی همین رابط لایه سوم قرار می‌گیرد؛ به VLANهای LAN افزوده نمی‌شود.' });
+      if (media === 'lte') eff.push({ choice: 'پروفایل APN و رومینگ LTE',
+        effect: 'پروفایل APN، دریافت DNS و Route Distance تنظیم می‌شود؛ PIN سیم‌کارت و رمز APN دریافت نمی‌شود.' });
+      if (media === 'wireless') eff.push({ choice: 'اتصال Wireless در حالت Station',
+        effect: 'SSID و زیرسیستم انتخابی تنظیم می‌شوند؛ رمز فقط به شکل جای‌نگهدار در فایل خروجی است و باید محلی تکمیل شود.' });
+      eff.push({ choice: 'Distance مسیر پیش‌فرض: ' + (cfg.wan.routeDistance || 1),
+        effect: 'اولویت مسیر WAN در برابر مسیرهای دیگر با این مقدار کنترل می‌شود.' });
     }
     if (cfg.scenario === 'basic' || cfg.scenario === 'beginner') {
       eff.push({ choice: 'بریج داخلی ' + cfg.lan.name + ' با پورت‌های ' + (cfg.lan.ports || []).join('، '), effect: 'اینترفیس بریج ساخته شده و پورت‌های انتخابی عضو آن می‌شوند.' });
