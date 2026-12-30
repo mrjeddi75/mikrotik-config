@@ -2570,6 +2570,25 @@
       'confirmed model list must pass confirmation gate');
   });
 
+  test('Hardware profile: dormant default Hotspot interface is not imported as a real physical port', function () {
+    var cfg = {
+      scenario: 'basic',
+      features: { hotspot: false },
+      wan: { interface: 'ether1' },
+      lan: { ports: ['ether2'] },
+      hotspot: { interface: 'ether5' }
+    };
+    var profile = HardwareProfile.inferFromConfig(cfg);
+    assertEq(HardwareProfile.available(profile).join(','), 'ether1,ether2');
+    assertEq(profile.confirmed, false);
+  });
+
+  test('Hardware profile: manual profile starts without assumed physical interfaces', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    assertEq(profile.interfaces.length, 0, 'custom inventory must start empty');
+    assertEq(profile.confirmed, false, 'custom inventory requires verification');
+  });
+
   test('Hardware profile: WAN, LAN, VLAN and Multi-WAN cannot reference absent or disabled ports', function () {
     var profile = HardwareProfile.createProfile('custom');
     profile.interfaces = [
