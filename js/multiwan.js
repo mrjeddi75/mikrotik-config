@@ -44,8 +44,8 @@
       mode: 'failover',
       healthCheck: { method: 'ping', interval: '10s', timeout: '1s' },
       connections: [
-        { id: 'wan1', interface: 'ether1', name: 'wan1', type: 'dhcp', priority: 1, checkTarget: '1.1.1.1', usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' },
-        { id: 'wan2', interface: 'ether6', name: 'wan2', type: 'dhcp', priority: 2, checkTarget: '8.8.8.8', usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' }
+        { id: 'wan1', interface: '', name: 'wan1', type: 'dhcp', priority: 1, checkTarget: '1.1.1.1', usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' },
+        { id: 'wan2', interface: '', name: 'wan2', type: 'dhcp', priority: 2, checkTarget: '8.8.8.8', usePeerDns: true, ip: '', gateway: '', pppoeUser: '', pppoeService: '' }
       ]
     };
   }
