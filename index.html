@@ -246,7 +246,7 @@
               <input id="wg-a-interface" type="text" value="wireguard1" placeholder="wg-site-a">
               <small class="hint">نام باید روی روتر A آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
               <label for="wg-a-wan">پورت فیزیکی WAN</label>
-              <input id="wg-a-wan" type="text" placeholder="ether1">
+              <input id="wg-a-wan" type="text" list="iface-options" placeholder="اینترفیس WAN روتر A">
               <label for="wg-a-port">پورت UDP</label>
               <input id="wg-a-port" type="number" min="1" max="65535" value="51820">
               <label for="wg-a-lan">آدرس LAN روتر با Prefix</label>
@@ -272,7 +272,7 @@
               <input id="wg-b-interface" type="text" value="wireguard1" placeholder="wg-site-b">
               <small class="hint">نام باید روی روتر B آزاد باشد و با WAN، LAN یا Bridge تداخل نداشته باشد.</small>
               <label for="wg-b-wan">پورت فیزیکی WAN</label>
-              <input id="wg-b-wan" type="text" placeholder="ether1">
+              <input id="wg-b-wan" type="text" list="iface-options" placeholder="اینترفیس WAN روتر B">
               <label for="wg-b-port">پورت UDP</label>
               <input id="wg-b-port" type="number" min="1" max="65535" value="51820">
               <label for="wg-b-lan">آدرس LAN روتر با Prefix</label>
@@ -386,7 +386,7 @@
               <h4>Router A</h4>
               <label for="ipsec-a-version">نسخه RouterOS</label><select id="ipsec-a-version"><option value="6">6</option><option value="7" selected>7</option></select>
               <label for="ipsec-a-endpoint">IPv4 عمومی</label><input id="ipsec-a-endpoint" placeholder="203.0.113.10">
-              <label for="ipsec-a-wan">WAN Interface</label><input id="ipsec-a-wan" value="ether1">
+              <label for="ipsec-a-wan">WAN Interface</label><input id="ipsec-a-wan" list="iface-options" placeholder="اینترفیس WAN روتر A">
               <label for="ipsec-a-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-a-local" rows="3" placeholder="192.168.10.0/24"></textarea>
               <label class="check-label"><input type="checkbox" id="ipsec-a-nat"> پشت NAT بالادست است</label>
               <label class="check-label"><input type="checkbox" id="ipsec-a-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
@@ -396,7 +396,7 @@
               <h4>Router B</h4>
               <label for="ipsec-b-version">نسخه RouterOS</label><select id="ipsec-b-version"><option value="6">6</option><option value="7" selected>7</option></select>
               <label for="ipsec-b-endpoint">IPv4 عمومی</label><input id="ipsec-b-endpoint" placeholder="198.51.100.20">
-              <label for="ipsec-b-wan">WAN Interface</label><input id="ipsec-b-wan" value="ether1">
+              <label for="ipsec-b-wan">WAN Interface</label><input id="ipsec-b-wan" list="iface-options" placeholder="اینترفیس WAN روتر B">
               <label for="ipsec-b-local">شبکه‌های محلی (هر خط یک CIDR)</label><textarea id="ipsec-b-local" rows="3" placeholder="192.168.20.0/24"></textarea>
               <label class="check-label"><input type="checkbox" id="ipsec-b-nat"> پشت NAT بالادست است</label>
               <label class="check-label"><input type="checkbox" id="ipsec-b-forward"> UDP 500/4500 و ESP به روتر هدایت شده‌اند</label>
