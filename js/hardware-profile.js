@@ -154,15 +154,21 @@
       }
     }
     check(c.wan && c.wan.interface, 'wan.interface', false);
-    (c.lan && Array.isArray(c.lan.ports) ? c.lan.ports : []).forEach(function (name, index) {
-      check(name, 'lan.ports.' + index, false);
-    });
-    (Array.isArray(c.ports) ? c.ports : []).forEach(function (item, index) {
-      check(item && item.interface, 'ports.' + index + '.interface', false);
-    });
+    var basicScenario = !c.scenario || c.scenario === 'basic' || c.scenario === 'beginner';
+    if (basicScenario) {
+      (c.lan && Array.isArray(c.lan.ports) ? c.lan.ports : []).forEach(function (name, index) {
+        check(name, 'lan.ports.' + index, false);
+      });
+    }
+    if (c.scenario === 'vlan' || c.scenario === 'vlan-guest' || !c.scenario) {
+      (Array.isArray(c.ports) ? c.ports : []).forEach(function (item, index) {
+        check(item && item.interface, 'ports.' + index + '.interface', false);
+      });
+    }
     (c.multiWan && c.multiWan.enabled === true && Array.isArray(c.multiWan.connections) ? c.multiWan.connections : [])
       .forEach(function (wan, index) { check(wan && wan.interface, 'multiWan.connections.' + index + '.interface', false); });
-    var hotspotInterface = String(c.hotspot && c.hotspot.interface || '').trim();
+    var hotspotEnabled = c.scenario === 'hotspot' || !!(c.features && c.features.hotspot);
+    var hotspotInterface = hotspotEnabled ? String(c.hotspot && c.hotspot.interface || '').trim() : '';
     if (hotspotInterface && !/^(bridge|vlan|pppoe|wireguard|eoip|gre|ipip|ovpn|pptp|l2tp)[A-Za-z0-9_.-]*$/i.test(hotspotInterface)) {
       check(hotspotInterface, 'hotspot.interface', true);
     }
