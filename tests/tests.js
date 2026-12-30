@@ -16,6 +16,7 @@
   var LegacyVPN = isNode ? require('../js/legacy-vpn.js') : window.MikroTikLegacyVpn;
   var VPNWizard = isNode ? require('../js/vpn-wizard.js') : window.MikroTikVpnWizard;
   var OperationCenter = isNode ? require('../js/operation-center.js') : window.MikroTikOperationCenter;
+  var HardwareProfile = isNode ? require('../js/hardware-profile.js') : window.MikroTikHardwareProfile;
 
   /* ------------------------------ هارنس تست ------------------------------ */
   var passed = 0, failed = 0, failures = [];
@@ -2513,6 +2514,124 @@
     back.handlers.click();
     assertEq(selected.join(','), 'internet:wan', 'only a supported operation should dispatch');
     assertEq(backCount, 1, 'back interaction should dispatch exactly once');
+  });
+
+
+  test('Hardware profile: مدل‌های آماده تعداد و نوع اینترفیس واقعی متفاوت دارند', function () {
+    var hex = HardwareProfile.getModel('hex-rb750gr3');
+    var hexS = HardwareProfile.getModel('hex-s-rb760igs');
+    var hap = HardwareProfile.getModel('hap-ac2');
+    var rb4011 = HardwareProfile.getModel('rb4011');
+    var ccr = HardwareProfile.getModel('ccr2004-16g-2splus');
+    assertEq(hex.interfaces.length, 5, 'hEX must expose five Ethernet ports');
+    assertEq(hexS.interfaces.filter(function (p) { return p.type === 'sfp'; }).length, 1, 'hEX S must expose one SFP port');
+    assertEq(hap.interfaces.filter(function (p) { return p.type === 'wireless'; }).length, 2, 'hAP ac2 must expose two editable wireless interfaces');
+    assertEq(rb4011.interfaces.filter(function (p) { return p.type === 'ethernet'; }).length, 10, 'RB4011 must expose ten Ethernet ports');
+    assertEq(ccr.interfaces.length, 18, 'CCR2004-16G-2S+ must expose 16 Ethernet and two SFP+ ports');
+  });
+
+  test('Hardware profile: نام‌های SFP متفاوت و نوع LTE در پروفایل دستی حفظ می‌شوند', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'sfp1', type: 'sfp', enabled: true },
+      { name: 'sfp-sfpplus1', type: 'sfp', enabled: true },
+      { name: 'lte1', type: 'lte', enabled: true }
+    ];
+    profile.confirmed = true;
+    assertEq(HardwareProfile.available(profile).join(','), 'sfp1,sfp-sfpplus1,lte1');
+    assertEq(HardwareProfile.inferType('sfp1'), 'sfp');
+    assertEq(HardwareProfile.inferType('sfp-sfpplus1'), 'sfp');
+    assertEq(HardwareProfile.inferType('lte1'), 'lte');
+    assertEq(HardwareProfile.validateProfile(profile).length, 0, 'custom inventory should validate');
+  });
+
+  test('Hardware profile: duplicate and invalid interface names are rejected', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.confirmed = true;
+    profile.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'ETHER1', type: 'ethernet', enabled: true },
+      { name: 'bad/name', type: 'ethernet', enabled: true }
+    ];
+    var issues = HardwareProfile.validateProfile(profile);
+    assert(issues.some(function (item) { return item.field.indexOf('hardware.interfaces') === 0 && item.message.indexOf('تکراری') !== -1; }),
+      'case-insensitive duplicate names should be rejected');
+    assert(issues.some(function (item) { return item.message.indexOf('نام اینترفیس نامعتبر') !== -1; }),
+      'invalid RouterOS interface names should be rejected');
+  });
+
+  test('Hardware profile: generation inventory requires explicit confirmation', function () {
+    var profile = HardwareProfile.createProfile('hex-rb750gr3');
+    assert(HardwareProfile.validateProfile(profile).some(function (item) { return item.field === 'hardware.confirmed'; }),
+      'unconfirmed model list must not pass');
+    profile.confirmed = true;
+    assert(!HardwareProfile.validateProfile(profile).some(function (item) { return item.field === 'hardware.confirmed'; }),
+      'confirmed model list must pass confirmation gate');
+  });
+
+  test('Hardware profile: WAN, LAN, VLAN and Multi-WAN cannot reference absent or disabled ports', function () {
+    var profile = HardwareProfile.createProfile('custom');
+    profile.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'sfp1', type: 'sfp', enabled: false }
+    ];
+    profile.confirmed = true;
+    var cfg = {
+      hardware: profile,
+      wan: { interface: 'ether1', name: 'wan' },
+      lan: { ports: ['sfp1'] },
+      ports: [{ interface: 'missing-port' }],
+      multiWan: { enabled: true, connections: [{ interface: 'sfp1' }] },
+      hotspot: { interface: 'bridge1' }
+    };
+    var issues = HardwareProfile.validateConfig(cfg);
+    assert(hasIssue(issues, 'error', 'lan.ports.0', 'پروفایل سخت‌افزار'), 'disabled LAN port must be rejected');
+    assert(hasIssue(issues, 'error', 'ports.0.interface', 'پروفایل سخت‌افزار'), 'missing VLAN port must be rejected');
+    assert(hasIssue(issues, 'error', 'multiWan.connections.0.interface', 'پروفایل سخت‌افزار'), 'disabled Multi-WAN port must be rejected');
+    assert(!hasIssue(issues, 'error', 'hotspot.interface', 'پروفایل سخت‌افزار'), 'logical bridge interface must not be treated as a physical port');
+  });
+
+  test('Hardware profile: imported configurations are inferred but remain unconfirmed until checked', function () {
+    var cfg = {
+      wan: { interface: 'sfp1' },
+      lan: { ports: ['ether2'] },
+      ports: [{ interface: 'sfp-sfpplus1' }],
+      hotspot: { interface: 'bridge1' }
+    };
+    var profile = HardwareProfile.inferFromConfig(cfg);
+    assertEq(profile.confirmed, false, 'inferred hardware must require user verification');
+    assertEq(HardwareProfile.available(profile).join(','), 'sfp1,ether2,sfp-sfpplus1');
+  });
+
+  test('Hardware-aware assistant: LAN normalization never invents WAN or LAN roles', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.hardware = HardwareProfile.createProfile('custom');
+    cfg.hardware.interfaces = [
+      { name: 'sfp1', type: 'sfp', enabled: true },
+      { name: 'ether9', type: 'ethernet', enabled: true }
+    ];
+    cfg.hardware.confirmed = true;
+    cfg.wan.interface = 'sfp1';
+    cfg.lan.ports = [];
+    A.normalizeLanPorts(cfg);
+    assertEq(cfg.lan.ports.length, 0, 'no LAN port should be selected automatically');
+    assertEq(A.availableHardwarePorts(cfg).join(','), 'sfp1,ether9', 'assistant must read the shared hardware inventory');
+  });
+
+  test('Hardware-aware assistant: segmented network requires explicitly selected physical ports', function () {
+    var cfg = T.defaultConfig('basic');
+    cfg.hardware = HardwareProfile.createProfile('custom');
+    cfg.hardware.interfaces = [
+      { name: 'ether1', type: 'ethernet', enabled: true },
+      { name: 'sfp1', type: 'sfp', enabled: true }
+    ];
+    cfg.hardware.confirmed = true;
+    cfg.wan.interface = 'ether1';
+    var missing = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: false, managedSwitch: true });
+    assertEq(missing.ok, false, 'profile inventory alone must not silently assign a trunk port');
+    var explicit = A.configureLanPlan(cfg, { layout: 'segmented', guest: true, cameras: false, managedSwitch: true, availablePorts: ['sfp1'] });
+    assertEq(explicit.ok, true, 'explicitly selected SFP port should be accepted');
+    assertEq(cfg.ports[0].interface, 'sfp1', 'user-selected SFP port must be used');
   });
 
   /* ------------------------------ جمع‌بندی ------------------------------- */
