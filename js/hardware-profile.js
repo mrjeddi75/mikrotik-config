@@ -163,7 +163,7 @@
     (c.multiWan && c.multiWan.enabled === true && Array.isArray(c.multiWan.connections) ? c.multiWan.connections : [])
       .forEach(function (wan, index) { check(wan && wan.interface, 'multiWan.connections.' + index + '.interface', false); });
     var hotspotInterface = String(c.hotspot && c.hotspot.interface || '').trim();
-    if (hotspotInterface && !/^bridge[0-9]*$/i.test(hotspotInterface)) {
+    if (hotspotInterface && !/^(bridge|vlan|pppoe|wireguard|eoip|gre|ipip|ovpn|pptp|l2tp)[A-Za-z0-9_.-]*$/i.test(hotspotInterface)) {
       check(hotspotInterface, 'hotspot.interface', true);
     }
     return issues;
