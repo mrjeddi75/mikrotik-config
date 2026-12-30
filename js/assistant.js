@@ -1,11 +1,11 @@
 /* assistant.js — تصمیم‌گیری پایه و نرمال‌سازی انتخاب‌های Wizard */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory();
+    module.exports = factory(require('./hardware-profile.js'));
   } else {
-    root.MikroTikAssistant = factory();
+    root.MikroTikAssistant = factory(root.MikroTikHardwareProfile);
   }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (HardwareProfile) {
   'use strict';
 
   var PROFILES = ['home', 'small', 'enterprise'];
@@ -19,6 +19,23 @@
   function resolveScenario(profile, features) {
     var f = features || {};
     return profile === 'enterprise' || f.guest === true ? 'vlan' : 'basic';
+  }
+
+  var LEGACY_PORTS = ['ether1','ether2','ether3','ether4','ether5','ether6','ether7','ether8'];
+
+  function availableHardwarePorts(cfg) {
+    if (!cfg || !cfg.hardware) return null;
+    if (!HardwareProfile || typeof HardwareProfile.available !== 'function') return [];
+    return HardwareProfile.available(cfg.hardware);
+  }
+
+  function freeHardwarePorts(cfg, used) {
+    var ports = availableHardwarePorts(cfg);
+    if (ports === null) ports = LEGACY_PORTS.slice();
+    var blocked = (used || []).map(function (name) { return String(name || '').trim(); });
+    var wan = cfg && cfg.wan ? [cfg.wan.interface, cfg.wan.name] : [];
+    blocked = blocked.concat(wan);
+    return ports.filter(function (name) { return name && blocked.indexOf(name) === -1; });
   }
 
   function ensureGuestNetwork(cfg, defaultConfig) {
@@ -61,10 +78,7 @@
     });
     if (!hasAccessMember) {
       var usedPorts = c.ports.map(function (p) { return p && p.interface; });
-      var wan = c.wan && c.wan.interface;
-      var freePort = ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (name) {
-        return name !== wan && usedPorts.indexOf(name) === -1;
-      })[0];
+      var freePort = freeHardwarePorts(c, usedPorts)[0];
       if (freePort) c.ports.push({ interface: freePort, isTrunk: false, isAccess: true, tagged: [], untagged: Number(guest.id) });
     }
 
@@ -113,8 +127,13 @@
       return name && wanPorts.indexOf(String(name).trim()) === -1 &&
         ports.indexOf(name) === index;
     });
+    if (c.hardware) {
+      var inventory = availableHardwarePorts(c) || [];
+      c.lan.ports = c.lan.ports.filter(function (name) { return inventory.indexOf(name) !== -1; });
+      return c;
+    }
     if (c.lan.ports.length === 0) {
-      var fallback = ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (name) {
+      var fallback = LEGACY_PORTS.slice(1).filter(function (name) {
         return wanPorts.indexOf(name) === -1;
       })[0];
       if (fallback) c.lan.ports = [fallback];
@@ -233,15 +252,20 @@
     }
 
     var wanPorts = [String(c.wan.interface || '').trim(), String(c.wan.name || '').trim()];
+    var hardwareInventory = availableHardwarePorts(c);
     var suppliedPorts = Array.isArray(o.availablePorts) ? o.availablePorts : null;
+    if (hardwareInventory !== null) {
+      suppliedPorts = suppliedPorts || hardwareInventory;
+      suppliedPorts = suppliedPorts.filter(function (p) { return hardwareInventory.indexOf(String(p || '').trim()) !== -1; });
+    } else if (!suppliedPorts) {
+      suppliedPorts = LEGACY_PORTS.slice(1);
+    }
     if (suppliedPorts) {
       suppliedPorts = suppliedPorts.map(function (p) { return String(p || '').trim(); }).filter(function (p, i, all) {
         return /^[A-Za-z0-9_.-]{1,32}$/.test(p) && all.indexOf(p) === i && wanPorts.indexOf(p) === -1;
       });
     }
-    var free = suppliedPorts || ['ether2','ether3','ether4','ether5','ether6','ether7','ether8'].filter(function (p) {
-      return wanPorts.indexOf(p) === -1;
-    });
+    var free = suppliedPorts || [];
     var required = o.managedSwitch === true ? 1 : groups.length;
     if (free.length < required) {
       return { ok: false, message: 'برای این چیدمان، تعداد پورت آزاد کافی نیست. پورت WAN را بررسی کنید یا تعداد شبکه‌ها را کاهش دهید.' };
@@ -361,5 +385,5 @@
       generatorOptions: { layout: segmented ? 'segmented' : 'single', guest: guest, cameras: cameras, cameraInternet: cameraInternet, managedSwitch: n.managedSwitch === true, availablePorts: availablePorts }
     };
   }
-  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan, designNetworkNeeds: designNetworkNeeds };
+  return { resolveScenario: resolveScenario, resolveOnboarding: resolveOnboarding, ensureGuestNetwork: ensureGuestNetwork, chooseLanAddress: chooseLanAddress, applyWanTopology: applyWanTopology, normalizeLanPorts: normalizeLanPorts, configureLanPlan: configureLanPlan, designNetworkNeeds: designNetworkNeeds, availableHardwarePorts: availableHardwarePorts };
 });
