@@ -97,8 +97,9 @@
   /* ------------------------------- ابزارها ------------------------------ */
 
   function $(id) { return document.getElementById(id); }
-  function activeHardwareInterfaces() {
-    return H && state.cfg && state.cfg.hardware ? H.available(state.cfg.hardware) : [];
+  function activeHardwareInterfaces(types) {
+    if (!H || !state.cfg || !state.cfg.hardware) return [];
+    return H.available(state.cfg.hardware, types ? { types: types } : undefined);
   }
 
   function renderInterfaceDatalist() {
@@ -244,8 +245,8 @@
     updateHardwareProfileStatus();
   }
 
-  function interfaceOptionsHtml(currentValue) {
-    var names = activeHardwareInterfaces();
+  function interfaceOptionsHtml(currentValue, allowedTypes) {
+    var names = activeHardwareInterfaces(allowedTypes);
     var current = String(currentValue || '');
     var html = '<option value="">انتخاب اینترفیس از پروفایل سخت‌افزار</option>';
     if (current && names.indexOf(current) === -1) {
@@ -559,7 +560,7 @@
     var portText = val('design-available-ports');
     var availablePorts = portText.split(/[\s,،;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
     if (state.cfg && state.cfg.hardware) {
-      var inventory = activeHardwareInterfaces();
+      var inventory = activeHardwareInterfaces(['ethernet', 'sfp', 'wireless']);
       var wanInterface = val('wan-interface');
       availablePorts = availablePorts.filter(function (name) {
         return inventory.indexOf(name) !== -1 && name !== wanInterface;
@@ -729,7 +730,7 @@
         if (name && wanPorts.indexOf(name) === -1) wanPorts.push(name);
       });
     }
-    var names = activeHardwareInterfaces();
+    var names = activeHardwareInterfaces(['ethernet', 'sfp', 'wireless']);
     box.innerHTML = '';
     if (!names.length) {
       var empty = document.createElement('p');
@@ -797,7 +798,7 @@
 
       row.innerHTML =
         '<span class="row-title">پورت</span>' +
-        '<select class="p-iface mid" dir="ltr">' + interfaceOptionsHtml(p.interface) + '</select>' +
+        '<select class="p-iface mid" dir="ltr">' + interfaceOptionsHtml(p.interface, ['ethernet', 'sfp', 'wireless']) + '</select>' +
         '<label><input type="checkbox" class="p-trunk"' + (p.isTrunk ? ' checked' : '') + '> Trunk</label>' +
         '<label><input type="checkbox" class="p-access"' + (p.isAccess ? ' checked' : '') + '> دسترسی</label>' +
         '<div class="tagged-box"><span>تگ‌دار:</span>' + taggedBox + '</div>' +
