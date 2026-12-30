@@ -14,6 +14,7 @@
   var OC = window.MikroTikOperationCenter;
   var H = window.MikroTikHardwareProfile;
   var PM = window.MikroTikProjectModel;
+  var Wan = window.MikroTikWan;
 
   /* ------------------------------- وضعیت ------------------------------- */
 
@@ -931,20 +932,87 @@
     if (multi) multi.classList.toggle('hidden', !enabled);
   }
 
+  function renderWanInterfaceOptions() {
+    var select = $('wan-interface');
+    if (!select) return;
+    var current = state.cfg && state.cfg.wan ? String(state.cfg.wan.interface || '') : String(select.value || '');
+    var profile = state.cfg && state.cfg.hardware;
+    var interfaces = profile && Array.isArray(profile.interfaces) ? profile.interfaces.filter(function (item) {
+      return item && item.enabled !== false && item.name && H.isValidName(item.name);
+    }) : [];
+    select.innerHTML = '';
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'انتخاب رابط فعال از پروفایل سخت‌افزار';
+    select.appendChild(placeholder);
+    var found = false;
+    interfaces.forEach(function (item) {
+      var option = document.createElement('option');
+      option.value = item.name;
+      var kind = item.type === 'lte' ? 'LTE' : item.type === 'wireless' ? 'Wireless' : item.type === 'sfp' ? 'SFP' : 'Ethernet';
+      option.textContent = item.name + ' · ' + kind;
+      if (item.name === current) found = true;
+      select.appendChild(option);
+    });
+    if (current && !found) {
+      var missing = document.createElement('option');
+      missing.value = current;
+      missing.textContent = current + ' · خارج از فهرست فعال';
+      missing.disabled = true;
+      select.appendChild(missing);
+    }
+    select.value = current && found ? current : '';
+  }
+
   function updateWanFields() {
-    var tr=document.querySelector('input[name="wan-topology"]:checked'),router=!tr||tr.value==='router',box=$('wan-router-fields');
+    var topology = document.querySelector('input[name="wan-topology"]:checked');
+    var mode = topology ? topology.value : 'router';
+    var w = state.cfg && state.cfg.wan ? state.cfg.wan : {};
+    var medium = Wan ? Wan.inferMedium(w, state.cfg && state.cfg.hardware) : (w.medium || 'ethernet');
+    var router = mode === 'router' && medium === 'ethernet';
+    var box = $('wan-router-fields');
     document.body.classList.toggle('wan-router-mode', router);
-    if(box){if(router)show(box);else hide(box);}
-    Array.prototype.forEach.call(document.querySelectorAll('input[name="wan-type"]'),function(x){if(router&&x.value!=='dhcp')x.checked=false;x.disabled=router&&x.value!=='dhcp';});
-    if(router)$('wan-type-dhcp').checked=true;
-    var rec=$('wan-router-recommendation');
-    if(rec&&state.cfg&&state.cfg.lan)rec.textContent='دستیار: پورت اینترنت از مودم IP می‌گیرد؛ شبکه داخلی MikroTik روی '+(state.cfg.lan.ip||'192.168.2.1/24')+' تنظیم می‌شود.';
-    var wt = document.querySelector('input[name="wan-type"]:checked');
-    var type = wt ? wt.value : 'dhcp';
-    var staticBox = $('wan-static-fields');
-    if (type === 'static') show(staticBox); else hide(staticBox);
-    var pppoeBox = $('wan-pppoe-fields');
-    if (pppoeBox) { if (type === 'pppoe') show(pppoeBox); else hide(pppoeBox); }
+    if (box) { if (router) show(box); else hide(box); }
+
+    var forceDhcp = router || medium === 'lte';
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="wan-type"]'), function (item) {
+      item.disabled = forceDhcp && item.value !== 'dhcp';
+    });
+    if (forceDhcp) $('wan-type-dhcp').checked = true;
+    var selectedType = document.querySelector('input[name="wan-type"]:checked');
+    var type = selectedType ? selectedType.value : 'dhcp';
+    var staticBox = $('wan-static-fields'), pppoeBox = $('wan-pppoe-fields');
+    if (type === 'static' && !forceDhcp) show(staticBox); else hide(staticBox);
+    if (pppoeBox && type === 'pppoe' && !forceDhcp) show(pppoeBox); else hide(pppoeBox);
+    var diagnosis = $('wan-type-diagnosis');
+    if (diagnosis) { if (type === 'unknown') show(diagnosis); else hide(diagnosis); }
+
+    var vlanFields = $('wan-vlan-fields');
+    if (vlanFields) { if (medium === 'ethernet' && mode !== 'router') show(vlanFields); else hide(vlanFields); }
+    var vlanDetail = $('wan-vlan-detail');
+    if (vlanDetail) { if (checked('wan-vlan-enabled')) show(vlanDetail); else hide(vlanDetail); }
+    var lteFields = $('wan-lte-fields'), wifiFields = $('wan-wireless-fields');
+    if (lteFields) { if (medium === 'lte') show(lteFields); else hide(lteFields); }
+    if (wifiFields) { if (medium === 'wireless') show(wifiFields); else hide(wifiFields); }
+    var networkApn = $('wan-lte-network-apn');
+    if (networkApn) {
+      networkApn.disabled = String($('sel-version').value) !== '7';
+      if (networkApn.disabled) networkApn.checked = false;
+    }
+
+    var summary = $('wan-medium-summary');
+    if (summary) {
+      var labels = { ethernet: 'Ethernet / SFP — اتصال کابلی', lte: 'LTE — مودم سیم‌کارتی داخلی', wireless: 'Wireless — اتصال Wi‑Fi در حالت Station' };
+      summary.textContent = labels[medium] || 'نوع رابط مشخص نیست.';
+    }
+    var rec = $('wan-router-recommendation');
+    if (rec && state.cfg && state.cfg.lan) rec.textContent = 'پیشنهاد: WAN از مودم IP می‌گیرد؛ شبکه داخلی برای جلوگیری از تداخل با مودم روی ' + (state.cfg.lan.ip || '192.168.2.1/24') + ' تنظیم می‌شود.';
+    var typeHelp = $('wan-type-help');
+    if (typeHelp) typeHelp.textContent = forceDhcp ? (medium === 'lte' ? 'رابط LTE از APN اپراتور آدرس می‌گیرد؛ DHCP Client جداگانه ساخته نمی‌شود.' : 'مودم Router است؛ MikroTik باید آدرس را به‌صورت خودکار دریافت کند.') :
+      type === 'pppoe' ? 'نام کاربری لازم است؛ رمز را پس از تولید در WinBox وارد کنید.' :
+      type === 'static' ? 'IP/CIDR و Gateway باید از اپراتور دریافت شده و در یک زیرشبکه باشند.' :
+      type === 'unknown' ? 'تا زمان تشخیص نوع اتصال، تولید خروجی متوقف می‌ماند.' :
+      'اگر اطلاعات Static یا PPPoE ندارید، معمولاً DHCP انتخاب مناسبی است.';
 
     var dhcpOn = checked('lan-dhcp-enabled');
     var dhcpBox = $('lan-dhcp-fields');
@@ -1076,6 +1144,11 @@
     cfg.wan.usePeerDns = checked('wan-peer-dns');
     cfg.wan.pppoeUser = val('wan-pppoe-user');
     cfg.wan.pppoeService = val('wan-pppoe-service');
+    cfg.wan.medium = Wan ? Wan.inferMedium({ interface: cfg.wan.interface, medium: cfg.wan.medium }, cfg.hardware) : (cfg.wan.medium || 'ethernet');
+    cfg.wan.routeDistance = Number(val('wan-route-distance') || cfg.wan.routeDistance || 1);
+    cfg.wan.vlan = { enabled: checked('wan-vlan-enabled'), id: Number(val('wan-vlan-id') || 100), name: val('wan-vlan-name') || 'wan-vlan' };
+    cfg.wan.lte = { apn: val('wan-lte-apn'), allowRoaming: checked('wan-lte-roaming'), useNetworkApn: checked('wan-lte-network-apn') };
+    cfg.wan.wireless = { driver: val('wan-wireless-driver') || 'legacy', ssid: val('wan-wireless-ssid'), security: val('wan-wireless-security') || 'wpa2-psk' };
 
     var multiEnabled = checked('multiwan-enabled');
     var multiPlan = state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan();
@@ -1237,6 +1310,9 @@
     if (!state.cfg.scenario) state.cfg.scenario = 'basic';
     renderHardwareProfile();
     renderInterfaceDatalist();
+    renderWanInterfaceOptions();
+    if (Wan) state.cfg.wan.medium = Wan.inferMedium(state.cfg.wan, state.cfg.hardware);
+    if (state.cfg.wan.medium !== 'ethernet' && state.cfg.wan.connectionMode === 'router') state.cfg.wan.connectionMode = 'bridge';
     var onboarding = A.resolveOnboarding(state.cfg, { profile: state.profile, level: state.level, mode: state.mode });
     state.profile = onboarding.profile;
     state.level = onboarding.level;
@@ -1250,7 +1326,11 @@
     setVal('sel-version', state.cfg.routerosVersion || '7');
     setVal('identity', state.cfg.identity);
     setVal('wan-interface', state.cfg.wan.interface);
+    renderWanInterfaceOptions();
     setVal('wan-name', state.cfg.wan.name);
+    state.cfg.wan.vlan = Object.assign({ enabled: false, id: 100, name: 'wan-vlan' }, state.cfg.wan.vlan || {});
+    state.cfg.wan.lte = Object.assign({ apn: '', allowRoaming: false, useNetworkApn: true }, state.cfg.wan.lte || {});
+    state.cfg.wan.wireless = Object.assign({ driver: 'legacy', ssid: '', security: 'wpa2-psk' }, state.cfg.wan.wireless || {});
     var topology = state.cfg.wan.connectionMode || (state.cfg.wan.type === 'dhcp' ? 'router' : 'bridge');
     var topologyRadio = document.querySelector('input[name="wan-topology"][value="' + topology + '"]');
     if (topologyRadio) topologyRadio.checked = true;
@@ -1258,7 +1338,18 @@
     setVal('wan-modem-prefix', state.cfg.wan.modemPrefix || 24);
     if (state.cfg.wan.type === 'static') { $('wan-type-static').checked = true; }
     else if (state.cfg.wan.type === 'pppoe') { $('wan-type-pppoe').checked = true; }
+    else if (state.cfg.wan.type === 'unknown') { var unknownType = document.querySelector('input[name="wan-type"][value="unknown"]'); if (unknownType) unknownType.checked = true; }
     else { $('wan-type-dhcp').checked = true; }
+    setChecked('wan-vlan-enabled', state.cfg.wan.vlan.enabled === true);
+    setVal('wan-vlan-id', state.cfg.wan.vlan.id);
+    setVal('wan-vlan-name', state.cfg.wan.vlan.name);
+    setVal('wan-lte-apn', state.cfg.wan.lte.apn);
+    setChecked('wan-lte-roaming', state.cfg.wan.lte.allowRoaming === true);
+    setChecked('wan-lte-network-apn', state.cfg.wan.lte.useNetworkApn === true);
+    setVal('wan-wireless-driver', state.cfg.wan.wireless.driver || 'legacy');
+    setVal('wan-wireless-ssid', state.cfg.wan.wireless.ssid);
+    setVal('wan-wireless-security', state.cfg.wan.wireless.security || 'wpa2-psk');
+    setVal('wan-route-distance', state.cfg.wan.routeDistance === undefined ? 1 : state.cfg.wan.routeDistance);
     setVal('wan-ip', state.cfg.wan.ip);
     setVal('wan-gateway', state.cfg.wan.gateway);
     setChecked('wan-peer-dns', boolSetting(state.cfg.wan.usePeerDns, true));
@@ -1603,6 +1694,8 @@
       state.generated = G.generateProject(state.cfg);
     }
     $('output-commands').textContent = state.generated.rsc;
+    $('output-wan-rollback').textContent = state.generated.wanRollback || '';
+    $('output-wan-troubleshooting').textContent = state.generated.wanTroubleshooting || '';
 
     var issues = V.validateProject(state.cfg);
     renderIssues($('output-warnings'), issues.filter(function (i) { return i.level === 'warning'; }),
@@ -1648,6 +1741,11 @@
   function downloadRsc() {
     if (!state.generated) state.generated = G.generateProject(state.cfg);
     S.downloadText(state.generated.rsc, rscFilename(), 'text/plain');
+  }
+
+  function downloadWanRollback() {
+    if (!state.generated) state.generated = G.generateProject(state.cfg);
+    if (state.generated.wanRollback) S.downloadText(state.generated.wanRollback, 'mikrotik-wan-rollback.rsc', 'text/plain');
   }
 
   /* --------------------------- ذخیره/بازیابی ----------------------------- */
@@ -2244,6 +2342,7 @@
     $('btn-generate').addEventListener('click', doGenerate);
     $('btn-copy').addEventListener('click', copyCommands);
     $('btn-download-rsc').addEventListener('click', downloadRsc);
+    $('btn-download-wan-rollback').addEventListener('click', downloadWanRollback);
     $('btn-download-json').addEventListener('click', function () {
       collectConfig();
       S.exportJSON(state.cfg, 'mikrotik-project-' + state.cfg.scenario + '.json');
@@ -2257,6 +2356,7 @@
       state.cfg.lan.ports = [];
       state.cfg.ports = [];
       state.cfg.hotspot.interface = '';
+      renderWanInterfaceOptions();
       if (state.cfg.multiWan && Array.isArray(state.cfg.multiWan.connections)) {
         state.cfg.multiWan.connections.forEach(function (wan) { wan.interface = ''; });
       }
@@ -2268,27 +2368,33 @@
       state.cfg.hardware.interfaces.push({ name: '', type: 'ethernet', enabled: true });
       state.cfg.hardware.confirmed = false;
       renderHardwareProfile();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('input', function () {
       $('hardware-confirmed').checked = false;
       collectHardwareFromForm();
       renderInterfaceDatalist();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('change', function () {
       $('hardware-confirmed').checked = false;
       collectHardwareFromForm();
       renderInterfaceDatalist();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-interfaces').addEventListener('click', function (e) {
@@ -2299,9 +2405,11 @@
       $('hardware-confirmed').checked = false;
       collectHardwareFromForm();
       renderInterfaceDatalist();
+      renderWanInterfaceOptions();
       renderLanPortChecks();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
+      updateWanFields();
       onFormChanged();
     });
     $('hardware-confirmed').addEventListener('change', function () {
@@ -2417,13 +2525,48 @@
       });
     });
 
+    // پیشنهادهای مرحله WAN برای کاربرانی که نوع اتصال را نمی‌دانند.
+    Array.prototype.forEach.call(document.querySelectorAll('[data-wan-topology-suggestion]'), function (button) {
+      button.addEventListener('click', function () {
+        var mode = button.getAttribute('data-wan-topology-suggestion');
+        var radio = document.querySelector('input[name="wan-topology"][value="' + mode + '"]');
+        if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-wan-type-suggestion]'), function (button) {
+      button.addEventListener('click', function () {
+        var type = button.getAttribute('data-wan-type-suggestion');
+        var radio = document.querySelector('input[name="wan-type"][value="' + type + '"]');
+        if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+      });
+    });
     // تغییرات فرم
     $('content').addEventListener('input', onFormChanged);
     $('content').addEventListener('change', function (e) {
-      if(e.target.name==='wan-topology'){collectConfig();A.applyWanTopology(state.cfg,e.target.value,val('wan-modem-ip'),val('wan-modem-prefix'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
-      if((e.target.id==='wan-modem-ip'||e.target.id==='wan-modem-prefix')&&document.querySelector('input[name="wan-topology"]:checked').value==='router'){collectConfig();A.applyWanTopology(state.cfg,'router',val('wan-modem-ip'),val('wan-modem-prefix'));A.normalizeLanPorts(state.cfg);applyConfig(state.cfg);}
-      if(e.target.id==='wan-interface'||e.target.id==='wan-name'){collectConfig();A.normalizeLanPorts(state.cfg);renderLanPortChecks();}
-      if (e.target.name === 'wan-type') updateWanFields();
+      if (e.target.name === 'wan-topology') {
+        collectConfig();
+        A.applyWanTopology(state.cfg, e.target.value, val('wan-modem-ip'), val('wan-modem-prefix'));
+        A.normalizeLanPorts(state.cfg);
+        applyConfig(state.cfg);
+      }
+      if ((e.target.id === 'wan-modem-ip' || e.target.id === 'wan-modem-prefix') &&
+          document.querySelector('input[name="wan-topology"]:checked').value === 'router') {
+        collectConfig(); A.applyWanTopology(state.cfg, 'router', val('wan-modem-ip'), val('wan-modem-prefix'));
+        A.normalizeLanPorts(state.cfg); applyConfig(state.cfg);
+      }
+      if (e.target.id === 'wan-interface') {
+        collectConfig();
+        var medium = Wan ? Wan.inferMedium(state.cfg.wan, state.cfg.hardware) : 'ethernet';
+        state.cfg.wan.medium = medium;
+        if (medium !== 'ethernet' && document.querySelector('input[name="wan-topology"]:checked').value === 'router') {
+          var bridgeRadio = document.querySelector('input[name="wan-topology"][value="bridge"]');
+          if (bridgeRadio) bridgeRadio.checked = true;
+          A.applyWanTopology(state.cfg, 'bridge', val('wan-modem-ip'), val('wan-modem-prefix'));
+        }
+        A.normalizeLanPorts(state.cfg); renderLanPortChecks(); updateWanFields();
+      }
+      if (e.target.id === 'wan-name') { collectConfig(); A.normalizeLanPorts(state.cfg); renderLanPortChecks(); }
+      if (e.target.name === 'wan-type' || e.target.id === 'wan-vlan-enabled' || e.target.id === 'sel-version') updateWanFields();
       if (e.target.id === 'lan-dhcp-enabled') updateWanFields();
       if (e.target.name === 'bw-mode') updateExtrasFields();
       if (e.target.id === 'pf-enabled' || e.target.id === 'sec-enabled' || e.target.id === 'bw-enabled') updateExtrasFields();

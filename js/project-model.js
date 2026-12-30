@@ -100,13 +100,21 @@
       });
     } else if (cfg.wan && (cfg.wan.interface || cfg.wan.name)) {
       wanItems.push({ id: 'primary', physical: cfg.wan.interface || '', logical: cfg.wan.name || '',
-        type: cfg.wan.type || '', priority: 1 });
+        type: cfg.wan.type || '', medium: cfg.wan.medium || 'ethernet', vlan: cfg.wan.vlan || {}, priority: 1 });
     }
     wanItems.forEach(function (wan) {
+      var refs = wan.physical ? ['interface:' + wan.physical] : [];
+      var layer3 = wan.type === 'pppoe' ? 'pppoe-out1' : (wan.vlan && wan.vlan.enabled === true ? wan.vlan.name : wan.logical);
+      if (wan.vlan && wan.vlan.enabled === true) {
+        add({ id: 'wan-vlan:' + wan.id, kind: 'wan-vlan', owner: 'wizard.internet',
+          vlanId: Number(wan.vlan.id), interface: wan.vlan.name,
+          baseInterface: wan.logical, refs: wan.logical ? ['interface:' + wan.logical] : [] });
+        refs.push('wan-vlan:' + wan.id);
+        if (wan.vlan.name) interfaces[wan.vlan.name] = true;
+      }
       add({ id: 'wan:' + wan.id, kind: 'wan', owner: 'wizard.internet',
-        physicalInterface: wan.physical, logicalInterface: wan.logical, type: wan.type,
-        priority: Number(wan.priority) || null,
-        refs: wan.physical ? ['interface:' + wan.physical] : [] });
+        physicalInterface: wan.physical, logicalInterface: wan.logical, layer3Interface: layer3,
+        type: wan.type, medium: wan.medium || 'ethernet', priority: Number(wan.priority) || null, refs: refs });
       if (wan.logical) interfaces[wan.logical] = true;
     });
 
@@ -284,6 +292,36 @@
     }
     if (cfg.guest && cfg.guest.enabled && !vlanById[Number(cfg.guest.vlanId)]) {
       error('guest.vlanId', 'شبکه مهمان به VLAN ناموجود ' + cfg.guest.vlanId + ' ارجاع می‌دهد.');
+    }
+    var wanVlan = cfg.wan && cfg.wan.vlan;
+    if (wanVlan && wanVlan.enabled === true) {
+      if (!Number.isInteger(Number(wanVlan.id)) || Number(wanVlan.id) < 2 || Number(wanVlan.id) > 4094) error('wan.vlan.id', 'شناسه VLAN مربوط به WAN باید بین 2 تا 4094 باشد.');
+      if (!wanVlan.name || wanVlan.name === cfg.wan.name || wanVlan.name === cfg.wan.interface) error('wan.vlan.name', 'نام اینترفیس WAN VLAN باید معتبر و با اینترفیس پایه متفاوت باشد.');
+      if (cfg.wan.medium && cfg.wan.medium !== 'ethernet') error('wan.vlan.enabled', 'WAN VLAN فقط روی Ethernet/SFP پشتیبانی می‌شود.');
+      var reservedWanNames = Object.create(null);
+      if (cfg.bridge && cfg.bridge.name) reservedWanNames[cfg.bridge.name] = true;
+      if (cfg.lan && cfg.lan.name) reservedWanNames[cfg.lan.name] = true;
+      (cfg.hardware && cfg.hardware.interfaces || []).forEach(function (item) {
+        if (item && item.name && item.name !== cfg.wan.interface) reservedWanNames[item.name] = true;
+      });
+      (cfg.vlans || []).forEach(function (item) {
+        if (item) reservedWanNames['vlan' + Number(item.id) + '-' + String(item.name || '')] = true;
+      });
+      (cfg.ports || []).forEach(function (item) { if (item && item.interface) reservedWanNames[item.interface] = true; });
+      if (reservedWanNames[wanVlan.name]) error('wan.vlan.name', 'نام WAN VLAN با یک اینترفیس، Bridge یا VLAN داخلی موجود تداخل دارد.');
+    }
+    var wanLogicalName = cfg.wan && String(cfg.wan.name || '');
+    if (wanLogicalName) {
+      var reservedLogicalWanNames = Object.create(null);
+      if (cfg.bridge && cfg.bridge.name) reservedLogicalWanNames[cfg.bridge.name] = true;
+      if (cfg.lan && cfg.lan.name) reservedLogicalWanNames[cfg.lan.name] = true;
+      (cfg.hardware && cfg.hardware.interfaces || []).forEach(function (item) {
+        if (item && item.name && item.name !== cfg.wan.interface) reservedLogicalWanNames[item.name] = true;
+      });
+      (cfg.vlans || []).forEach(function (item) {
+        if (item) reservedLogicalWanNames['vlan' + Number(item.id) + '-' + String(item.name || '')] = true;
+      });
+      if (reservedLogicalWanNames[wanLogicalName]) error('wan.name', 'نام منطقی WAN با یک Interface یا Bridge موجود تداخل دارد.');
     }
 
     var features = cfg.features || {}, hsOn = cfg.scenario === 'hotspot' || features.hotspot === true;

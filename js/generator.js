@@ -7,11 +7,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./project-model.js'));
+    module.exports = factory(require('./project-model.js'), require('./wan.js'));
   } else {
-    root.MikroTikGenerator = factory(root.MikroTikProjectModel);
+    root.MikroTikGenerator = factory(root.MikroTikProjectModel, root.MikroTikWan);
   }
-})(typeof self !== 'undefined' ? self : this, function (ProjectModel) {
+})(typeof self !== 'undefined' ? self : this, function (ProjectModel, Wan) {
   'use strict';
 
   var SCENARIO_TITLES = {
@@ -37,7 +37,8 @@
 
   /** اینترفیس خروجی به اینترنت — برای PPPoE اینترفیس pppoe است نه پورت فیزیکی */
   function outIface(cfg) {
-    return cfg.wan && cfg.wan.type === 'pppoe' ? 'pppoe-out1' : cfg.wan.name;
+    return Wan && Wan.outputInterface ? Wan.outputInterface(cfg) :
+      (cfg.wan && cfg.wan.type === 'pppoe' ? 'pppoe-out1' : cfg.wan.name);
   }
 
   function wanOutputInterfaces(cfg) {
@@ -130,48 +131,9 @@
   }
 
   function wanSection(cfg) {
-    var v = cfg.routerosVersion;
-    var wan = cfg.wan;
-    var out = [];
-    out.push('# --- اینترفیس WAN (اینترنت) ---');
-    out.push('# پورت فیزیکی ' + wan.interface + ' به‌عنوان درگاه اینترنت انتخاب شده و به «' + wan.name + '» تغییر نام می‌یابد.');
-    if (wan.interface !== wan.name) {
-      out.push('/interface set [find name=' + wan.interface + '] name=' + wan.name);
-    } else {
-      out.push('# (نام اینترفیس WAN با نام فعلی یکی است؛ نیازی به تغییر نام نیست)');
-    }
-    out.push('');
-    if (wan.type === 'dhcp') {
-      out.push('# دریافت خودکار IP اینترنت از مودم/اپراتور (DHCP Client).');
-      out.push('# این دستور در هر دو نسخه‌ی v6 و v7 یکسان است.');
-      var peerDns = wan.usePeerDns === false ? 'no' : 'yes';
-      out.push('/ip dhcp-client add interface=' + wan.name + ' disabled=no use-peer-dns=' + peerDns + ' comment=' + q('دریافت خودکار IP اینترنت'));
-      if (v === '7') {
-        out.push(verNote(v,
-          '',
-          'در RouterOS v7 می‌توانید فاصله‌ی مسیر پیش‌فرض را با default-route-distance کنترل کنید (پیش‌فرض: 1).'));
-      } else {
-        out.push(verNote(v,
-          'در RouterOS v6 نیز همین دستور کار می‌کند؛ اگر نسخه‌ی شما قدیمی‌تر از 6.41 است، بخش VLAN بریج متفاوت خواهد بود.',
-          ''));
-      }
-    } else if (wan.type === 'pppoe') {
-      out.push('# اتصال PPPoE — رایج‌ترین نوع اتصال در اکثر ISPهای ایران.');
-      out.push('# این دستور در هر دو نسخه‌ی v6 و v7 یکسان است.');
-      var svc = wan.pppoeService ? ' service-name=' + q(wan.pppoeService) : '';
-      out.push('/interface pppoe-client add name=pppoe-out1 interface=' + wan.name + ' user=' + q(wan.pppoeUser) + svc + ' add-default-route=yes disabled=no comment=' + q('PPPoE - پیش از اتصال، رمز را تنظیم کنید'));
-      out.push('# ⚠️ امنیت: این ابزار هیچ رمز عبوری دریافت یا تولید نمی‌کند.');
-      out.push('#    پیش از اتصال، رمز اپراتور را وارد کنید:');
-      out.push('#    در WinBox: منوی PPP > تب Interfaces > pppoe-out1 > فیلد Password');
-      out.push('#    یا در خط فرمان، همین اینترفیس را با دستور set و پارامتر password تنظیم کنید.');
-    } else {
-      out.push('# آدرس IP اینترنت به‌صورت ایستا (Static).');
-      out.push('/ip address add address=' + wan.ip + ' interface=' + wan.name + ' comment=' + q('آدرس IP اینترنت (ایستا)'));
-      out.push('# مسیر پیش‌فرض اینترنت (در هر دو نسخه یکسان).');
-      out.push('/ip route add dst-address=0.0.0.0/0 gateway=' + wan.gateway + ' comment=' + q('مسیر پیش‌فرض اینترنت'));
-    }
-    return out;
+    return Wan ? Wan.setupLines(cfg) : [];
   }
+
 
   function lanBridgeSection(cfg, opts) {
     // opts: { bridgeName, ports, vlanFiltering (bool|null), comments }
@@ -1072,6 +1034,8 @@
       text: text,
       version: cfg.routerosVersion,
       scenarioTitle: SCENARIO_TITLES[cfg.scenario] || cfg.scenario,
+      wanRollback: Wan ? Wan.rollbackLines(cfg).join('\n') : '',
+      wanTroubleshooting: Wan ? Wan.troubleshootingLines(cfg).join('\n') : ''
     };
   }
 
@@ -1564,9 +1528,27 @@
       items.push({ label: 'بازگشت به خط اصلی', value: 'خودکار پس از بازیابی مسیر با اولویت بالاتر' });
     } else if (cfg.wan) {
       items = g('اینترنت (WAN)');
-      items.push({ label: 'پورت فیزیکی', value: cfg.wan.interface });
-      items.push({ label: 'نام اینترفیس', value: cfg.wan.name });
-      items.push({ label: 'نوع اتصال', value: cfg.wan.type === 'dhcp' ? 'دریافت خودکار (DHCP)' : cfg.wan.type === 'pppoe' ? 'PPPoE' : 'ایستا (Static)' });
+      var wanMedium = Wan ? Wan.inferMedium(cfg.wan, cfg.hardware) : (cfg.wan.medium || 'ethernet');
+      var wanTypeLabel = cfg.wan.type === 'dhcp' ? 'دریافت خودکار (DHCP)' :
+        cfg.wan.type === 'pppoe' ? 'PPPoE' : cfg.wan.type === 'static' ? 'ایستا (Static)' : 'نامشخص';
+      items.push({ label: 'رابط فیزیکی', value: cfg.wan.interface });
+      items.push({ label: 'نوع رابط', value: wanMedium === 'lte' ? 'مودم LTE / سیم‌کارت' : wanMedium === 'wireless' ? 'Wireless Station' : 'Ethernet / SFP' });
+      items.push({ label: 'نام اینترفیس پایه', value: cfg.wan.name });
+      items.push({ label: 'حالت مودم', value: cfg.wan.connectionMode === 'router' ? 'Router' : cfg.wan.connectionMode === 'bridge' ? 'Bridge / اتصال مستقیم' : 'نامشخص' });
+      items.push({ label: 'نوع اتصال', value: wanTypeLabel });
+      items.push({ label: 'فاصله مسیر پیش‌فرض', value: String(cfg.wan.routeDistance || 1) });
+      if (cfg.wan.vlan && cfg.wan.vlan.enabled) {
+        items.push({ label: 'WAN VLAN', value: 'VLAN ' + cfg.wan.vlan.id + ' روی ' + cfg.wan.vlan.name });
+      }
+      if (wanMedium === 'lte') {
+        items.push({ label: 'APN', value: cfg.wan.lte && cfg.wan.lte.apn ? cfg.wan.lte.apn : 'دریافت از شبکه (RouterOS v7)' });
+        items.push({ label: 'رومینگ', value: cfg.wan.lte && cfg.wan.lte.allowRoaming ? 'مجاز' : 'غیرفعال' });
+      }
+      if (wanMedium === 'wireless') {
+        items.push({ label: 'شبکه Wi‑Fi بالادست', value: (cfg.wan.wireless && cfg.wan.wireless.ssid) || '—' });
+        items.push({ label: 'زیرسیستم', value: cfg.wan.wireless && cfg.wan.wireless.driver === 'wifi' ? 'WiFi جدید (v7)' : 'Wireless قدیمی' });
+        items.push({ label: 'رمز Wi‑Fi', value: 'در ابزار دریافت یا ذخیره نمی‌شود؛ فایل محلی را تکمیل کنید.' });
+      }
       if (cfg.wan.type === 'pppoe') {
         items.push({ label: 'نام کاربری PPPoE', value: cfg.wan.pppoeUser || '—' });
         items.push({ label: 'رمز PPPoE', value: 'وارد نشده — خودتان در روتر تنظیم می‌کنید' });
@@ -1670,15 +1652,29 @@
     if (cfg.multiWan && cfg.multiWan.enabled === true) {
       eff.push({ choice: 'Multi-WAN Failover با ' + cfg.multiWan.connections.length + ' اتصال', effect: 'برای هر خط مسیر بررسی مستقل ساخته می‌شود؛ مسیر با اولویت کمتر فعال می‌ماند و پس از بازیابی دوباره ترجیح داده می‌شود.' });
     } else if (cfg.wan) {
-      eff.push({ choice: 'WAN روی ' + cfg.wan.interface + ' با نام ' + cfg.wan.name, effect: 'تغییر نام اینترفیس و راه‌اندازی درگاه اینترنت اضافه می‌شود.' });
-      eff.push({
-        choice: 'نوع اتصال اینترنت: ' + (cfg.wan.type === 'dhcp' ? 'خودکار (DHCP)' : cfg.wan.type === 'pppoe' ? 'PPPoE' : 'ایستا'),
-        effect: cfg.wan.type === 'dhcp'
-          ? 'دستور /ip dhcp-client برای دریافت IP از اپراتور اضافه می‌شود.'
-          : cfg.wan.type === 'pppoe'
-            ? 'اینترفیس pppoe-out1 با نام کاربری شما ساخته می‌شود؛ رمز را خودتان در WinBox تنظیم می‌کنید (این ابزار رمز نمی‌گیرد).'
-            : 'آدرس IP ایستا و مسیر پیش‌فرض (0.0.0.0/0) اضافه می‌شود.',
-      });
+      var media = Wan ? Wan.inferMedium(cfg.wan, cfg.hardware) : (cfg.wan.medium || 'ethernet');
+      var typeLabel = cfg.wan.type === 'dhcp' ? 'خودکار (DHCP)' :
+        cfg.wan.type === 'pppoe' ? 'PPPoE' : cfg.wan.type === 'static' ? 'Static' : 'نامشخص';
+      eff.push({ choice: 'WAN روی ' + cfg.wan.interface + ' با نام ' + cfg.wan.name,
+        effect: 'رابط فیزیکی از Hardware Profile انتخاب می‌شود؛ نوع رابط ' +
+          (media === 'lte' ? 'LTE' : media === 'wireless' ? 'Wireless Station' : 'Ethernet/SFP') + ' است.' });
+      eff.push({ choice: 'مودم/توپولوژی: ' + (cfg.wan.connectionMode === 'router' ? 'Router' : cfg.wan.connectionMode === 'bridge' ? 'Bridge' : 'نامشخص'),
+        effect: cfg.wan.connectionMode === 'router' ? 'مودم بالادست NAT و اتصال اینترنت را انجام می‌دهد؛ MikroTik از آن DHCP می‌گیرد و LAN جدا می‌سازد.' :
+          cfg.wan.connectionMode === 'bridge' ? 'اتصال اپراتور مستقیماً روی MikroTik یا روی Interface بالادست برقرار می‌شود.' :
+          'تا تعیین حالت مودم، تولید خروجی مسدود می‌ماند.' });
+      eff.push({ choice: 'نوع اتصال اینترنت: ' + typeLabel,
+        effect: cfg.wan.type === 'dhcp' ? (media === 'lte' ? 'APN آدرس و مسیر پیش‌فرض LTE را مدیریت می‌کند.' : 'DHCP Client آدرس و مسیر پیش‌فرض را دریافت می‌کند.') :
+          cfg.wan.type === 'pppoe' ? 'Interface PPPoE روی رابط واقعی لایه دوم ساخته می‌شود؛ رمز را خودتان در WinBox وارد می‌کنید.' :
+          cfg.wan.type === 'static' ? 'آدرس IP و مسیر پیش‌فرض Static اضافه می‌شود.' :
+          'تا مشخص شدن نوع سرویس، تولید خروجی متوقف می‌ماند.' });
+      if (cfg.wan.vlan && cfg.wan.vlan.enabled) eff.push({ choice: 'WAN VLAN ' + cfg.wan.vlan.id,
+        effect: 'Interface VLAN روی رابط فیزیکی WAN ساخته می‌شود و DHCP/PPPoE/IP روی همین رابط لایه سوم قرار می‌گیرد؛ به VLANهای LAN افزوده نمی‌شود.' });
+      if (media === 'lte') eff.push({ choice: 'پروفایل APN و رومینگ LTE',
+        effect: 'پروفایل APN، دریافت DNS و Route Distance تنظیم می‌شود؛ PIN سیم‌کارت و رمز APN دریافت نمی‌شود.' });
+      if (media === 'wireless') eff.push({ choice: 'اتصال Wireless در حالت Station',
+        effect: 'SSID و زیرسیستم انتخابی تنظیم می‌شوند؛ رمز فقط به شکل جای‌نگهدار در فایل خروجی است و باید محلی تکمیل شود.' });
+      eff.push({ choice: 'Distance مسیر پیش‌فرض: ' + (cfg.wan.routeDistance || 1),
+        effect: 'اولویت مسیر WAN در برابر مسیرهای دیگر با این مقدار کنترل می‌شود.' });
     }
     if (cfg.scenario === 'basic' || cfg.scenario === 'beginner') {
       eff.push({ choice: 'بریج داخلی ' + cfg.lan.name + ' با پورت‌های ' + (cfg.lan.ports || []).join('، '), effect: 'اینترفیس بریج ساخته شده و پورت‌های انتخابی عضو آن می‌شوند.' });
@@ -1742,5 +1738,9 @@
     buildSections: buildSections,
     summarize: summarize,
     buildEffects: buildEffects,
+    wanSetupLines: wanSetupLines,
+    wanRollbackLines: function (cfg) { return Wan ? Wan.rollbackLines(cfg) : []; },
+    wanTroubleshootingLines: function (cfg) { return Wan ? Wan.troubleshootingLines(cfg) : []; },
+    outIface: outIface,
   };
 });

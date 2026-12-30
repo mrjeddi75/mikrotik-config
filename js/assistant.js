@@ -104,17 +104,28 @@
   }
   function applyWanTopology(cfg,topology,modemIp,modemPrefix){
     var c=cfg||{};c.wan=c.wan||{};c.lan=c.lan||{};
-    c.wan.connectionMode=topology==='router'?'router':'bridge';c.wan.modemIp=String(modemIp||'192.168.1.1').trim();
-    c.wan.modemPrefix = modemPrefix === undefined || modemPrefix === null || modemPrefix === ''
-      ? (c.wan.modemPrefix || 24) : Number(modemPrefix);
+    var w=c.wan, previous=w.connectionMode || 'router';
+    if(topology==='unknown'){w.connectionMode='unknown';return c;}
+    if(topology!=='router'&&topology!=='bridge')return c;
+    if(topology==='router'&&previous!=='router'){
+      if(w.type==='pppoe'||w.type==='static')w.lastBridgeType=w.type;
+      w.type='dhcp';
+    }else if(topology==='bridge'&&previous==='router'){
+      if (['pppoe','static'].indexOf(w.lastBridgeType) !== -1) w.type = w.lastBridgeType;
+      else if (['pppoe','static'].indexOf(w.type) === -1) w.type = 'dhcp';
+    }
+    w.connectionMode=topology;
+    w.modemIp=String(modemIp||'192.168.1.1').trim();
+    w.modemPrefix = modemPrefix === undefined || modemPrefix === null || modemPrefix === ''
+      ? (w.modemPrefix || 24) : Number(modemPrefix);
     if(topology==='router'){
-      c.wan.type='dhcp';c.wan.ip='';c.wan.gateway='';
-      c.lan.ip=chooseLanAddress(c.wan.modemIp,c.lan.ip||'192.168.1.1/24',c.wan.modemPrefix);
+      c.lan.ip=chooseLanAddress(w.modemIp,c.lan.ip||'192.168.1.1/24',w.modemPrefix);
       var o=c.lan.ip.split('/')[0].split('.'),base=o[0]+'.'+o[1]+'.'+o[2]+'.';
       if(!c.lan.dhcpStart||String(c.lan.dhcpStart).indexOf(base)!==0)c.lan.dhcpStart=base+'100';
       if(!c.lan.dhcpEnd||String(c.lan.dhcpEnd).indexOf(base)!==0)c.lan.dhcpEnd=base+'200';
-      c.lan.lease=c.lan.lease||'1d';c.wan.usePeerDns=true;
-    }return c;
+      c.lan.lease=c.lan.lease||'1d';w.usePeerDns=true;
+    }
+    return c;
   }
 
   function normalizeLanPorts(cfg) {
