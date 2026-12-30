@@ -111,7 +111,8 @@
       if(w.type==='pppoe'||w.type==='static')w.lastBridgeType=w.type;
       w.type='dhcp';
     }else if(topology==='bridge'&&previous==='router'){
-      w.type=['pppoe','static'].indexOf(w.lastBridgeType)!==-1?w.lastBridgeType:'dhcp';
+      if (['pppoe','static'].indexOf(w.lastBridgeType) !== -1) w.type = w.lastBridgeType;
+      else if (['pppoe','static'].indexOf(w.type) === -1) w.type = 'dhcp';
     }
     w.connectionMode=topology;
     w.modemIp=String(modemIp||'192.168.1.1').trim();
