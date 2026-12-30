@@ -28,6 +28,7 @@
     w.lte = Object.assign({}, clone(DEFAULTS.lte), w.lte || {});
     w.wireless = Object.assign({}, clone(DEFAULTS.wireless), w.wireless || {});
     w.medium = w.medium || 'ethernet';
+    if (w.usePeerDns === undefined) w.usePeerDns = true;
     w.routeDistance = w.routeDistance === undefined || w.routeDistance === '' ? 1 : Number(w.routeDistance);
     return w;
   }
@@ -144,8 +145,8 @@
       lines.push('/interface vlan add name=' + l3 + ' vlan-id=' + Number(w.vlan.id) + ' interface=' + base + ' disabled=no comment=' + quote('WAN VLAN'));
     }
     if (w.type === 'dhcp') {
-      lines.push('/ip dhcp-client add interface=' + l3 + ' add-default-route=yes default-route-distance=' + distance +
-        ' use-peer-dns=' + peerDns + ' disabled=no comment=' + quote('WAN DHCP Client'));
+      lines.push('/ip dhcp-client add interface=' + l3 + ' disabled=no use-peer-dns=' + peerDns +
+        ' add-default-route=yes default-route-distance=' + distance + ' comment=' + quote('WAN DHCP Client'));
     } else if (w.type === 'pppoe') {
       var service = w.pppoeService ? ' service-name=' + quote(w.pppoeService) : '';
       lines.push('/interface pppoe-client add name=pppoe-out1 interface=' + l3 + ' user=' + quote(w.pppoeUser) + service +
