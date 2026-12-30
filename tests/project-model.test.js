@@ -37,10 +37,14 @@ test('legacy normalization is idempotent and preserves unknown data', function (
   assert.equal(once.projectModel.version, 1); assert.deepEqual(twice, once);
   assert.equal(legacy.projectModel, undefined);
 });
-test('resource graph links hardware, WAN, Bridge, VLAN and DHCP', function () {
-  const g = PM.buildResources(sample()), ids = g.resources.map(x => x.id);
-  ['router:main','interface:ether1','wan:primary','bridge:bridge1','vlan:10','network:vlan:20','dhcp:vlan:10'].forEach(id => assert.ok(ids.includes(id), id));
+test('resource graph links hardware, WAN, Bridge, VLAN, DHCP and Firewall networks', function () {
+  const c = sample(); c.extras.security.enabled = true;
+  const g = PM.buildResources(c), ids = g.resources.map(x => x.id);
+  ['router:main','interface:ether1','wan:primary','bridge:bridge1','vlan:10','network:vlan:20','dhcp:vlan:10','service:firewall-security'].forEach(id => assert.ok(ids.includes(id), id));
   assert.deepEqual(g.resources.find(x => x.id === 'wan:primary').refs, ['interface:ether1']);
+  const firewall = g.resources.find(x => x.id === 'service:firewall-security');
+  assert.ok(firewall.refs.includes('network:vlan:10'));
+  assert.ok(firewall.refs.includes('network:vlan:20'));
   assert.ok(g.interfaces.includes('vlan20-guest'));
 });
 test('confirmed inventory rejects unknown WAN and WAN/LAN conflicts', function () {
@@ -63,12 +67,15 @@ test('DHCP custom scope references must resolve', function () {
   const c = sample(); c.dhcpScopes = [{ id:'bad', networkId:'network:vlan:999', interface:'vlan999-ghost' }];
   assert.ok(PM.validate(c).some(x => x.field === 'dhcpScopes.0.networkId'));
 });
-test('VPN workspace is shared but Site-to-Site WANs keep separate router contexts', function () {
+test('VPN workspace is shared and exposes selected field values to generators', function () {
   const c = sample();
   c.vpnWorkspace = { selection:{ goal:'branch', protocol:'wireguard', version:'7', level:'simple' },
-    fields:{ 'wg-a-wan':'ether1', 'wg-b-wan':'ether2' } };
+    fields:{ 'wg-a-wan':'ether1', 'wg-b-wan':'ether2', 'wg-a-nat':true } };
   const r = PM.buildResources(c).resources.find(x => x.id === 'wizard:vpn-workspace');
   assert.equal(r.goal, 'branch'); assert.deepEqual(r.wanReferences, []);
+  assert.equal(PM.workspaceField(c, 'wg-a-wan'), 'ether1');
+  assert.equal(PM.workspaceField(c, 'wg-a-nat'), true);
+  assert.equal(PM.workspaceField(c, 'missing-field'), undefined);
 });
 test('Remote Access VPN WAN reference is checked against local router', function () {
   const c = sample();
