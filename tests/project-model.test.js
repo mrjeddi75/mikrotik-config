@@ -107,6 +107,27 @@ test('operation API enforces ownership, path safety and revision', function () {
   assert.equal(PM.applyOperation(a,{ type:'set',path:'lan.__proto__.x',value:1 },
     { owner:'wizard.network' }).ok,false);
 });
+test('Shared resource model represents WAN VLAN and its Layer-3 WAN dependency', function () {
+  const c = sample();
+  c.wan.interface = 'ether1';
+  c.wan.name = 'wan';
+  c.wan.vlan = { enabled: true, id: 35, name: 'wan-vlan' };
+  const graph = PM.buildResources(c);
+  const vlan = graph.resources.find(x => x.id === 'wan-vlan:primary');
+  const wan = graph.resources.find(x => x.id === 'wan:primary');
+  assert.ok(vlan);
+  assert.equal(vlan.vlanId, 35);
+  assert.deepEqual(vlan.refs, ['interface:wan']);
+  assert.equal(wan.layer3Interface, 'wan-vlan');
+  assert.ok(wan.refs.includes('wan-vlan:primary'));
+});
+
+test('Shared resource model rejects WAN VLAN identifiers outside RouterOS range', function () {
+  const c = sample();
+  c.wan.vlan = { enabled: true, id: 4095, name: 'wan-vlan' };
+  assert.ok(PM.validate(c).some(x => x.field === 'wan.vlan.id'));
+});
+
 test('Generator accepts a normalized shared project', function () {
   const r = G.generateProject(PM.normalize(T.defaultConfig('basic')),{ now:'2026-12-30T00:00:00Z' });
   assert.ok(r.rsc.includes('/ip dhcp-client')); assert.equal(r.version,'7');
