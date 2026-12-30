@@ -1034,8 +1034,8 @@
       text: text,
       version: cfg.routerosVersion,
       scenarioTitle: SCENARIO_TITLES[cfg.scenario] || cfg.scenario,
-      wanRollback: Wan ? Wan.rollbackLines(cfg).join('\\n') : '',
-      wanTroubleshooting: Wan ? Wan.troubleshootingLines(cfg).join('\\n') : ''
+      wanRollback: Wan ? Wan.rollbackLines(cfg).join('\n') : '',
+      wanTroubleshooting: Wan ? Wan.troubleshootingLines(cfg).join('\n') : ''
     };
   }
 
