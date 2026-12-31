@@ -43,6 +43,7 @@
         bandwidth: { enabled: false, mode: 'pcq', downRate: '20M', upRate: '5M', perUserDown: '4M', perUserUp: '1M' },
       },
       bridge: { name: 'bridge1', protocolMode: 'rstp' },
+      bridgePlan: { enabled: false, bridges: [], standalone: [], managementConfirmed: false },
       vlans: [],
       ports: [],
       guest: { enabled: false, vlanId: null },

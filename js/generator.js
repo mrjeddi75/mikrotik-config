@@ -7,11 +7,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./project-model.js'), require('./wan.js'));
+    module.exports = factory(require('./project-model.js'), require('./wan.js'), require('./bridge.js'));
   } else {
-    root.MikroTikGenerator = factory(root.MikroTikProjectModel, root.MikroTikWan);
+    root.MikroTikGenerator = factory(root.MikroTikProjectModel, root.MikroTikWan, root.MikroTikBridge);
   }
-})(typeof self !== 'undefined' ? self : this, function (ProjectModel, Wan) {
+})(typeof self !== 'undefined' ? self : this, function (ProjectModel, Wan, Bridge) {
   'use strict';
 
   var SCENARIO_TITLES = {
@@ -151,6 +151,55 @@
     return out;
   }
 
+  function bridgePlanSection(cfg) {
+    var out = [];
+    var plan = Bridge.normalizePlan(cfg.bridgePlan);
+    out.push('# --- Bridge Wizard: چند Bridge و شبکه‌های مستقل ---');
+    out.push('# IP هر شبکه روی Bridge خودش قرار می‌گیرد، نه روی پورت عضو آن.');
+    plan.bridges.forEach(function (bridge, index) {
+      out.push('');
+      out.push('# ===== Bridge ' + (index + 1) + ': ' + bridge.name + ' =====');
+      out.push('/interface bridge add name=' + bridge.name + ' protocol-mode=' + bridge.protocolMode +
+        ' comment=' + q('mikrotik-config:Bridge ' + bridge.name));
+      bridge.ports.forEach(function (port) {
+        out.push('/interface bridge port add bridge=' + bridge.name + ' interface=' + port +
+          ' comment=' + q('mikrotik-config:عضو Bridge ' + bridge.name));
+      });
+      if (bridge.l3 && bridge.l3.enabled) {
+        var cidr = require_cidr(bridge.l3.ip);
+        out.push('# آدرس L3 روی خود Bridge است؛ روی پورت‌های عضو IP جداگانه قرار ندهید.');
+        ipDhcpBlock(cfg, out, {
+          iface: bridge.name, ipCidr: bridge.l3.ip,
+          networkCidr: cidr ? (cidr.network + '/' + cidr.prefix) : bridge.l3.ip,
+          poolName: 'pool-' + bridge.id, dhcpName: 'dhcp-' + bridge.id,
+          dhcpEnabled: bridge.l3.dhcpEnabled, start: bridge.l3.dhcpStart,
+          end: bridge.l3.dhcpEnd, lease: bridge.l3.lease,
+          label: 'شبکه Bridge ' + bridge.name
+        });
+      } else {
+        out.push('# این Bridge فقط لایه ۲ است و روی آن IP/DHCP ساخته نمی‌شود.');
+      }
+    });
+    plan.standalone.forEach(function (port, index) {
+      out.push('');
+      out.push('# ===== شبکه مستقل L3 روی پورت ' + port.interface + ' =====');
+      out.push('# این پورت عضو هیچ Bridge نیست؛ IP مستقیماً روی اینترفیس فیزیکی قرار می‌گیرد.');
+      var cidr = require_cidr(port.l3.ip);
+      ipDhcpBlock(cfg, out, {
+        iface: port.interface, ipCidr: port.l3.ip,
+        networkCidr: cidr ? (cidr.network + '/' + cidr.prefix) : port.l3.ip,
+        poolName: 'pool-port-' + index, dhcpName: 'dhcp-port-' + index,
+        dhcpEnabled: port.l3.dhcpEnabled, start: port.l3.dhcpStart,
+        end: port.l3.dhcpEnd, lease: port.l3.lease,
+        label: 'شبکه مستقل روی ' + port.interface
+      });
+    });
+    out.push('');
+    out.push('# مسیر مدیریت انتخاب‌شده باید پیش از فعال‌سازی با اتصال واقعی WinBox/SSH تطبیق داده شود.');
+    out.push('# هنگام اعمال، Safe Mode و دسترسی فیزیکی/کنسول را حفظ کنید.');
+    return out;
+  }
+
   function ipDhcpBlock(cfg, out, o) {
     // o: { iface, ipCidr, poolName, dhcpName, dhcpEnabled, start, end, lease, label, networkComment }
     var c = cfg;
@@ -193,7 +242,9 @@
       var normalized = parsed ? parsed.network + '/' + parsed.prefix : value;
       if (list.indexOf(normalized) === -1) list.push(normalized);
     }
-    if ((cfg.scenario === 'basic' || cfg.scenario === 'beginner') && cfg.lan) add(cfg.lan.ip);
+    if (Bridge && cfg.bridgePlan && cfg.bridgePlan.enabled === true) {
+      Bridge.getNetworks(cfg).forEach(function (network) { add(network.ip); });
+    } else if ((cfg.scenario === 'basic' || cfg.scenario === 'beginner') && cfg.lan) add(cfg.lan.ip);
     if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') (cfg.vlans || []).forEach(function (item) { if (item) add(item.subnet); });
     if ((cfg.scenario === 'hotspot' || (cfg.features && cfg.features.hotspot)) && cfg.hotspot) add(cfg.hotspot.network);
     return list;
@@ -283,25 +334,30 @@
     sections.push({ title: 'هویت روتر', lines: identCmd(cfg) });
     sections.push({ title: 'اینترفیس WAN', lines: wanSetupLines(cfg) });
 
-    var bridge = lanBridgeSection(cfg, { bridgeName: lan.name, ports: lan.ports, vlanFiltering: null });
-    bridge.push('');
-    ipDhcpBlock(cfg, bridge, {
-      iface: lan.name,
-      ipCidr: lan.ip,
-      networkCidr: lanCidr ? (lanCidr.network + '/' + lanCidr.prefix) : lan.ip,
-      poolName: 'pool-lan',
-      dhcpName: 'dhcp-lan',
-      dhcpEnabled: lan.dhcpEnabled,
-      start: lan.dhcpStart,
-      end: lan.dhcpEnd,
-      lease: lan.lease,
-      label: 'شبکه‌ی داخلی (LAN)',
-    });
-    sections.push({ title: 'شبکه‌ی داخلی (بریج، IP و DHCP)', lines: bridge });
+    var bridgePlanActive = !!(cfg.bridgePlan && cfg.bridgePlan.enabled === true && Bridge);
+    var bridge = bridgePlanActive ? bridgePlanSection(cfg) :
+      lanBridgeSection(cfg, { bridgeName: lan.name, ports: lan.ports, vlanFiltering: null });
+    if (!bridgePlanActive) {
+      bridge.push('');
+      ipDhcpBlock(cfg, bridge, {
+        iface: lan.name,
+        ipCidr: lan.ip,
+        networkCidr: lanCidr ? (lanCidr.network + '/' + lanCidr.prefix) : lan.ip,
+        poolName: 'pool-lan',
+        dhcpName: 'dhcp-lan',
+        dhcpEnabled: lan.dhcpEnabled,
+        start: lan.dhcpStart,
+        end: lan.dhcpEnd,
+        lease: lan.lease,
+        label: 'شبکه‌ی داخلی (LAN)',
+      });
+    }
+    sections.push({ title: bridgePlanActive ? 'ساخت Bridgeها و شبکه‌های مستقل L3' : 'شبکه‌ی داخلی (بریج، IP و DHCP)', lines: bridge });
 
     sections.push({ title: 'DNS', lines: dnsSection(cfg) });
     sections.push({ title: 'NAT', lines: natSection(cfg) });
-    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg, [lan.name]) });
+    sections.push({ title: 'فهرست اینترفیس‌ها', lines: ifaceListSection(cfg,
+      bridgePlanActive ? Bridge.getLanInterfaces(cfg) : [lan.name]) });
     sections.push({ title: 'یادآوری ایمنی', lines: safetyTail(cfg) });
     return sections;
   }

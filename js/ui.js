@@ -15,6 +15,7 @@
   var H = window.MikroTikHardwareProfile;
   var PM = window.MikroTikProjectModel;
   var Wan = window.MikroTikWan;
+  var Bridge = window.MikroTikBridge;
 
   /* ------------------------------- وضعیت ------------------------------- */
 
@@ -41,6 +42,7 @@
     features: 'امکانات',
     wan: 'اینترنت (WAN)',
     lan: 'شبکه‌ی داخلی',
+    bridge: 'Bridge و شبکه‌های مستقل',
     vlan: 'VLAN و پورت‌ها',
     guest: 'شبکه‌ی مهمان',
     hotspot: 'هات‌اسپات',
@@ -64,6 +66,12 @@
       'آدرس IP روتر، دروازه‌ی (Gateway) دستگاه‌های داخلی می‌شود.',
       'رنج DHCP نباید شامل IP روتر باشد؛ مثلاً برای روتر 192.168.1.1 رنج 100 تا 200 مناسب است.',
       'در حالت مبتدی، مقادیر پیش‌فرض امن و استاندارد‌اند.',
+    ],
+    bridge: [
+      'Bridge چند پورت فیزیکی را در یک شبکه‌ی لایه ۲ کنار هم قرار می‌دهد؛ می‌توانید چند Bridge مستقل بسازید.',
+      'اگر IP روی Bridge می‌گذارید، آن IP روی خود Bridge قرار می‌گیرد، نه روی پورت‌های عضو آن.',
+      'شبکه‌ی مستقل L3 روی پورت فقط وقتی درست است که آن پورت عضو هیچ Bridge دیگری نباشد.',
+      'مسیر مدیریت واقعی روتر را با WinBox/SSH تطبیق دهید؛ تغییر اشتباه می‌تواند دسترسی را قطع کند.'
     ],
     vlan: [
       'VLAN وقتی کاربرد دارد که چند شبکه‌ی جدا روی یک زیرساخت مشترک می‌خواهید (کارکنان، مهمان، IoT و…).',
@@ -288,6 +296,7 @@
     var sc = state.cfg.scenario, f = state.cfg.features || {};
     var steps = ['start', 'wan'];
     if (sc !== 'hotspot') steps.push('lan');
+    if (sc === 'basic' || sc === 'beginner' || (state.cfg.bridgePlan && state.cfg.bridgePlan.enabled === true)) steps.push('bridge');
     // VLAN details are generated from safe defaults in Simple mode.
     // Only Advanced users need the low-level port/VLAN editor.
     if ((sc === 'vlan' || sc === 'vlan-guest') && state.mode === 'pro') steps.push('vlan');
@@ -759,7 +768,178 @@
     updateLanAssistantSummary();
   }
 
-  function renderVlanRows() {
+  function bridgeWanNames() {
+    var names = [];
+    function add(value) { var v = String(value || '').trim(); if (v && names.indexOf(v) === -1) names.push(v); }
+    if (state.cfg.multiWan && state.cfg.multiWan.enabled === true) {
+      (state.cfg.multiWan.connections || []).forEach(function (wan) { if (wan) { add(wan.interface); add(wan.name); } });
+    } else if (state.cfg.wan) {
+      add(state.cfg.wan.interface); add(state.cfg.wan.name);
+    }
+    return names;
+  }
+
+  function renderBridgePlanEditor() {
+    var bridgeBox = $('bridge-plan-bridges'), standaloneBox = $('bridge-plan-standalone');
+    if (!bridgeBox || !standaloneBox || !Bridge || !state.cfg) return;
+    state.cfg.bridgePlan = Bridge.normalizePlan(state.cfg.bridgePlan);
+    var plan = state.cfg.bridgePlan;
+    setChecked('bridge-plan-enabled', plan.enabled);
+    setChecked('bridge-plan-confirmed', plan.managementConfirmed === true);
+    var editor = $('bridge-plan-editor');
+    if (editor) { if (plan.enabled) show(editor); else hide(editor); }
+    bridgeBox.innerHTML = '';
+    standaloneBox.innerHTML = '';
+    if (!plan.enabled) return;
+    var names = activeHardwareInterfaces(['ethernet', 'sfp', 'wireless']);
+    var wanNames = bridgeWanNames();
+    var used = Object.create(null);
+    plan.bridges.forEach(function (bridge, index) {
+      var card = document.createElement('article');
+      card.className = 'bridge-plan-card';
+      card.dataset.bridgeId = bridge.id;
+      var own = Object.create(null);
+      (bridge.ports || []).forEach(function (port) { own[port] = true; });
+      var portHtml = names.map(function (name) {
+        var isWan = wanNames.indexOf(name) !== -1;
+        var elsewhere = !!used[name] && used[name] !== bridge.id;
+        var disabled = (isWan || elsewhere) && !own[name];
+        var checkedAttr = own[name] ? ' checked' : '';
+        var disabledAttr = disabled ? ' disabled' : '';
+        var note = isWan ? ' — پورت WAN رزرو است' : (elsewhere ? ' — در Bridge دیگر است' : '');
+        return '<label><input class="bridge-plan-port" type="checkbox" data-field="port" value="' + escapeAttr(name) + '"' + checkedAttr + disabledAttr + '> ' + escapeHtml(name + note) + '</label>';
+      }).join('');
+      (bridge.ports || []).forEach(function (port) { used[port] = bridge.id; });
+      var mgmt = bridge.management === true;
+      var l3 = bridge.l3 || {};
+      card.innerHTML =
+        '<div class="bridge-plan-card-head"><h3>Bridge ' + (index + 1) + '</h3><button type="button" class="btn btn-small btn-ghost" data-remove-bridge="' + escapeAttr(bridge.id) + '">حذف</button></div>' +
+        '<div class="bridge-plan-grid">' +
+          '<label>نام Bridge<input data-field="name" dir="ltr" value="' + escapeAttr(bridge.name) + '" placeholder="bridge-lan"></label>' +
+          '<label>پروتکل Spanning Tree<select data-field="protocolMode"><option value="rstp"' + (bridge.protocolMode === 'rstp' ? ' selected' : '') + '>RSTP (پیشنهادی)</option><option value="none"' + (bridge.protocolMode === 'none' ? ' selected' : '') + '>None</option></select></label>' +
+        '</div>' +
+        '<div class="form-row"><strong>پورت‌های عضو این Bridge</strong><div class="checkbox-grid bridge-plan-port-list">' + (portHtml || '<p class="hint">ابتدا پروفایل سخت‌افزار را تعریف و تأیید کنید.</p>') + '</div></div>' +
+        '<label class="check-label"><input type="checkbox" data-field="l3-enabled"' + (l3.enabled ? ' checked' : '') + '> برای این Bridge یک شبکه IP مستقل بساز</label>' +
+        '<div class="bridge-plan-grid' + (l3.enabled ? '' : ' hidden') + '" data-l3-fields>' +
+          '<label>IP روتر و Prefix<input data-field="l3-ip" dir="ltr" value="' + escapeAttr(l3.ip) + '" placeholder="192.168.10.1/24"></label>' +
+          '<label class="check-label"><input type="checkbox" data-field="l3-dhcp-enabled"' + (l3.dhcpEnabled ? ' checked' : '') + '> DHCP این شبکه فعال باشد</label>' +
+          '<label>شروع محدوده DHCP<input data-field="l3-dhcp-start" dir="ltr" value="' + escapeAttr(l3.dhcpStart) + '" placeholder="192.168.10.100"></label>' +
+          '<label>پایان محدوده DHCP<input data-field="l3-dhcp-end" dir="ltr" value="' + escapeAttr(l3.dhcpEnd) + '" placeholder="192.168.10.200"></label>' +
+          '<label>Lease Time<input data-field="l3-lease" dir="ltr" value="' + escapeAttr(l3.lease) + '" placeholder="1d"></label>' +
+        '</div>' +
+        '<label class="check-label"><input type="radio" name="bridge-plan-management" value="bridge:' + escapeAttr(bridge.id) + '"' + (mgmt ? ' checked' : '') + '> این Bridge مسیر مدیریت روتر است</label>';
+      bridgeBox.appendChild(card);
+    });
+    plan.standalone.forEach(function (port, index) {
+      var card = document.createElement('article');
+      card.className = 'bridge-plan-card';
+      card.dataset.standaloneId = port.id;
+      var options = ['<option value="">انتخاب پورت فیزیکی</option>'];
+      names.forEach(function (name) {
+        var isWan = wanNames.indexOf(name) !== -1;
+        var member = !!used[name] && used[name] !== port.id;
+        var selected = port.interface === name;
+        options.push('<option value="' + escapeAttr(name) + '"' + (selected ? ' selected' : '') +
+          ((isWan || (member && !selected)) ? ' disabled' : '') + '>' + escapeHtml(name + (isWan ? ' — WAN رزرو است' : (member && !selected ? ' — عضو Bridge است' : ''))) + '</option>');
+      });
+      var l3 = port.l3 || {};
+      card.innerHTML =
+        '<div class="bridge-plan-card-head"><h3>شبکه مستقل L3 ' + (index + 1) + '</h3><button type="button" class="btn btn-small btn-ghost" data-remove-standalone="' + escapeAttr(port.id) + '">حذف</button></div>' +
+        '<div class="bridge-plan-grid">' +
+          '<label>پورت فیزیکی خارج از Bridge<select data-field="interface">' + options.join('') + '</select></label>' +
+          '<label>IP روتر و Prefix<input data-field="l3-ip" dir="ltr" value="' + escapeAttr(l3.ip) + '" placeholder="192.168.30.1/24"></label>' +
+          '<label class="check-label"><input type="checkbox" data-field="l3-dhcp-enabled"' + (l3.dhcpEnabled ? ' checked' : '') + '> DHCP فعال باشد</label>' +
+          '<label>شروع محدوده DHCP<input data-field="l3-dhcp-start" dir="ltr" value="' + escapeAttr(l3.dhcpStart) + '" placeholder="192.168.30.100"></label>' +
+          '<label>پایان محدوده DHCP<input data-field="l3-dhcp-end" dir="ltr" value="' + escapeAttr(l3.dhcpEnd) + '" placeholder="192.168.30.200"></label>' +
+          '<label>Lease Time<input data-field="l3-lease" dir="ltr" value="' + escapeAttr(l3.lease) + '" placeholder="1d"></label>' +
+        '</div>' +
+        '<p class="hint">این پورت عضو Bridge نیست؛ IP مستقیماً روی خود پورت فیزیکی ساخته می‌شود.</p>' +
+        '<label class="check-label"><input type="radio" name="bridge-plan-management" value="port:' + escapeAttr(port.id) + '"' + (port.management ? ' checked' : '') + '> این پورت مسیر مدیریت روتر است</label>';
+      standaloneBox.appendChild(card);
+      if (port.interface) used[port.interface] = port.id;
+    });
+    if (!names.length) {
+      var help = document.createElement('p');
+      help.className = 'hint';
+      help.textContent = 'ابتدا فهرست Interfaces را در Hardware Profile تعریف، تطبیق و تأیید کنید.';
+      bridgeBox.insertBefore(help, bridgeBox.firstChild);
+    }
+    updateBridgePlanSummary();
+  }
+
+  function collectBridgePlanFromForm() {
+    if (!Bridge || !state.cfg || !$('bridge-plan-enabled')) return;
+    var plan = Bridge.normalizePlan(state.cfg.bridgePlan);
+    plan.enabled = checked('bridge-plan-enabled');
+    plan.managementConfirmed = checked('bridge-plan-confirmed');
+    if (!plan.enabled) { state.cfg.bridgePlan = plan; return; }
+    var selectedManagement = document.querySelector('input[name="bridge-plan-management"]:checked');
+    var target = selectedManagement ? selectedManagement.value : '';
+    plan.bridges = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#bridge-plan-bridges .bridge-plan-card'), function (card, index) {
+      function field(name) { var el = card.querySelector('[data-field="' + name + '"]'); return el ? String(el.value || '').trim() : ''; }
+      function flag(name) { var el = card.querySelector('[data-field="' + name + '"]'); return !!(el && el.checked); }
+      var id = card.dataset.bridgeId || ('bridge-' + (index + 1));
+      var management = target === 'bridge:' + id;
+      plan.bridges.push({
+        id: id, name: field('name'), protocolMode: field('protocolMode') || 'rstp',
+        ports: Array.prototype.map.call(card.querySelectorAll('[data-field="port"]:checked'), function (cb) { return cb.value; }),
+        l3: { enabled: flag('l3-enabled'), ip: field('l3-ip'), dhcpEnabled: flag('l3-dhcp-enabled'),
+          dhcpStart: field('l3-dhcp-start'), dhcpEnd: field('l3-dhcp-end'), lease: field('l3-lease') || '1d' },
+        management: management, managementConfirmed: management && plan.managementConfirmed
+      });
+    });
+    plan.standalone = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#bridge-plan-standalone .bridge-plan-card'), function (card, index) {
+      function field(name) { var el = card.querySelector('[data-field="' + name + '"]'); return el ? String(el.value || '').trim() : ''; }
+      function flag(name) { var el = card.querySelector('[data-field="' + name + '"]'); return !!(el && el.checked); }
+      var id = card.dataset.standaloneId || ('port-' + (index + 1));
+      var management = target === 'port:' + id;
+      plan.standalone.push({
+        id: id, interface: field('interface'),
+        l3: { enabled: true, ip: field('l3-ip'), dhcpEnabled: flag('l3-dhcp-enabled'),
+          dhcpStart: field('l3-dhcp-start'), dhcpEnd: field('l3-dhcp-end'), lease: field('l3-lease') || '1d' },
+        management: management, managementConfirmed: management && plan.managementConfirmed
+      });
+    });
+    state.cfg.bridgePlan = plan;
+  }
+
+  function updateBridgePlanSummary() {
+    var summary = $('bridge-plan-summary');
+    if (!summary || !state.cfg || !state.cfg.bridgePlan) return;
+    var plan = Bridge.normalizePlan(state.cfg.bridgePlan);
+    var networks = Bridge.getNetworks({ bridgePlan: plan });
+    summary.textContent = plan.enabled
+      ? 'طرح فعال: ' + plan.bridges.length + ' Bridge، ' + plan.standalone.length +
+        ' شبکه مستقل روی پورت و ' + networks.length + ' شبکه IP؛ مسیر مدیریت باید با اتصال واقعی تطبیق داده شود.'
+      : 'Wizard مستقل Bridge غیرفعال است؛ تنظیمات فعلی LAN بدون تغییر استفاده می‌شود.';
+  }
+
+  function newBridgePlanEntry(kind) {
+    collectConfig();
+    var plan = Bridge.normalizePlan(state.cfg.bridgePlan);
+    plan.enabled = true;
+    if (kind === 'bridge') {
+      var suffix = 1;
+      while (plan.bridges.some(function (item) { return item.id === 'bridge-' + suffix || item.name === 'bridge' + suffix; })) suffix++;
+      var name = 'bridge' + suffix;
+      plan.bridges.push({ id: 'bridge-' + suffix, name: name, protocolMode: 'rstp', ports: [],
+        l3: { enabled: false, ip: '192.168.' + (10 + suffix) + '.1/24', dhcpEnabled: false, dhcpStart: '', dhcpEnd: '', lease: '1d' },
+        management: false, managementConfirmed: false });
+    } else {
+      var index = 1;
+      while (plan.standalone.some(function (item) { return item.id === 'port-' + index; })) index++;
+      plan.standalone.push({ id: 'port-' + index, interface: '',
+        l3: { enabled: true, ip: '192.168.' + (30 + index) + '.1/24', dhcpEnabled: false, dhcpStart: '', dhcpEnd: '', lease: '1d' },
+        management: false, managementConfirmed: false });
+    }
+    state.cfg.bridgePlan = plan;
+    renderBridgePlanEditor();
+    onFormChanged();
+  }
+
+    function renderVlanRows() {
     var box = $('vlans-container');
     if (!box) return;
     box.innerHTML = '';
@@ -1204,6 +1384,7 @@
     cfg.nat.masquerade = checked('nat-masquerade');
 
     cfg.bridge.name = val('bridge-name') || 'bridge1';
+    collectBridgePlanFromForm();
 
     // VLANها از ردیف‌های پویا
     cfg.vlans = [];
@@ -1308,6 +1489,7 @@
     state.cfg = PM ? PM.normalize(cfg) : T.clone(cfg);
     if (!state.cfg.hardware && H) state.cfg.hardware = H.inferFromConfig(state.cfg);
     if (!state.cfg.scenario) state.cfg.scenario = 'basic';
+    if (Bridge) state.cfg.bridgePlan = Bridge.normalizePlan(state.cfg.bridgePlan);
     renderHardwareProfile();
     renderInterfaceDatalist();
     renderWanInterfaceOptions();
@@ -1384,6 +1566,7 @@
     setVal('lan-dhcp-end', state.cfg.lan.dhcpEnd);
     setVal('lan-lease', state.cfg.lan.lease);
     renderLanPortChecks();
+      renderBridgePlanEditor();
     renderInterfaceDatalist();
 
     setVal('dns-servers', state.cfg.dns && state.cfg.dns.servers);
@@ -1393,6 +1576,7 @@
     setVal('bridge-name', state.cfg.bridge && state.cfg.bridge.name);
     renderVlanRows();
     renderPortRows();
+    renderBridgePlanEditor();
     updateGuestOptions();
 
     var h = state.cfg.hotspot || {};
@@ -1597,6 +1781,7 @@
   function onFormChanged() {
     state.generated = null;
     updateLanAssistantSummary();
+    updateBridgePlanSummary();
     liveValidationDebounced();
   }
 
@@ -2299,6 +2484,39 @@
     }
 
     $('btn-design-network').addEventListener('click', runNetworkDesign);
+    $('bridge-plan-enabled').addEventListener('change', function () {
+      if (checked('bridge-plan-enabled') && (!state.cfg.bridgePlan || !state.cfg.bridgePlan.bridges || !state.cfg.bridgePlan.bridges.length)) {
+        state.cfg.bridgePlan = Bridge.fromLegacyConfig(state.cfg);
+      } else if (state.cfg.bridgePlan) {
+        state.cfg.bridgePlan.enabled = checked('bridge-plan-enabled');
+      }
+      renderBridgePlanEditor(); collectConfig(); renderBridgePlanEditor(); onFormChanged();
+    });
+    $('bridge-plan-confirmed').addEventListener('change', function () { collectConfig(); onFormChanged(); });
+    $('btn-add-bridge').addEventListener('click', function () { newBridgePlanEntry('bridge'); });
+    $('btn-add-standalone').addEventListener('click', function () { newBridgePlanEntry('standalone'); });
+    ['bridge-plan-bridges','bridge-plan-standalone'].forEach(function (id) {
+      var box = $(id);
+      box.addEventListener('input', function () { collectConfig(); onFormChanged(); });
+      box.addEventListener('change', function (event) {
+        var card = event.target.closest('.bridge-plan-card');
+        if (event.target.matches('[data-field="l3-enabled"]') && card) {
+          var fields = card.querySelector('[data-l3-fields]'); if (fields) fields.classList.toggle('hidden', !event.target.checked);
+        }
+        collectConfig();
+        if (event.target.matches('[data-field="port"],[data-field="interface"]')) renderBridgePlanEditor();
+        onFormChanged();
+      });
+      box.addEventListener('click', function (event) {
+        var removeBridge = event.target.closest('[data-remove-bridge]');
+        var removePort = event.target.closest('[data-remove-standalone]');
+        if (!removeBridge && !removePort) return;
+        collectConfig();
+        if (removeBridge) state.cfg.bridgePlan.bridges = state.cfg.bridgePlan.bridges.filter(function (item) { return item.id !== removeBridge.dataset.removeBridge; });
+        if (removePort) state.cfg.bridgePlan.standalone = state.cfg.bridgePlan.standalone.filter(function (item) { return item.id !== removePort.dataset.removeStandalone; });
+        renderBridgePlanEditor(); onFormChanged();
+      });
+    });
     $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
     $('btn-wg-rw-generate').addEventListener('click', renderWireGuardRoadWarrior);
     $('btn-ipsec-generate').addEventListener('click', renderIpsecPair);
@@ -2370,6 +2588,7 @@
       renderHardwareProfile();
       renderWanInterfaceOptions();
       renderLanPortChecks();
+      renderBridgePlanEditor();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       updateWanFields();
@@ -2381,6 +2600,7 @@
       renderInterfaceDatalist();
       renderWanInterfaceOptions();
       renderLanPortChecks();
+      renderBridgePlanEditor();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       updateWanFields();
@@ -2392,6 +2612,7 @@
       renderInterfaceDatalist();
       renderWanInterfaceOptions();
       renderLanPortChecks();
+      renderBridgePlanEditor();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       updateWanFields();
@@ -2407,6 +2628,7 @@
       renderInterfaceDatalist();
       renderWanInterfaceOptions();
       renderLanPortChecks();
+      renderBridgePlanEditor();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       updateWanFields();
@@ -2424,6 +2646,7 @@
         updateHardwareProfileStatus();
       }
       renderLanPortChecks();
+      renderBridgePlanEditor();
       renderPortRows();
       renderMultiWanRows(state.cfg.multiWan || window.MikroTikMultiWan.defaultPlan());
       onFormChanged();
@@ -2453,7 +2676,8 @@
       });
     });
     $('sel-version').addEventListener('change', updateOnboardingSummary);
-    $('multiwan-enabled').addEventListener('change', function () { updateMultiWanVisibility(); renderLanPortChecks(); onFormChanged(); });
+    $('multiwan-enabled').addEventListener('change', function () { updateMultiWanVisibility(); renderLanPortChecks();
+      renderBridgePlanEditor(); onFormChanged(); });
     $('multiwan-add').addEventListener('click', function () {
       collectConfig();
       var p = state.cfg.multiWan;
@@ -2483,6 +2707,7 @@
     $('multiwan-rows').addEventListener('change', function () {
       collectConfig();
       renderLanPortChecks();
+      renderBridgePlanEditor();
       onFormChanged();
     });
     ['lan-layout-single','lan-layout-segmented','lan-segment-guest','lan-segment-cameras','lan-vlan-direct','lan-vlan-managed','lan-camera-internet'].forEach(function(id){
@@ -2563,9 +2788,11 @@
           if (bridgeRadio) bridgeRadio.checked = true;
           A.applyWanTopology(state.cfg, 'bridge', val('wan-modem-ip'), val('wan-modem-prefix'));
         }
-        A.normalizeLanPorts(state.cfg); renderLanPortChecks(); updateWanFields();
+        A.normalizeLanPorts(state.cfg); renderLanPortChecks();
+      renderBridgePlanEditor(); updateWanFields();
       }
-      if (e.target.id === 'wan-name') { collectConfig(); A.normalizeLanPorts(state.cfg); renderLanPortChecks(); }
+      if (e.target.id === 'wan-name') { collectConfig(); A.normalizeLanPorts(state.cfg); renderLanPortChecks();
+      renderBridgePlanEditor(); }
       if (e.target.name === 'wan-type' || e.target.id === 'wan-vlan-enabled' || e.target.id === 'sel-version') updateWanFields();
       if (e.target.id === 'lan-dhcp-enabled') updateWanFields();
       if (e.target.name === 'bw-mode') updateExtrasFields();
