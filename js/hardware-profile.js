@@ -178,7 +178,7 @@
     }
     check(c.wan && c.wan.interface, 'wan.interface', false);
     var basicScenario = !c.scenario || c.scenario === 'basic' || c.scenario === 'beginner';
-    if (basicScenario) {
+    if (basicScenario && !(c.bridgePlan && c.bridgePlan.enabled === true)) {
       (c.lan && Array.isArray(c.lan.ports) ? c.lan.ports : []).forEach(function (name, index) {
         checkLanRole(name, 'lan.ports.' + index);
       });

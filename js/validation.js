@@ -5,11 +5,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./hardware-profile.js'), require('./project-model.js'), require('./wan.js'));
+    module.exports = factory(require('./hardware-profile.js'), require('./project-model.js'), require('./wan.js'), require('./bridge.js'));
   } else {
-    root.MikroTikValidation = factory(root.MikroTikHardwareProfile, root.MikroTikProjectModel, root.MikroTikWan);
+    root.MikroTikValidation = factory(root.MikroTikHardwareProfile, root.MikroTikProjectModel, root.MikroTikWan, root.MikroTikBridge);
   }
-})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, ProjectModel, Wan) {
+})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, ProjectModel, Wan, Bridge) {
   'use strict';
 
   /* ----------------------------- IPv4 / CIDR ----------------------------- */
@@ -653,7 +653,9 @@
         : (typeof window !== 'undefined' ? window.MikroTikVpn : null);
       if (vpnApi) {
         var vpnLocalNetworks = [];
-        if ((scenario === 'basic' || scenario === 'beginner') && cfg.lan && cfg.lan.ip) {
+        if (cfg.bridgePlan && cfg.bridgePlan.enabled === true && Bridge) {
+          Bridge.getNetworks(cfg).forEach(function (network) { if (network.ip) vpnLocalNetworks.push(network.ip); });
+        } else if ((scenario === 'basic' || scenario === 'beginner') && cfg.lan && cfg.lan.ip) {
           vpnLocalNetworks.push(cfg.lan.ip);
         }
         if (scenario === 'vlan' || scenario === 'vlan-guest') {
@@ -722,7 +724,7 @@
     }
     checkDnsServers(cfg.dns && cfg.dns.servers, out);
 
-    if (scenario === 'basic' || scenario === 'beginner') {
+    if ((scenario === 'basic' || scenario === 'beginner') && !(cfg.bridgePlan && cfg.bridgePlan.enabled === true)) {
       var lan = cfg.lan || {};
       if (!isValidInterfaceName(lan.name)) {
         out.push(err('lan.name', 'نام اینترفیس LAN (' + (lan.name || 'خالی') + ') نامعتبر است.'));

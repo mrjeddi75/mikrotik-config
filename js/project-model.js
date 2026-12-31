@@ -5,16 +5,16 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./hardware-profile.js'));
+    module.exports = factory(require('./hardware-profile.js'), require('./bridge.js'));
   } else {
-    root.MikroTikProjectModel = factory(root.MikroTikHardwareProfile);
+    root.MikroTikProjectModel = factory(root.MikroTikHardwareProfile, root.MikroTikBridge);
   }
-})(typeof self !== 'undefined' ? self : this, function (HardwareProfile) {
+})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, Bridge) {
   'use strict';
 
   var VERSION = 1;
   var OWNERS = {
-    hardware: 'wizard.hardware', wan: 'wizard.internet', multiWan: 'wizard.internet',
+    hardware: 'wizard.hardware', wan: 'wizard.internet', multiWan: 'wizard.internet', bridgePlan: 'wizard.network',
     lan: 'wizard.network', bridge: 'wizard.network',
     vlans: 'wizard.vlan', ports: 'wizard.vlan', guest: 'wizard.vlan',
     hotspot: 'wizard.hotspot', vpn: 'wizard.vpn', vpnWorkspace: 'wizard.vpn',
@@ -27,7 +27,7 @@
     wan: 'نقش WAN و مسیر اتصال اینترنت تغییر می‌کند؛ وابستگی LAN و NAT باید بازبینی شود.',
     multiWan: 'اتصال‌های اینترنت و اولویت‌های Failover تغییر می‌کنند.',
     lan: 'شبکه داخلی، آدرس‌دهی یا DHCP شبکه داخلی تغییر می‌کند.',
-    bridge: 'Bridge و اتصال بخش‌های شبکه به آن تغییر می‌کند.',
+    bridge: 'Bridge و اتصال بخش‌های شبکه به آن تغییر می‌کند.', bridgePlan: 'ساختار چند Bridge، عضویت پورت‌ها و شبکه‌های مستقل L3 تغییر می‌کند.',
     vlans: 'شبکه‌های VLAN، DHCP و مراجع وابسته تغییر می‌کنند.',
     ports: 'عضویت پورت‌ها در Bridge/VLAN و نقش Trunk یا Access تغییر می‌کند.',
     guest: 'شبکه مهمان و ارجاع آن به VLAN تغییر می‌کند.',
@@ -80,7 +80,8 @@
   function buildResources(input) {
     var cfg = normalize(input), resources = [];
     var interfaces = Object.create(null), vlans = Object.create(null);
-    var networks = Object.create(null), bridge = cfg.bridge && String(cfg.bridge.name || '').trim();
+    var networks = Object.create(null), bridgePlanActive = !!(cfg.bridgePlan && cfg.bridgePlan.enabled === true && Bridge),
+      bridge = bridgePlanActive ? '' : (cfg.bridge && String(cfg.bridge.name || '').trim());
     var hardware = cfg.hardware || {};
     var physical = HardwareProfile && cfg.hardware ? HardwareProfile.available(hardware) : [];
     function add(resource) { resources.push(resource); }
@@ -124,7 +125,7 @@
         protocolMode: cfg.bridge.protocolMode || 'rstp' });
     }
     var lan = cfg.lan || {};
-    if (lan.ip || lan.name || lan.dhcpEnabled) {
+    if (!bridgePlanActive && (lan.ip || lan.name || lan.dhcpEnabled)) {
       networks.lan = true;
       add({ id: 'network:lan', kind: 'network', owner: 'wizard.network',
         subnet: lan.ip || '', gateway: lan.gateway || '', interface: bridge || lan.name || '',
@@ -151,12 +152,42 @@
         refs: (bridge ? ['bridge:' + bridge] : []).concat(tagged.map(function (id) { return 'vlan:' + id; }),
           untagged === null ? [] : ['vlan:' + untagged]) });
     });
-    (lan.ports || []).forEach(function (name) {
+    (!bridgePlanActive ? (lan.ports || []) : []).forEach(function (name) {
       if (name) add({ id: 'lan-port:' + name, kind: 'lan-port', owner: 'wizard.network',
         interface: name, refs: (bridge ? ['bridge:' + bridge] : []).concat(['interface:' + name]) });
     });
 
-    if (lan.dhcpEnabled === true && networks.lan) add({
+    if (bridgePlanActive) {
+      var bridgePlan = Bridge.normalizePlan(cfg.bridgePlan);
+      bridgePlan.bridges.forEach(function (item) {
+        interfaces[item.name] = true;
+        add({ id: 'bridge:' + item.name, kind: 'bridge', owner: 'wizard.network', protocolMode: item.protocolMode });
+        item.ports.forEach(function (port) {
+          add({ id: 'bridge-port:' + port, kind: 'bridge-port', owner: 'wizard.network', interface: port,
+            bridge: item.name, refs: ['bridge:' + item.name, 'interface:' + port] });
+        });
+        if (item.l3 && item.l3.enabled) {
+          var networkId = 'network:bridge:' + item.name;
+          networks[networkId] = true;
+          add({ id: networkId, kind: 'network', owner: 'wizard.network', subnet: item.l3.ip || '',
+            interface: item.name, refs: ['bridge:' + item.name] });
+          if (item.l3.dhcpEnabled) add({ id: 'dhcp:bridge:' + item.name, kind: 'dhcp',
+            owner: 'wizard.network', network: networkId, interface: item.name });
+        }
+      });
+      bridgePlan.standalone.forEach(function (item) {
+        if (item.l3 && item.l3.enabled && item.interface) {
+          interfaces[item.interface] = true;
+          var networkId = 'network:port:' + item.interface;
+          networks[networkId] = true;
+          add({ id: networkId, kind: 'network', owner: 'wizard.network', subnet: item.l3.ip || '',
+            interface: item.interface, refs: ['interface:' + item.interface] });
+          if (item.l3.dhcpEnabled) add({ id: 'dhcp:port:' + item.interface, kind: 'dhcp',
+            owner: 'wizard.network', network: networkId, interface: item.interface });
+        }
+      });
+    }
+    if (!bridgePlanActive && lan.dhcpEnabled === true && networks.lan) add({
       id: 'dhcp:lan', kind: 'dhcp', owner: 'wizard.network', network: 'network:lan',
       interface: bridge || lan.name || ''
     });
@@ -202,6 +233,7 @@
 
     var networkRefs = [];
     if (networks.lan) networkRefs.push('network:lan');
+    Object.keys(networks).filter(function (id) { return id.indexOf('network:bridge:') === 0 || id.indexOf('network:port:') === 0; }).forEach(function (id) { networkRefs.push(id); });
     Object.keys(vlans).forEach(function (id) { networkRefs.push('network:vlan:' + id); });
     [
       ['dns', !!cfg.dns, []], ['nat', !!cfg.nat, []],
@@ -231,6 +263,12 @@
 
   function validate(input) {
     var cfg = normalize(input), issues = [], seen = Object.create(null);
+    if (Bridge && cfg.bridgePlan && cfg.bridgePlan.enabled === true) {
+      Bridge.validate(cfg).forEach(function (issue) {
+        var key = issue.field + '|' + issue.message;
+        if (!seen[key]) { seen[key] = true; issues.push(issue); }
+      });
+    }
     function error(field, message) {
       var key = field + '|' + message;
       if (!seen[key]) { seen[key] = true; issues.push({ level: 'error', field: field, message: message }); }
@@ -265,7 +303,7 @@
         'اینترفیس «' + value + '» در فهرست سخت‌افزار تأییدشده و فعال وجود ندارد.');
     }
     var lan = cfg.lan || {};
-    (lan.ports || []).forEach(function (name, i) { checkPhysical(name, 'lan.ports.' + i, 'LAN'); });
+    (!((cfg.bridgePlan || {}).enabled === true) ? (lan.ports || []) : []).forEach(function (name, i) { checkPhysical(name, 'lan.ports.' + i, 'LAN'); });
 
     var vlanById = Object.create(null), vlans = cfg.vlans || [];
     vlans.forEach(function (vlan, i) {

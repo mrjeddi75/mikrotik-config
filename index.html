@@ -727,7 +727,35 @@
         </div>
       </section>
 
-      <!-- گام ۳: VLAN و پورت‌ها -->
+      <!-- گام مستقل Bridge و طراحی شبکه داخلی -->
+      <section class="step hidden" id="step-bridge">
+        <h2>Bridge و شبکه‌های مستقل</h2>
+        <p class="step-intro">برای تجمیع چند پورت در یک شبکه از Bridge استفاده کنید. می‌توانید چند Bridge جدا بسازید یا یک پورت فیزیکی را بیرون از Bridge برای شبکه L3 مستقل نگه دارید.</p>
+        <div class="info-box">
+          <strong>تفاوت مهم:</strong> وقتی یک پورت عضو Bridge است، IP شبکه روی خود Bridge قرار می‌گیرد؛ IP را روی پورت عضو نمی‌گذاریم.
+          در شبکه مستقل L3، پورت عضو هیچ Bridge نیست و IP مستقیماً روی همان پورت فیزیکی قرار می‌گیرد.
+        </div>
+        <div class="form-row">
+          <label class="check-label"><input type="checkbox" id="bridge-plan-enabled"> استفاده از Wizard مستقل Bridge (جایگزین تنظیم LAN ساده در این پروژه)</label>
+          <small class="hint">با فعال‌کردن، تنظیم فعلی LAN به‌عنوان یک Bridge اولیه منتقل می‌شود؛ هیچ پورت یا مسیر مدیریتی به‌صورت خودکار تغییر نقش نمی‌دهد.</small>
+        </div>
+        <div id="bridge-plan-editor" class="hidden">
+          <div class="assistant-recommendation" id="bridge-plan-summary" aria-live="polite"></div>
+          <h3>Bridgeها و پورت‌های عضو</h3>
+          <div id="bridge-plan-bridges"></div>
+          <button type="button" class="btn btn-small" id="btn-add-bridge">＋ افزودن Bridge</button>
+          <h3>شبکه مستقل L3 روی پورت فیزیکی</h3>
+          <p class="hint">این پورت نباید عضو هیچ‌یک از Bridgeهای بالا باشد و نباید نقش WAN داشته باشد.</p>
+          <div id="bridge-plan-standalone"></div>
+          <button type="button" class="btn btn-small" id="btn-add-standalone">＋ افزودن شبکه مستقل روی پورت</button>
+          <div class="warning-box">
+            <strong>حفظ دسترسی مدیریت:</strong> دقیقاً یک Bridge یا پورت را به‌عنوان مسیر مدیریت مشخص کنید. پیش از اعمال، مطمئن شوید همان مسیر در حال حاضر برای WinBox/SSH استفاده می‌شود؛ تغییر اشتباه ممکن است دسترسی را قطع کند.
+          </div>
+          <label class="check-label"><input type="checkbox" id="bridge-plan-confirmed"> مسیر مدیریت را با اتصال واقعی تطبیق داده‌ام؛ پیش از اعمال Backup می‌گیرم و Safe Mode/دسترسی فیزیکی را حفظ می‌کنم.</label>
+        </div>
+      </section>
+
+            <!-- گام ۳: VLAN و پورت‌ها -->
       <section class="step hidden" id="step-vlan">
         <h2>VLAN و پورت‌ها</h2>
         <p class="step-intro">
@@ -1048,6 +1076,7 @@
   <script src="js/vpn.js"></script>
   <script src="js/legacy-vpn.js"></script>
   <script src="js/hardware-profile.js"></script>
+  <script src="js/bridge.js"></script>
   <script src="js/wan.js"></script>
   <script src="js/project-model.js"></script>
   <script src="js/validation.js"></script>
