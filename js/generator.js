@@ -714,16 +714,20 @@
     var core = [];
     var existingVlan = (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest')
       ? (cfg.vlans || []).filter(function (vn) { return h.interface === 'vlan' + vn.id + '-' + vn.name; })[0] : null;
-    var managedHotspotDhcp = existingVlan && cfg.dhcpPlan && cfg.dhcpPlan.enabled === true && DHCP
-      ? DHCP.normalizePlan(cfg.dhcpPlan).servers.filter(function (server) { return server.networkId === 'network:vlan:' + Number(existingVlan.id); })[0]
+    var hotspotNetwork = cfg.dhcpPlan && cfg.dhcpPlan.enabled === true && DHCP
+      ? DHCP.getNetworks(cfg).filter(function (network) { return network.interface === h.interface; })[0]
+      : null;
+    var managedHotspotDhcp = hotspotNetwork
+      ? DHCP.normalizePlan(cfg.dhcpPlan).servers.filter(function (server) { return server.networkId === hotspotNetwork.networkId; })[0]
       : null;
     var hotspotPool = managedHotspotDhcp
       ? (managedHotspotDhcp.pool.enabled ? managedHotspotDhcp.poolName : 'static-only')
       : (existingVlan ? ('pool-vlan' + existingVlan.id) : 'hs-pool');
     core.push('# --- زیرساخت هات‌اسپات (بر اساس خروجی /ip hotspot setup) ---');
     core.push('# این بخش معادل دستی «Setup Wizard» هات‌اسپات است؛ در هر دو نسخه یکسان.');
-    if (existingVlan) {
-      core.push('# IP و DHCP از قبل روی این VLAN ساخته شده‌اند؛ از ساخت IP/DHCP تکراری خودداری شد.');
+    if (existingVlan || managedHotspotDhcp) {
+      core.push('# IP و DHCP از قبل روی شبکه‌ی انتخاب‌شده ساخته شده‌اند؛ از ساخت IP/DHCP تکراری خودداری شد.');
+      if (managedHotspotDhcp) core.push('# Hotspot از Pool موجود ' + managedHotspotDhcp.poolName + ' استفاده می‌کند.');
     } else {
       core.push('/ip address add address=' + h.gateway + '/' + (netCidr ? netCidr.prefix : 24) + ' interface=' + h.interface + ' comment=' + q('دروازه‌ی هات‌اسپات'));
       core.push('/ip pool add name=hs-pool ranges=' + h.poolStart + '-' + h.poolEnd);

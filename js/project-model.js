@@ -288,7 +288,8 @@
         var key = issue.field + '|' + issue.message;
         if (!seen[key]) { seen[key] = true; issues.push(issue); }
       });
-    }\n    if (Bridge && cfg.bridgePlan && cfg.bridgePlan.enabled === true) {
+    }
+    if (Bridge && cfg.bridgePlan && cfg.bridgePlan.enabled === true) {
       Bridge.validate(cfg).forEach(function (issue) {
         var key = issue.field + '|' + issue.message;
         if (!seen[key]) { seen[key] = true; issues.push(issue); }
