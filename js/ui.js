@@ -16,6 +16,7 @@
   var PM = window.MikroTikProjectModel;
   var Wan = window.MikroTikWan;
   var Bridge = window.MikroTikBridge;
+  var DHCP = window.MikroTikDhcp;
 
   /* ------------------------------- وضعیت ------------------------------- */
 
@@ -43,6 +44,7 @@
     wan: 'اینترنت (WAN)',
     lan: 'شبکه‌ی داخلی',
     bridge: 'Bridge و شبکه‌های مستقل',
+    dhcp: 'DHCP و رزرو IP',
     vlan: 'VLAN و پورت‌ها',
     guest: 'شبکه‌ی مهمان',
     hotspot: 'هات‌اسپات',
@@ -72,6 +74,12 @@
       'اگر IP روی Bridge می‌گذارید، آن IP روی خود Bridge قرار می‌گیرد، نه روی پورت‌های عضو آن.',
       'شبکه‌ی مستقل L3 روی پورت فقط وقتی درست است که آن پورت عضو هیچ Bridge دیگری نباشد.',
       'مسیر مدیریت واقعی روتر را با WinBox/SSH تطبیق دهید؛ تغییر اشتباه می‌تواند دسترسی را قطع کند.'
+    ],
+    dhcp: [
+      'برای هر Bridge یا VLAN موجود فقط یک DHCP Server تعریف کنید.',
+      'Pool باید داخل Subnet باشد و IP روتر، Network، Broadcast و IPهای رزرو را شامل نشود.',
+      'برای دستگاه ثابت، IP رزرو را همراه MAC Address ثبت کنید؛ Leaseهای جاری روتر از این ابزار خوانده نمی‌شوند.',
+      'DHCP Relay فقط وقتی کاربرد دارد که Server بالادست در Broadcast Domain دیگری باشد و از طریق Route قابل دسترسی باشد.'
     ],
     vlan: [
       'VLAN وقتی کاربرد دارد که چند شبکه‌ی جدا روی یک زیرساخت مشترک می‌خواهید (کارکنان، مهمان، IoT و…).',
@@ -300,6 +308,7 @@
     // VLAN details are generated from safe defaults in Simple mode.
     // Only Advanced users need the low-level port/VLAN editor.
     if ((sc === 'vlan' || sc === 'vlan-guest') && state.mode === 'pro') steps.push('vlan');
+    if (sc !== 'hotspot') steps.push('dhcp');
     steps.push('features');
     if (f.guest || sc === 'vlan-guest') steps.push('guest');
     if (f.hotspot || sc === 'hotspot') steps.push('hotspot');
@@ -540,6 +549,7 @@
     state.needVlan = state.cfg.scenario === 'vlan';
     renderVlanRows();
     renderPortRows();
+    renderDhcpPlanEditor();
     updateGuestOptions();
     state.steps = computeSteps();
     renderStepper();
@@ -936,6 +946,181 @@
     }
     state.cfg.bridgePlan = plan;
     renderBridgePlanEditor();
+    renderDhcpPlanEditor();
+    onFormChanged();
+  }
+
+    function renderDhcpPlanEditor() {
+    var serverBox = $('dhcp-plan-servers'), relayBox = $('dhcp-plan-relays');
+    if (!serverBox || !relayBox || !DHCP || !state.cfg) return;
+    state.cfg.dhcpPlan = DHCP.normalizePlan(state.cfg.dhcpPlan);
+    var plan = state.cfg.dhcpPlan;
+    setChecked('dhcp-plan-enabled', plan.enabled);
+    var editor = $('dhcp-plan-editor');
+    if (editor) { if (plan.enabled) show(editor); else hide(editor); }
+    serverBox.innerHTML = '';
+    relayBox.innerHTML = '';
+    if (!plan.enabled) { updateDhcpPlanSummary(); return; }
+    var networks = DHCP.getNetworks(state.cfg);
+    var networkOptions = function (selected, used, owner) {
+      return ['<option value="">انتخاب شبکه موجود</option>'].concat(networks.map(function (network) {
+        var occupied = !!used[network.networkId] && network.networkId !== owner;
+        return '<option value="' + escapeAttr(network.networkId) + '"' +
+          (network.networkId === selected ? ' selected' : '') +
+          (occupied && network.networkId !== selected ? ' disabled' : '') + '>' +
+          escapeHtml(network.label + ' — ' + network.interface + ' — ' + network.subnet) +
+          (occupied && network.networkId !== selected ? ' (استفاده‌شده)' : '') + '</option>';
+      })).join('');
+    };
+    var usedNetworks = Object.create(null);
+    plan.servers.forEach(function (server) { if (server.networkId) usedNetworks[server.networkId] = server.id; });
+    plan.relays.forEach(function (relay) { if (relay.networkId) usedNetworks[relay.networkId] = relay.id; });
+    plan.servers.forEach(function (server, index) {
+      var card = document.createElement('article');
+      card.className = 'dhcp-plan-card';
+      card.dataset.dhcpServerId = server.id;
+      var reservations = (server.reservations || []).map(function (reservation) {
+        return '<div class="dhcp-reservation-row" data-reservation-id="' + escapeAttr(reservation.id) + '">' +
+          '<label>IP ثابت<input data-field="reservation-address" dir="ltr" value="' + escapeAttr(reservation.address) + '" placeholder="192.168.1.20"></label>' +
+          '<label>MAC Address<input data-field="reservation-mac" dir="ltr" value="' + escapeAttr(reservation.macAddress) + '" placeholder="AA:BB:CC:DD:EE:FF"></label>' +
+          '<label>نام دستگاه<input data-field="reservation-host" dir="ltr" value="' + escapeAttr(reservation.hostName) + '" placeholder="printer-office"></label>' +
+          '<label>توضیح<input data-field="reservation-comment" value="' + escapeAttr(reservation.comment) + '" placeholder="پرینتر واحد اداری"></label>' +
+          '<button type="button" class="btn-remove" data-remove-reservation title="حذف رزرو">✕</button></div>';
+      }).join('');
+      card.innerHTML =
+        '<div class="dhcp-plan-card-head"><h3>DHCP Server ' + (index + 1) + '</h3><button type="button" class="btn btn-small btn-ghost" data-remove-dhcp-server>حذف</button></div>' +
+        '<div class="dhcp-plan-grid">' +
+          '<label>شبکه‌ی موجود<select data-field="networkId" dir="ltr">' + networkOptions(server.networkId, usedNetworks, server.id) + '</select></label>' +
+          '<label>نام DHCP Server<input data-field="name" dir="ltr" value="' + escapeAttr(server.name) + '" placeholder="dhcp-office"></label>' +
+          '<label>نام IP Pool<input data-field="poolName" dir="ltr" value="' + escapeAttr(server.poolName) + '" placeholder="pool-office"></label>' +
+          '<label>Lease Time<input data-field="leaseTime" dir="ltr" value="' + escapeAttr(server.leaseTime) + '" placeholder="1d"></label>' +
+          '<label>Gateway ارسالی به کلاینت<input data-field="gateway" dir="ltr" value="' + escapeAttr(server.gateway) + '" placeholder="192.168.1.1"></label>' +
+          '<label>DNSهای کلاینت (با کاما)<input data-field="dnsServers" dir="ltr" value="' + escapeAttr(server.dnsServers) + '" placeholder="1.1.1.1,8.8.8.8"></label>' +
+          '<label>Domain (اختیاری)<input data-field="domain" dir="ltr" value="' + escapeAttr(server.domain) + '" placeholder="office.local"></label>' +
+        '</div>' +
+        '<label class="check-label"><input type="checkbox" data-field="pool-enabled"' + (server.pool.enabled ? ' checked' : '') + '> تخصیص خودکار از Pool فعال باشد</label>' +
+        '<div class="dhcp-plan-grid' + (server.pool.enabled ? '' : ' hidden') + '" data-pool-fields>' +
+          '<label>شروع Pool<input data-field="pool-start" dir="ltr" value="' + escapeAttr(server.pool.start) + '" placeholder="192.168.1.100"></label>' +
+          '<label>پایان Pool<input data-field="pool-end" dir="ltr" value="' + escapeAttr(server.pool.end) + '" placeholder="192.168.1.200"></label>' +
+        '</div>' +
+        '<div class="dhcp-reservations-head"><strong>رزرو IP برای دستگاه‌های ثابت</strong><button type="button" class="btn btn-small" data-add-reservation>＋ رزرو دستگاه</button></div>' +
+        '<div class="dhcp-reservations">' + (reservations || '<p class="hint">هنوز IP ثابتی رزرو نشده است.</p>') + '</div>' +
+        '<p class="hint">IP رزرو باید خارج از Pool پویا باشد و MAC دستگاه یکتا و Unicast باشد. برای Static Only، تخصیص خودکار Pool را خاموش کنید و دست‌کم یک رزرو بسازید.</p>';
+      serverBox.appendChild(card);
+    });
+    var usedRelays = Object.create(null);
+    plan.relays.forEach(function (relay) { if (relay.networkId) usedRelays[relay.networkId] = relay.id; });
+    plan.relays.forEach(function (relay, index) {
+      var card = document.createElement('article');
+      card.className = 'dhcp-plan-card';
+      card.dataset.dhcpRelayId = relay.id;
+      card.innerHTML =
+        '<div class="dhcp-plan-card-head"><h3>DHCP Relay ' + (index + 1) + '</h3><button type="button" class="btn btn-small btn-ghost" data-remove-dhcp-relay>حذف</button></div>' +
+        '<div class="dhcp-plan-grid">' +
+          '<label>شبکه‌ی کلاینت‌ها<select data-field="networkId" dir="ltr">' + networkOptions(relay.networkId, usedNetworks, relay.id) + '</select></label>' +
+          '<label>نام Relay<input data-field="name" dir="ltr" value="' + escapeAttr(relay.name) + '" placeholder="relay-branch"></label>' +
+          '<label>DHCP Server بالادست (IPها با کاما)<input data-field="dhcpServers" dir="ltr" value="' + escapeAttr((relay.dhcpServers || []).join(',')) + '" placeholder="10.0.0.10"></label>' +
+          '<label>Local Address (اختیاری)<input data-field="localAddress" dir="ltr" value="' + escapeAttr(relay.localAddress) + '" placeholder="192.168.20.1"></label>' +
+        '</div>' +
+        '<p class="hint">در صورت خالی‌بودن Local Address، RouterOS آن را از IPهای Interface انتخاب می‌کند.</p>';
+      relayBox.appendChild(card);
+    });
+    if (!networks.length) {
+      var empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'ابتدا یک LAN، Bridge دارای IP یا VLAN معتبر بسازید؛ DHCP به شبکه‌ی ناموجود متصل نمی‌شود.';
+      serverBox.insertBefore(empty, serverBox.firstChild);
+    }
+    updateDhcpPlanSummary();
+  }
+
+  function collectDhcpPlanFromForm() {
+    if (!DHCP || !state.cfg || !$('dhcp-plan-enabled')) return;
+    var plan = DHCP.normalizePlan(state.cfg.dhcpPlan);
+    plan.enabled = checked('dhcp-plan-enabled');
+    if (!plan.enabled) { state.cfg.dhcpPlan = plan; return; }
+    plan.servers = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#dhcp-plan-servers .dhcp-plan-card'), function (card, index) {
+      function field(name) { var el = card.querySelector('[data-field="' + name + '"]'); return el ? String(el.value || '').trim() : ''; }
+      function flag(name) { var el = card.querySelector('[data-field="' + name + '"]'); return !!(el && el.checked); }
+      var reservations = [];
+      Array.prototype.forEach.call(card.querySelectorAll('.dhcp-reservation-row'), function (row, reservationIndex) {
+        function rfield(name) { var el = row.querySelector('[data-field="' + name + '"]'); return el ? String(el.value || '').trim() : ''; }
+        reservations.push({
+          id: row.dataset.reservationId || ('reservation-' + (reservationIndex + 1)),
+          address: rfield('reservation-address'), macAddress: rfield('reservation-mac'),
+          hostName: rfield('reservation-host'), comment: rfield('reservation-comment')
+        });
+      });
+      plan.servers.push({
+        id: card.dataset.dhcpServerId || ('server-' + (index + 1)),
+        networkId: field('networkId'), name: field('name'), poolName: field('poolName'),
+        pool: { enabled: flag('pool-enabled'), start: field('pool-start'), end: field('pool-end') },
+        leaseTime: field('leaseTime'), gateway: field('gateway'),
+        dnsServers: field('dnsServers'), domain: field('domain'), reservations: reservations
+      });
+    });
+    plan.relays = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#dhcp-plan-relays .dhcp-plan-card'), function (card, index) {
+      function field(name) { var el = card.querySelector('[data-field="' + name + '"]'); return el ? String(el.value || '').trim() : ''; }
+      plan.relays.push({
+        id: card.dataset.dhcpRelayId || ('relay-' + (index + 1)),
+        networkId: field('networkId'), name: field('name'),
+        dhcpServers: field('dhcpServers'), localAddress: field('localAddress')
+      });
+    });
+    state.cfg.dhcpPlan = plan;
+  }
+
+  function updateDhcpPlanSummary() {
+    var summary = $('dhcp-plan-summary');
+    if (!summary || !state.cfg || !state.cfg.dhcpPlan || !DHCP) return;
+    var plan = DHCP.normalizePlan(state.cfg.dhcpPlan);
+    summary.textContent = plan.enabled
+      ? 'طرح فعال: ' + plan.servers.length + ' DHCP Server، ' + plan.relays.length +
+        ' Relay و ' + plan.servers.reduce(function (count, server) { return count + (server.reservations || []).length; }, 0) +
+        ' IP رزرو‌شده؛ تولید DHCP قدیمی برای جلوگیری از Server تکراری متوقف است.'
+      : 'Wizard مستقل DHCP غیرفعال است؛ DHCP فعلی LAN/VLAN/Bridge بدون تغییر استفاده می‌شود.';
+  }
+
+  function addDhcpServer() {
+    collectConfig();
+    var plan = DHCP.normalizePlan(state.cfg.dhcpPlan);
+    var networks = DHCP.getNetworks(state.cfg);
+    var used = Object.create(null);
+    plan.servers.forEach(function (server) { used[server.networkId] = true; });
+    plan.relays.forEach(function (relay) { used[relay.networkId] = true; });
+    var network = networks.filter(function (item) { return !used[item.networkId]; })[0];
+    if (!network) { status('برای DHCP Server جدید، شبکه‌ی آزاد و دارای IP بسازید یا یکی از Serverهای موجود را حذف کنید.'); return; }
+    plan.enabled = true;
+    var index = plan.servers.length + 1;
+    while (plan.servers.some(function (item) { return item.id === 'server-' + index; })) index++;
+    var server = DHCP.createServer(network, index - 1, state.cfg);
+    server.id = 'server-' + index;
+    plan.servers.push(server);
+    state.cfg.dhcpPlan = plan;
+    setChecked('dhcp-plan-enabled', true);
+    renderDhcpPlanEditor();
+    onFormChanged();
+  }
+
+  function addDhcpRelay() {
+    collectConfig();
+    var plan = DHCP.normalizePlan(state.cfg.dhcpPlan);
+    var networks = DHCP.getNetworks(state.cfg), used = Object.create(null);
+    plan.servers.forEach(function (server) { used[server.networkId] = true; });
+    plan.relays.forEach(function (relay) { used[relay.networkId] = true; });
+    var network = networks.filter(function (item) { return !used[item.networkId]; })[0];
+    if (!network) { status('برای DHCP Relay، شبکه‌ی آزاد و موجودی که DHCP Server محلی ندارد انتخاب کنید.'); return; }
+    plan.enabled = true;
+    var index = 1;
+    while (plan.relays.some(function (item) { return item.id === 'relay-' + index; })) index++;
+    var relay = DHCP.createRelay(network, index - 1);
+    relay.id = 'relay-' + index;
+    plan.relays.push(relay);
+    state.cfg.dhcpPlan = plan;
+    setChecked('dhcp-plan-enabled', true);
+    renderDhcpPlanEditor();
     onFormChanged();
   }
 
@@ -1418,6 +1603,8 @@
       });
     });
 
+    collectDhcpPlanFromForm();
+
     // مهمان
     cfg.features = cfg.features || {};
     cfg.features.guest = checked('feature-guest'); cfg.features.hotspot = checked('feature-hotspot');
@@ -1490,6 +1677,7 @@
     if (!state.cfg.hardware && H) state.cfg.hardware = H.inferFromConfig(state.cfg);
     if (!state.cfg.scenario) state.cfg.scenario = 'basic';
     if (Bridge) state.cfg.bridgePlan = Bridge.normalizePlan(state.cfg.bridgePlan);
+    if (DHCP) state.cfg.dhcpPlan = DHCP.normalizePlan(state.cfg.dhcpPlan);
     renderHardwareProfile();
     renderInterfaceDatalist();
     renderWanInterfaceOptions();
@@ -1577,6 +1765,7 @@
     renderVlanRows();
     renderPortRows();
     renderBridgePlanEditor();
+    renderDhcpPlanEditor();
     updateGuestOptions();
 
     var h = state.cfg.hotspot || {};
@@ -1700,6 +1889,7 @@
     renderScenarioCards();
     renderVlanRows();
     renderPortRows();
+    renderDhcpPlanEditor();
     renderHsUserRows();
     updateGuestOptions();
     showStep();
@@ -1782,6 +1972,7 @@
     state.generated = null;
     updateLanAssistantSummary();
     updateBridgePlanSummary();
+    updateDhcpPlanSummary();
     liveValidationDebounced();
   }
 
@@ -2484,13 +2675,73 @@
     }
 
     $('btn-design-network').addEventListener('click', runNetworkDesign);
+    $('dhcp-plan-enabled').addEventListener('change', function () {
+      if (checked('dhcp-plan-enabled') && (!state.cfg.dhcpPlan || !state.cfg.dhcpPlan.servers || !state.cfg.dhcpPlan.servers.length) &&
+          (!state.cfg.dhcpPlan || !state.cfg.dhcpPlan.relays || !state.cfg.dhcpPlan.relays.length)) {
+        state.cfg.dhcpPlan = DHCP.fromConfig(state.cfg);
+      } else if (state.cfg.dhcpPlan) {
+        state.cfg.dhcpPlan.enabled = checked('dhcp-plan-enabled');
+      }
+      renderDhcpPlanEditor();
+      collectConfig();
+      renderDhcpPlanEditor();
+      onFormChanged();
+    });
+    $('btn-add-dhcp-server').addEventListener('click', addDhcpServer);
+    $('btn-add-dhcp-relay').addEventListener('click', addDhcpRelay);
+    ['dhcp-plan-servers','dhcp-plan-relays'].forEach(function (id) {
+      var box = $(id);
+      box.addEventListener('input', function () { collectConfig(); onFormChanged(); });
+      box.addEventListener('change', function (event) {
+        var card = event.target.closest('.dhcp-plan-card');
+        if (event.target.matches('[data-field="pool-enabled"]') && card) {
+          var fields = card.querySelector('[data-pool-fields]');
+          if (fields) fields.classList.toggle('hidden', !event.target.checked);
+        }
+        collectConfig();
+        onFormChanged();
+      });
+      box.addEventListener('click', function (event) {
+        var serverCard = event.target.closest('[data-dhcp-server-id]');
+        var relayCard = event.target.closest('[data-dhcp-relay-id]');
+        if (event.target.closest('[data-remove-dhcp-server]') && serverCard) {
+          collectConfig();
+          state.cfg.dhcpPlan.servers = state.cfg.dhcpPlan.servers.filter(function (server) { return server.id !== serverCard.dataset.dhcpServerId; });
+          renderDhcpPlanEditor(); onFormChanged(); return;
+        }
+        if (event.target.closest('[data-remove-dhcp-relay]') && relayCard) {
+          collectConfig();
+          state.cfg.dhcpPlan.relays = state.cfg.dhcpPlan.relays.filter(function (relay) { return relay.id !== relayCard.dataset.dhcpRelayId; });
+          renderDhcpPlanEditor(); onFormChanged(); return;
+        }
+        if (event.target.closest('[data-add-reservation]') && serverCard) {
+          collectConfig();
+          var server = state.cfg.dhcpPlan.servers.filter(function (item) { return item.id === serverCard.dataset.dhcpServerId; })[0];
+          if (server) {
+            var n = 1;
+            while (server.reservations.some(function (item) { return item.id === 'reservation-' + server.id + '-' + n; })) n++;
+            server.reservations.push({ id: 'reservation-' + server.id + '-' + n, address: '', macAddress: '', hostName: '', comment: '' });
+          }
+          renderDhcpPlanEditor(); onFormChanged(); return;
+        }
+        var removeReservation = event.target.closest('[data-remove-reservation]');
+        var reservationRow = removeReservation && removeReservation.closest('[data-reservation-id]');
+        if (reservationRow && serverCard) {
+          collectConfig();
+          var selectedServer = state.cfg.dhcpPlan.servers.filter(function (item) { return item.id === serverCard.dataset.dhcpServerId; })[0];
+          if (selectedServer) selectedServer.reservations = selectedServer.reservations.filter(function (item) { return item.id !== reservationRow.dataset.reservationId; });
+          renderDhcpPlanEditor(); onFormChanged();
+        }
+      });
+    });
+
     $('bridge-plan-enabled').addEventListener('change', function () {
       if (checked('bridge-plan-enabled') && (!state.cfg.bridgePlan || !state.cfg.bridgePlan.bridges || !state.cfg.bridgePlan.bridges.length)) {
         state.cfg.bridgePlan = Bridge.fromLegacyConfig(state.cfg);
       } else if (state.cfg.bridgePlan) {
         state.cfg.bridgePlan.enabled = checked('bridge-plan-enabled');
       }
-      renderBridgePlanEditor(); collectConfig(); renderBridgePlanEditor(); onFormChanged();
+      renderBridgePlanEditor(); collectConfig(); renderBridgePlanEditor(); renderDhcpPlanEditor(); onFormChanged();
     });
     $('bridge-plan-confirmed').addEventListener('change', function () { collectConfig(); onFormChanged(); });
     $('btn-add-bridge').addEventListener('click', function () { newBridgePlanEntry('bridge'); });
@@ -2505,6 +2756,7 @@
         }
         collectConfig();
         if (event.target.matches('[data-field="port"],[data-field="interface"]')) renderBridgePlanEditor();
+        renderDhcpPlanEditor();
         onFormChanged();
       });
       box.addEventListener('click', function (event) {
@@ -2514,7 +2766,7 @@
         collectConfig();
         if (removeBridge) state.cfg.bridgePlan.bridges = state.cfg.bridgePlan.bridges.filter(function (item) { return item.id !== removeBridge.dataset.removeBridge; });
         if (removePort) state.cfg.bridgePlan.standalone = state.cfg.bridgePlan.standalone.filter(function (item) { return item.id !== removePort.dataset.removeStandalone; });
-        renderBridgePlanEditor(); onFormChanged();
+        renderBridgePlanEditor(); renderDhcpPlanEditor(); onFormChanged();
       });
     });
     $('btn-wg-pair-generate').addEventListener('click', renderWireGuardPair);
@@ -2825,6 +3077,7 @@
       });
       renderVlanRows();
       renderPortRows();
+      renderDhcpPlanEditor();
       updateGuestOptions();
       onFormChanged();
     });
@@ -2853,6 +3106,7 @@
         state.cfg.vlans.splice(Number(row.dataset.idx), 1);
         renderVlanRows();
         renderPortRows();
+        renderDhcpPlanEditor();
         updateGuestOptions();
       } else if (row.classList.contains('port-row')) {
         collectConfig();
@@ -2876,6 +3130,7 @@
         collectConfig();
         renderPortRows();
         renderInterfaceDatalist();
+        renderDhcpPlanEditor();
         updateGuestOptions();
       }
     });

@@ -204,7 +204,7 @@
         if (!range) error(base + '.l3.ip', 'آدرس Bridge باید یک IPv4/CIDR معتبر با Prefix بین ۱ تا ۳۰ باشد.');
         else if (range.ip === range.network || range.ip === range.broadcast) error(base + '.l3.ip', 'آدرس Bridge نباید آدرس Network یا Broadcast باشد.');
         if (range) allNetworks.push({ field: base + '.l3.ip', range: range });
-        if (bridge.l3.dhcpEnabled) {
+        if (bridge.l3.dhcpEnabled && !(c.dhcpPlan && c.dhcpPlan.enabled === true)) {
           if (!poolValid(bridge.l3)) error(base + '.l3.dhcpStart', 'محدوده DHCP باید داخل همان Subnet باشد، آدرس Network/Broadcast و IP خود روتر را شامل نشود و ابتدا از انتها بزرگ‌تر نباشد.');
           if (!/^(?:[1-9]\d*[smhdw])$/.test(bridge.l3.lease || '')) error(base + '.l3.lease', 'مدت اجاره DHCP معتبر نیست؛ نمونه: 1d یا 12h.');
         }
@@ -222,7 +222,7 @@
       if (!range) error(base + '.l3.ip', 'آدرس پورت مستقل باید یک IPv4/CIDR معتبر با Prefix بین ۱ تا ۳۰ باشد.');
       else if (range.ip === range.network || range.ip === range.broadcast) error(base + '.l3.ip', 'آدرس پورت نباید آدرس Network یا Broadcast باشد.');
       if (range) allNetworks.push({ field: base + '.l3.ip', range: range });
-      if (port.l3.dhcpEnabled) {
+      if (port.l3.dhcpEnabled && !(c.dhcpPlan && c.dhcpPlan.enabled === true)) {
         if (!poolValid(port.l3)) error(base + '.l3.dhcpStart', 'محدوده DHCP باید داخل همان Subnet باشد، آدرس Network/Broadcast و IP روتر را شامل نشود و ابتدا از انتها بزرگ‌تر نباشد.');
         if (!/^(?:[1-9]\d*[smhdw])$/.test(port.l3.lease || '')) error(base + '.l3.lease', 'مدت اجاره DHCP معتبر نیست؛ نمونه: 1d یا 12h.');
       }

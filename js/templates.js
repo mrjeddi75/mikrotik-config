@@ -44,6 +44,7 @@
       },
       bridge: { name: 'bridge1', protocolMode: 'rstp' },
       bridgePlan: { enabled: false, bridges: [], standalone: [], managementConfirmed: false },
+      dhcpPlan: { enabled: false, servers: [], relays: [] },
       vlans: [],
       ports: [],
       guest: { enabled: false, vlanId: null },

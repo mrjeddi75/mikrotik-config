@@ -989,3 +989,22 @@ body.vpn-operation-mode .layout {
 .bridge-plan-port-list { margin:.5rem 0; }
 .bridge-plan-port-list label { display:flex; align-items:center; gap:.4rem; }
 #bridge-plan-editor > h3 { margin-top:1.2rem; }
+
+/* Independent DHCP Server, IP Pool, Reservation and Relay Wizard */
+.dhcp-plan-card { border: 1px solid var(--line, #d8dee8); border-radius: 10px; padding: 1rem; margin: .8rem 0; background: var(--surface, #fff); }
+.dhcp-plan-card-head, .dhcp-reservations-head { display:flex; align-items:center; justify-content:space-between; gap:.8rem; }
+.dhcp-plan-card-head h3 { margin:.1rem 0 .7rem; }
+.dhcp-plan-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:.75rem; margin:.8rem 0; }
+.dhcp-plan-grid > label { display:flex; flex-direction:column; gap:.3rem; font-weight:600; min-width:0; }
+.dhcp-plan-grid input, .dhcp-plan-grid select { width:100%; min-width:0; }
+.dhcp-plan-grid .check-label { flex-direction:row; align-items:center; }
+.dhcp-reservations-head { margin-top:1rem; }
+.dhcp-reservation-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)) auto; gap:.6rem; align-items:end; padding:.7rem 0; border-top:1px solid var(--line, #d8dee8); }
+.dhcp-reservation-row label { display:flex; flex-direction:column; gap:.25rem; font-weight:600; min-width:0; }
+.dhcp-reservation-row input { width:100%; min-width:0; }
+.dhcp-reservation-row .btn-remove { align-self:end; }
+#dhcp-plan-editor > h3 { margin-top:1.25rem; }
+@media (max-width: 650px) {
+  .dhcp-reservation-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .dhcp-reservation-row .btn-remove { grid-column:2; justify-self:end; }
+}
