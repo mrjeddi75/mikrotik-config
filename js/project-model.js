@@ -5,16 +5,16 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./hardware-profile.js'), require('./bridge.js'));
+    module.exports = factory(require('./hardware-profile.js'), require('./bridge.js'), require('./dhcp.js'));
   } else {
-    root.MikroTikProjectModel = factory(root.MikroTikHardwareProfile, root.MikroTikBridge);
+    root.MikroTikProjectModel = factory(root.MikroTikHardwareProfile, root.MikroTikBridge, root.MikroTikDhcp);
   }
-})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, Bridge) {
+})(typeof self !== 'undefined' ? self : this, function (HardwareProfile, Bridge, Dhcp) {
   'use strict';
 
   var VERSION = 1;
   var OWNERS = {
-    hardware: 'wizard.hardware', wan: 'wizard.internet', multiWan: 'wizard.internet', bridgePlan: 'wizard.network',
+    hardware: 'wizard.hardware', wan: 'wizard.internet', multiWan: 'wizard.internet', bridgePlan: 'wizard.network', dhcpPlan: 'wizard.dhcp',
     lan: 'wizard.network', bridge: 'wizard.network',
     vlans: 'wizard.vlan', ports: 'wizard.vlan', guest: 'wizard.vlan',
     hotspot: 'wizard.hotspot', vpn: 'wizard.vpn', vpnWorkspace: 'wizard.vpn',
@@ -28,6 +28,7 @@
     multiWan: 'اتصال‌های اینترنت و اولویت‌های Failover تغییر می‌کنند.',
     lan: 'شبکه داخلی، آدرس‌دهی یا DHCP شبکه داخلی تغییر می‌کند.',
     bridge: 'Bridge و اتصال بخش‌های شبکه به آن تغییر می‌کند.', bridgePlan: 'ساختار چند Bridge، عضویت پورت‌ها و شبکه‌های مستقل L3 تغییر می‌کند.',
+    dhcpPlan: 'DHCP Server، Pool، Lease، رزرو IP و DHCP Relay شبکه‌های موجود تغییر می‌کند.',
     vlans: 'شبکه‌های VLAN، DHCP و مراجع وابسته تغییر می‌کنند.',
     ports: 'عضویت پورت‌ها در Bridge/VLAN و نقش Trunk یا Access تغییر می‌کند.',
     guest: 'شبکه مهمان و ارجاع آن به VLAN تغییر می‌کند.',
@@ -171,7 +172,7 @@
           networks[networkId] = true;
           add({ id: networkId, kind: 'network', owner: 'wizard.network', subnet: item.l3.ip || '',
             interface: item.name, refs: ['bridge:' + item.name] });
-          if (item.l3.dhcpEnabled) add({ id: 'dhcp:bridge:' + item.name, kind: 'dhcp',
+          if (item.l3.dhcpEnabled && !(cfg.dhcpPlan && cfg.dhcpPlan.enabled === true)) add({ id: 'dhcp:bridge:' + item.name, kind: 'dhcp',
             owner: 'wizard.network', network: networkId, interface: item.name });
         }
       });
@@ -182,26 +183,45 @@
           networks[networkId] = true;
           add({ id: networkId, kind: 'network', owner: 'wizard.network', subnet: item.l3.ip || '',
             interface: item.interface, refs: ['interface:' + item.interface] });
-          if (item.l3.dhcpEnabled) add({ id: 'dhcp:port:' + item.interface, kind: 'dhcp',
+          if (item.l3.dhcpEnabled && !(cfg.dhcpPlan && cfg.dhcpPlan.enabled === true)) add({ id: 'dhcp:port:' + item.interface, kind: 'dhcp',
             owner: 'wizard.network', network: networkId, interface: item.interface });
         }
       });
     }
-    if (!bridgePlanActive && lan.dhcpEnabled === true && networks.lan) add({
+    if (!bridgePlanActive && !(cfg.dhcpPlan && cfg.dhcpPlan.enabled === true) && lan.dhcpEnabled === true && networks.lan) add({
       id: 'dhcp:lan', kind: 'dhcp', owner: 'wizard.network', network: 'network:lan',
       interface: bridge || lan.name || ''
     });
     Object.keys(vlans).forEach(function (id) {
-      if (vlans[id].dhcpEnabled !== false) add({ id: 'dhcp:vlan:' + id, kind: 'dhcp',
+      if (!(cfg.dhcpPlan && cfg.dhcpPlan.enabled === true) && vlans[id].dhcpEnabled !== false) add({ id: 'dhcp:vlan:' + id, kind: 'dhcp',
         owner: 'wizard.vlan', network: 'network:vlan:' + id,
         interface: 'vlan' + id + '-' + String(vlans[id].name || '') });
     });
-    var scopes = cfg.dhcp && Array.isArray(cfg.dhcp.scopes) ? cfg.dhcp.scopes :
-      (Array.isArray(cfg.dhcpScopes) ? cfg.dhcpScopes : []);
+    var scopes = cfg.dhcpPlan && cfg.dhcpPlan.enabled === true ? [] :
+      (cfg.dhcp && Array.isArray(cfg.dhcp.scopes) ? cfg.dhcp.scopes :
+      (Array.isArray(cfg.dhcpScopes) ? cfg.dhcpScopes : []));
     scopes.forEach(function (scope, i) {
       if (scope) add({ id: 'dhcp:custom:' + (scope.id || (i + 1)), kind: 'dhcp',
         owner: 'wizard.services', network: scope.networkId || '', interface: scope.interface || '' });
     });
+    if (cfg.dhcpPlan && cfg.dhcpPlan.enabled === true) {
+      var dhcpPlan = Dhcp ? Dhcp.normalizePlan(cfg.dhcpPlan) : cfg.dhcpPlan;
+      var dhcpNetworkMap = Object.create(null);
+      if (Dhcp) Dhcp.getNetworks(cfg).forEach(function (network) { dhcpNetworkMap[network.networkId] = network; });
+      (dhcpPlan.servers || []).forEach(function (server) {
+        var network = dhcpNetworkMap[server.networkId];
+        add({ id: 'dhcp:server:' + server.id, kind: 'dhcp', owner: 'wizard.dhcp',
+          network: server.networkId || '', interface: network ? network.interface : '',
+          pool: server.poolName || '', refs: server.networkId ? [server.networkId] : [],
+          reservationCount: (server.reservations || []).length });
+      });
+      (dhcpPlan.relays || []).forEach(function (relay) {
+        var network = dhcpNetworkMap[relay.networkId];
+        add({ id: 'dhcp:relay:' + relay.id, kind: 'dhcp-relay', owner: 'wizard.dhcp',
+          network: relay.networkId || '', interface: network ? network.interface : '',
+          upstreamServers: relay.dhcpServers || [], refs: relay.networkId ? [relay.networkId] : [] });
+      });
+    }
     if (cfg.guest && cfg.guest.enabled) add({ id: 'network:guest', kind: 'network-alias',
       owner: 'wizard.vlan', vlanId: Number(cfg.guest.vlanId), refs: ['vlan:' + Number(cfg.guest.vlanId)] });
 
@@ -263,6 +283,12 @@
 
   function validate(input) {
     var cfg = normalize(input), issues = [], seen = Object.create(null);
+    if (Dhcp && cfg.dhcpPlan && cfg.dhcpPlan.enabled === true) {
+      Dhcp.validate(cfg).forEach(function (issue) {
+        var key = issue.field + '|' + issue.message;
+        if (!seen[key]) { seen[key] = true; issues.push(issue); }
+      });
+    }
     if (Bridge && cfg.bridgePlan && cfg.bridgePlan.enabled === true) {
       Bridge.validate(cfg).forEach(function (issue) {
         var key = issue.field + '|' + issue.message;

@@ -7,11 +7,11 @@
  */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./project-model.js'), require('./wan.js'), require('./bridge.js'));
+    module.exports = factory(require('./project-model.js'), require('./wan.js'), require('./bridge.js'), require('./dhcp.js'));
   } else {
-    root.MikroTikGenerator = factory(root.MikroTikProjectModel, root.MikroTikWan, root.MikroTikBridge);
+    root.MikroTikGenerator = factory(root.MikroTikProjectModel, root.MikroTikWan, root.MikroTikBridge, root.MikroTikDhcp);
   }
-})(typeof self !== 'undefined' ? self : this, function (ProjectModel, Wan, Bridge) {
+})(typeof self !== 'undefined' ? self : this, function (ProjectModel, Wan, Bridge, DHCP) {
   'use strict';
 
   var SCENARIO_TITLES = {
@@ -200,12 +200,70 @@
     return out;
   }
 
+  function dhcpPlanSection(cfg) {
+    if (!DHCP || !cfg.dhcpPlan || cfg.dhcpPlan.enabled !== true) return [];
+    var out = [];
+    var plan = DHCP.normalizePlan(cfg.dhcpPlan);
+    var networks = DHCP.getNetworks(cfg);
+    var byId = Object.create(null);
+    networks.forEach(function (network) { byId[network.networkId] = network; });
+    out.push('# --- DHCP مستقل: Server، Pool، Network و Lease Reservation ---');
+    out.push('# هر DHCP Server فقط به یک شبکه/Interface موجود متصل است؛ Pool و Gateway با همان Subnet اعتبارسنجی شده‌اند.');
+    plan.servers.forEach(function (server) {
+      var network = byId[server.networkId];
+      if (!network) return;
+      var info = DHCP.cidrInfo(network.subnet);
+      if (!info) return;
+      out.push('');
+      out.push('# ===== DHCP Server: ' + server.name + ' — ' + network.label + ' =====');
+      if (server.pool.enabled) {
+        out.push('/ip pool add name=' + server.poolName + ' ranges=' + server.pool.start + '-' + server.pool.end +
+          ' comment=' + q('mikrotik-config: DHCP Pool ' + server.name));
+      }
+      out.push('/ip dhcp-server add name=' + server.name + ' interface=' + network.interface +
+        ' address-pool=' + (server.pool.enabled ? server.poolName : 'static-only') +
+        ' lease-time=' + server.leaseTime + ' disabled=no comment=' + q('mikrotik-config: DHCP Server ' + server.name));
+      var networkLine = '/ip dhcp-server network add address=' + info.cidr + ' gateway=' + server.gateway;
+      var dns = String(server.dnsServers || '').split(/[,;\s]+/).filter(Boolean);
+      if (dns.length) networkLine += ' dns-server=' + dns.join(',');
+      if (server.domain) networkLine += ' domain=' + q(server.domain);
+      out.push(networkLine);
+      (server.reservations || []).forEach(function (reservation) {
+        var line = '/ip dhcp-server lease add address=' + reservation.address +
+          ' mac-address=' + String(reservation.macAddress || '').toUpperCase() +
+          ' server=' + server.name;
+        if (reservation.hostName) line += ' host-name=' + q(reservation.hostName);
+        if (reservation.comment) line += ' comment=' + q(reservation.comment);
+        else line += ' comment=' + q('mikrotik-config: DHCP Reservation');
+        out.push(line);
+      });
+    });
+    plan.relays.forEach(function (relay) {
+      var network = byId[relay.networkId];
+      if (!network) return;
+      out.push('');
+      out.push('# ===== DHCP Relay: ' + relay.name + ' — ' + network.label + ' =====');
+      var line = '/ip dhcp-relay add name=' + relay.name + ' interface=' + network.interface +
+        ' dhcp-server=' + relay.dhcpServers.join(',');
+      if (relay.localAddress) line += ' local-address=' + relay.localAddress;
+      line += ' disabled=no comment=' + q('mikrotik-config: DHCP Relay ' + relay.name);
+      out.push(line);
+    });
+    out.push('');
+    out.push('# Leaseهای فعلی روتر از این ابزار خوانده نمی‌شوند؛ پیش از جایگزینی DHCP، Leaseهای فعال و رزروهای قبلی را بررسی کنید.');
+    return out;
+  }
+
   function ipDhcpBlock(cfg, out, o) {
     // o: { iface, ipCidr, poolName, dhcpName, dhcpEnabled, start, end, lease, label, networkComment }
     var c = cfg;
     out.push('# آدرس IP روتر روی ' + o.label + ': ' + o.ipCidr);
     out.push('/ip address add address=' + o.ipCidr + ' interface=' + o.iface + ' comment=' + q('دروازه‌ی ' + o.label));
     out.push('');
+    if (cfg.dhcpPlan && cfg.dhcpPlan.enabled === true && DHCP) {
+      out.push('# DHCP این شبکه در Wizard مستقل DHCP مدیریت می‌شود.');
+      return;
+    }
     if (o.dhcpEnabled === false) {
       out.push('# DHCP برای ' + o.label + ' غیرفعال است؛ آدرس‌دهی باید دستی انجام شود.');
       return;
@@ -353,6 +411,9 @@
       });
     }
     sections.push({ title: bridgePlanActive ? 'ساخت Bridgeها و شبکه‌های مستقل L3' : 'شبکه‌ی داخلی (بریج، IP و DHCP)', lines: bridge });
+    if (cfg.dhcpPlan && cfg.dhcpPlan.enabled === true) {
+      sections.push({ title: 'DHCP مستقل', lines: dhcpPlanSection(cfg) });
+    }
 
     sections.push({ title: 'DNS', lines: dnsSection(cfg) });
     sections.push({ title: 'NAT', lines: natSection(cfg) });
@@ -457,6 +518,9 @@
       });
     });
     sections.push({ title: 'شبکه‌های VLAN', lines: vi });
+    if (cfg.dhcpPlan && cfg.dhcpPlan.enabled === true) {
+      sections.push({ title: 'DHCP مستقل', lines: dhcpPlanSection(cfg) });
+    }
 
     // فهرست‌ها باید پیش از قواعد فایروال ساخته شوند تا ارجاع به LAN/GUEST معتبر باشد.
     var guestIfaces = [];
@@ -650,11 +714,20 @@
     var core = [];
     var existingVlan = (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest')
       ? (cfg.vlans || []).filter(function (vn) { return h.interface === 'vlan' + vn.id + '-' + vn.name; })[0] : null;
-    var hotspotPool = existingVlan ? ('pool-vlan' + existingVlan.id) : 'hs-pool';
+    var hotspotNetwork = cfg.dhcpPlan && cfg.dhcpPlan.enabled === true && DHCP
+      ? DHCP.getNetworks(cfg).filter(function (network) { return network.interface === h.interface; })[0]
+      : null;
+    var managedHotspotDhcp = hotspotNetwork
+      ? DHCP.normalizePlan(cfg.dhcpPlan).servers.filter(function (server) { return server.networkId === hotspotNetwork.networkId; })[0]
+      : null;
+    var hotspotPool = managedHotspotDhcp
+      ? (managedHotspotDhcp.pool.enabled ? managedHotspotDhcp.poolName : 'static-only')
+      : (existingVlan ? ('pool-vlan' + existingVlan.id) : 'hs-pool');
     core.push('# --- زیرساخت هات‌اسپات (بر اساس خروجی /ip hotspot setup) ---');
     core.push('# این بخش معادل دستی «Setup Wizard» هات‌اسپات است؛ در هر دو نسخه یکسان.');
-    if (existingVlan) {
-      core.push('# IP و DHCP از قبل روی این VLAN ساخته شده‌اند؛ از ساخت IP/DHCP تکراری خودداری شد.');
+    if (existingVlan || managedHotspotDhcp) {
+      core.push('# IP و DHCP از قبل روی شبکه‌ی انتخاب‌شده ساخته شده‌اند؛ از ساخت IP/DHCP تکراری خودداری شد.');
+      if (managedHotspotDhcp) core.push('# Hotspot از Pool موجود ' + managedHotspotDhcp.poolName + ' استفاده می‌کند.');
     } else {
       core.push('/ip address add address=' + h.gateway + '/' + (netCidr ? netCidr.prefix : 24) + ' interface=' + h.interface + ' comment=' + q('دروازه‌ی هات‌اسپات'));
       core.push('/ip pool add name=hs-pool ranges=' + h.poolStart + '-' + h.poolEnd);
@@ -1621,7 +1694,9 @@
       items.push({ label: 'نام بریج', value: lan.name });
       items.push({ label: 'پورت‌های داخلی', value: (lan.ports || []).join('، ') });
       items.push({ label: 'آدرس IP روتر', value: lan.ip });
-      items.push({ label: 'DHCP', value: lan.dhcpEnabled ? ('فعال — رنج ' + lan.dhcpStart + ' تا ' + lan.dhcpEnd + '، اجاره ' + (lan.lease || '1d')) : 'غیرفعال' });
+      items.push({ label: 'DHCP', value: cfg.dhcpPlan && cfg.dhcpPlan.enabled === true
+         ? (DHCP ? DHCP.normalizePlan(cfg.dhcpPlan).servers.length + ' Server و ' + DHCP.normalizePlan(cfg.dhcpPlan).relays.length + ' Relay در Wizard مستقل' : 'Wizard مستقل فعال')
+         : (lan.dhcpEnabled ? ('فعال — رنج ' + lan.dhcpStart + ' تا ' + lan.dhcpEnd + '، اجاره ' + (lan.lease || '1d')) : 'غیرفعال') });
     }
 
     if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') {
@@ -1630,7 +1705,7 @@
       (cfg.vlans || []).forEach(function (v) {
         items.push({
           label: 'VLAN ' + v.id + ' «' + v.name + '»',
-          value: v.subnet + ' — رنج DHCP: ' + (v.dhcpEnabled ? (v.dhcpStart + ' تا ' + v.dhcpEnd) : 'غیرفعال'),
+          value: v.subnet + ' — DHCP: ' + (cfg.dhcpPlan && cfg.dhcpPlan.enabled === true ? 'در Wizard مستقل مدیریت می‌شود' : (v.dhcpEnabled ? (v.dhcpStart + ' تا ' + v.dhcpEnd) : 'غیرفعال')),
         });
       });
       (cfg.ports || []).forEach(function (p) {
@@ -1641,6 +1716,21 @@
         items.push({ label: 'پورت ' + p.interface, value: role + (det.length ? ' (' + det.join(' / ') + ')' : '') });
       });
       items.push({ label: 'VLAN Filtering', value: 'فعال (در انتهای پیکربندی)' });
+    }
+
+    if (cfg.dhcpPlan && cfg.dhcpPlan.enabled === true && DHCP) {
+      var dhcpPlanSummary = DHCP.normalizePlan(cfg.dhcpPlan);
+      items = g('DHCP و رزرو IP');
+      items.push({ label: 'DHCP Serverها', value: String(dhcpPlanSummary.servers.length) });
+      dhcpPlanSummary.servers.forEach(function (server) {
+        items.push({ label: server.name + ' — ' + server.networkId,
+          value: (server.pool.enabled ? server.pool.start + ' تا ' + server.pool.end : 'Static Only') +
+            ' / Lease ' + server.leaseTime + ' / رزرو ' + server.reservations.length });
+      });
+      items.push({ label: 'DHCP Relayها', value: String(dhcpPlanSummary.relays.length) });
+      dhcpPlanSummary.relays.forEach(function (relay) {
+        items.push({ label: relay.name + ' — ' + relay.networkId, value: relay.dhcpServers.join(', ') });
+      });
     }
 
     var cameraNetwork = (cfg.vlans || []).filter(function (v) { return v && v.name === 'cameras'; })[0];
@@ -1732,18 +1822,33 @@
       eff.push({ choice: 'Distance مسیر پیش‌فرض: ' + (cfg.wan.routeDistance || 1),
         effect: 'اولویت مسیر WAN در برابر مسیرهای دیگر با این مقدار کنترل می‌شود.' });
     }
+    if (cfg.dhcpPlan && cfg.dhcpPlan.enabled === true && DHCP) {
+      var dhcpPlan = DHCP.normalizePlan(cfg.dhcpPlan);
+      eff.push({ choice: 'مدیریت مستقل DHCP: ' + dhcpPlan.servers.length + ' Server، ' + dhcpPlan.relays.length + ' Relay',
+        effect: 'Poolها، Gateway، DNS، Lease Time و رزرو MAC/IP فقط برای شبکه‌های موجود ساخته می‌شوند؛ DHCP قدیمی همان شبکه‌ها تکرار نمی‌شود.' });
+      dhcpPlan.servers.forEach(function (server) {
+        eff.push({ choice: 'DHCP ' + server.name + ' — ' + server.networkId,
+          effect: (server.pool.enabled ? 'Pool ' + server.pool.start + ' تا ' + server.pool.end : 'فقط Static Lease') + '؛ ' + server.reservations.length + ' رزرو IP ثابت.' });
+      });
+      dhcpPlan.relays.forEach(function (relay) {
+        eff.push({ choice: 'DHCP Relay ' + relay.name,
+          effect: 'درخواست‌های شبکه ' + relay.networkId + ' به DHCP Server بالادست هدایت می‌شوند.' });
+      });
+    }
     if (cfg.scenario === 'basic' || cfg.scenario === 'beginner') {
       eff.push({ choice: 'بریج داخلی ' + cfg.lan.name + ' با پورت‌های ' + (cfg.lan.ports || []).join('، '), effect: 'اینترفیس بریج ساخته شده و پورت‌های انتخابی عضو آن می‌شوند.' });
       eff.push({ choice: 'آدرس داخلی ' + cfg.lan.ip, effect: 'روی بریج تنظیم می‌شود و درگاه (gateway) کلاینت‌ها خواهد بود.' });
-      if (cfg.lan.dhcpEnabled) {
-        eff.push({ choice: 'DHCP: ' + cfg.lan.dhcpStart + ' تا ' + cfg.lan.dhcpEnd, effect: 'استخر آدرس، سرور DHCP و شبکه‌ی DHCP ساخته می‌شود؛ IP روتر داخل رنج نیست.' });
-      } else {
-        eff.push({ choice: 'DHCP غیرفعال', effect: 'فقط آدرس IP ساخته می‌شود؛ کلاینت‌ها باید دستی تنظیم شوند.' });
+      if (!(cfg.dhcpPlan && cfg.dhcpPlan.enabled === true)) {
+        if (cfg.lan.dhcpEnabled) {
+          eff.push({ choice: 'DHCP: ' + cfg.lan.dhcpStart + ' تا ' + cfg.lan.dhcpEnd, effect: 'استخر آدرس، سرور DHCP و شبکه‌ی DHCP ساخته می‌شود؛ IP روتر داخل رنج نیست.' });
+        } else {
+          eff.push({ choice: 'DHCP غیرفعال', effect: 'فقط آدرس IP ساخته می‌شود؛ کلاینت‌ها باید دستی تنظیم شوند.' });
+        }
       }
     }
     if (cfg.scenario === 'vlan' || cfg.scenario === 'vlan-guest') {
       (cfg.vlans || []).forEach(function (v) {
-        eff.push({ choice: 'VLAN ' + v.id + ' «' + v.name + '» روی ' + v.subnet, effect: 'اینترفیس VLAN، آدرس IP، استخر و سرور DHCP آن ساخته می‌شود.' });
+        eff.push({ choice: 'VLAN ' + v.id + ' «' + v.name + '» روی ' + v.subnet, effect: cfg.dhcpPlan && cfg.dhcpPlan.enabled === true ? 'اینترفیس VLAN و IP آن ساخته می‌شود؛ DHCP این شبکه در Wizard مستقل مدیریت می‌شود.' : 'اینترفیس VLAN، آدرس IP، استخر و سرور DHCP آن ساخته می‌شود.' });
       });
       (cfg.ports || []).forEach(function (p) {
         if (p.isTrunk) eff.push({ choice: 'پورت ' + p.interface + ' به‌عنوان Trunk', effect: 'فقط فریم‌های تگ‌دار VLANهای ' + (p.tagged || []).join('، ') + ' از آن رد می‌شود.' });

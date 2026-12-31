@@ -727,7 +727,35 @@
         </div>
       </section>
 
-      <!-- گام مستقل Bridge و طراحی شبکه داخلی -->
+      <!-- Wizard مستقل DHCP -->
+      <section class="step hidden" id="step-dhcp">
+        <h2>DHCP Server، رزرو IP و Relay</h2>
+        <p class="step-intro">برای هر Bridge، شبکه LAN یا VLAN موجود می‌توانید DHCP جدا بسازید، محدوده‌ی آدرس‌دهی و Lease را مشخص کنید و برای دستگاه‌های ثابت IP رزرو کنید.</p>
+        <div class="info-box">
+          <strong>DHCP فقط روی شبکه‌ی موجود:</strong> این Wizard خودش Bridge یا VLAN نمی‌سازد. هر Server باید به یک Interface و Subnet واقعی از مراحل قبل متصل شود.
+          Pool نباید IP روتر، آدرس Network/Broadcast یا IP رزرو‌شده را شامل شود.
+        </div>
+        <div class="form-row">
+          <label class="check-label"><input type="checkbox" id="dhcp-plan-enabled"> مدیریت DHCP را در Wizard مستقل انجام بده</label>
+          <small class="hint">با فعال‌کردن، تنظیم DHCP فعلی LAN/VLAN/Bridge به این فرم منتقل می‌شود. تولید DHCP قدیمی برای همان شبکه‌ها متوقف می‌شود تا Server تکراری ساخته نشود.</small>
+        </div>
+        <div id="dhcp-plan-editor" class="hidden">
+          <div class="assistant-recommendation" id="dhcp-plan-summary" aria-live="polite"></div>
+          <h3>DHCP Serverها</h3>
+          <p class="hint">برای هر شبکه فقط یک Server تعریف کنید. DNS خالی باشد، RouterOS از DNS تنظیم‌شده روی روتر استفاده می‌کند.</p>
+          <div id="dhcp-plan-servers"></div>
+          <button type="button" class="btn btn-small" id="btn-add-dhcp-server">＋ افزودن DHCP Server برای شبکه</button>
+          <h3>DHCP Relay — برای DHCP Server متمرکز</h3>
+          <p class="hint">Relay درخواست‌های Broadcast کلاینت‌ها را به Server بالادست می‌فرستد. آدرس Server باید از طریق Route قابل دسترسی و خارج از Subnet کلاینت‌ها باشد.</p>
+          <div id="dhcp-plan-relays"></div>
+          <button type="button" class="btn btn-small" id="btn-add-dhcp-relay">＋ افزودن DHCP Relay</button>
+          <div class="warning-box">
+            <strong>نکتهٔ عملیاتی:</strong> این ابزار Leaseهای موجود روتر را نمی‌خواند. پیش از اعمال، Leaseهای فعال و رزروهای قبلی را بررسی کنید؛ سپس DHCP قدیمی را با برنامه و بدون ایجاد دو Server روی یک Interface جایگزین کنید.
+          </div>
+        </div>
+      </section>
+
+            <!-- گام مستقل Bridge و طراحی شبکه داخلی -->
       <section class="step hidden" id="step-bridge">
         <h2>Bridge و شبکه‌های مستقل</h2>
         <p class="step-intro">برای تجمیع چند پورت در یک شبکه از Bridge استفاده کنید. می‌توانید چند Bridge جدا بسازید یا یک پورت فیزیکی را بیرون از Bridge برای شبکه L3 مستقل نگه دارید.</p>
@@ -1077,6 +1105,7 @@
   <script src="js/legacy-vpn.js"></script>
   <script src="js/hardware-profile.js"></script>
   <script src="js/bridge.js"></script>
+  <script src="js/dhcp.js"></script>
   <script src="js/wan.js"></script>
   <script src="js/project-model.js"></script>
   <script src="js/validation.js"></script>

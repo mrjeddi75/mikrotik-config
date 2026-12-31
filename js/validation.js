@@ -757,8 +757,10 @@
           out.push(err('lan.ip', 'زیرشبکه‌ی داخلی (' + lan.ip + ') با زیرشبکه‌ی WAN (' + cfg.wan.ip + ') همپوشانی دارد.'));
         }
       }
-      checkDhcpBlock('lan.dhcp', lan.ip, parseCIDR(lan.ip) ? parseCIDR(lan.ip).ip : null,
-        { enabled: lan.dhcpEnabled, start: lan.dhcpStart, end: lan.dhcpEnd, lease: lan.lease }, out, 'DHCP');
+      if (!(cfg.dhcpPlan && cfg.dhcpPlan.enabled === true)) {
+        checkDhcpBlock('lan.dhcp', lan.ip, parseCIDR(lan.ip) ? parseCIDR(lan.ip).ip : null,
+          { enabled: lan.dhcpEnabled, start: lan.dhcpStart, end: lan.dhcpEnd, lease: lan.lease }, out, 'DHCP');
+      }
     }
 
     if (scenario === 'vlan' || scenario === 'vlan-guest') {
@@ -795,8 +797,10 @@
         subnetList.push({ key: 'vlans', cidr: v.subnet, label: label });
         if (isValidCIDR(v.subnet)) {
           checkGatewayIp('vlans', v.subnet, v.gateway, out, label);
-          checkDhcpBlock('vlans', v.subnet, v.gateway,
-            { enabled: v.dhcpEnabled, start: v.dhcpStart, end: v.dhcpEnd, lease: v.lease }, out, 'DHCP «' + label + '»');
+          if (!(cfg.dhcpPlan && cfg.dhcpPlan.enabled === true)) {
+            checkDhcpBlock('vlans', v.subnet, v.gateway,
+              { enabled: v.dhcpEnabled, start: v.dhcpStart, end: v.dhcpEnd, lease: v.lease }, out, 'DHCP «' + label + '»');
+          }
         }
         // جلوگیری از همپوشانی VLAN با شبکه‌ی مودم در حالت Router.
         var modemPrefixForVlan = cfg.wan && (cfg.wan.modemPrefix === undefined || cfg.wan.modemPrefix === null || cfg.wan.modemPrefix === '' ? 24 : Number(cfg.wan.modemPrefix));
